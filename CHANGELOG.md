@@ -1,0 +1,204 @@
+# Changelog
+
+All notable changes to CivBE-Access are documented here.
+
+## [Unreleased]
+
+### Bug fixes:
+- Restored last-stable speech stack: proxy monitor speaks `ACCESSIBILITY:` from `Lua.log`, `be_listener.py` and `compile_bridge.py` back in tree, `Speech.say` uses `tolk.speak` plus log markers again.
+
+
+### New Features and improvements:
+
+- **EventPopupService** (`CivBEAccess_EventPopupService.lua`): new shared module subscribed to `Events.SerialEventGameMessagePopup` that auto-announces every acknowledgement popup — affinity level-up, artifact acquired, marvel discovered, quest objective received, alien nest cleared, new era, wonder completed, quest complete, and goody hut reward. Loaded from InGame Boot so no popup is missed.
+- **MessageBuffer** (`CivBEAccess_MessageBuffer.lua`): reviewable ring buffer (up to 200 messages) that captures every `Speech.say()` call. Keys `[`/`]` step backward/forward; Ctrl+`[`/Ctrl+`]` jump to oldest/newest. Wired in WorldViewAccess.
+- **CityView 5-panel system**: Up/Down arrows cycle through 5 info panels (Summary, Production, Yields, Affinity, Growth); number keys 1-5 jump directly to a panel; slash re-reads the current panel. Left/Right still cycle cities.
+- **Ctrl+Shift+D** on the world map reads fear/respect levels for all met civilizations.
+- **Ctrl+Alt+D** opens the diplomacy overview popup (Firaxis DIPLOMACY_OVERVIEW; same modal as diplomacy HUD shortcuts).
+- **CovertOps accessibility** (`CivBEAccess_CovertOpsAccess.lua`): Up/Down cycles agents (name, rank, status); Left/Right cycles assignable cities; slash re-reads. Injected into CovertOpsPanel.lua.
+- **Diplomacy State Machine accessibility** (`CivBEAccess_DiplomacyStateAccess.lua`): hooks `LuaEvents.DiplomacyUI_StateChanged` to announce each state transition (Actions, Traits, Agreements, Relationship, Confrontation, Affinity, War); Up/Down navigate the action list; Enter activates selected action. Injected into DiplomacyState_Actions.lua.
+- **Artifacts Combiner accessibility** (`CivBEAccess_ArtifactsAccess.lua`): Up/Down browse artifact collection; keys 1/2/3 slot selected artifact; Ctrl+1/2/3 clear slots; Enter combines when 3 slots filled. Injected into ArtifactsPopup.lua.
+- **Diplomacy Summary accessibility** (`CivBEAccess_DiplomacySummaryAccess.lua`): Up/Down cycles leader scoreboard entries with relationship, fear, and respect; announces on show. Injected into DiplomacySummaryPopup.lua.
+- **Trade Route Overview accessibility** (`CivBEAccess_TradeRouteOverviewAccess.lua`): Tab cycles between Your Routes/Available/With You tabs; Up/Down browse routes with origin, destination, and turns remaining; slash re-reads. Injected into TradeRouteOverview.lua.
+- **Wave 1 port from Civ V Access:** copied and adapted 5 pure-algorithm shared modules — `CivBEAccess_NavigableGraph` (DAG cursor for TechTree), `CivBEAccess_TextFilter` (markup stripping for spoken text), `CivBEAccess_TypeAheadSearch` (type-ahead search for Scanner Ctrl+F), `CivBEAccess_PluralRules` (locale-aware "1 turn / 5 turns"), `CivBEAccess_Nav` (list-walk with skip/wrap for menus). All substitutions applied (Civ V prefix → CivBE, module guards added).
+- **Expanded offline test suite from 67 to 123 assertions:** added `test_navgraph.lua` (21 NavigableGraph tests), `test_textfilter.lua` (14 TextFilter tests), `test_nav.lua` (11 Nav tests). All pass.
+- Added CONTRIBUTING.md with comprehensive contributor guidelines covering architecture, constraints, patterns, and common mistakes.
+- Clarified documentation that the HavokScript proxy DLL is mandatory for all installations (listener is discontinued).
+- **Implemented WorldView empire readout keys**: T = current turn, R = current technology research, G = energy per turn, H = total empire health, P = culture per turn, F = affinity progress (Purity/Harmony/Supremacy). Each key announces the relevant empire-wide statistic.
+- **Reverted all overlay handlers to use Havok-remapped arrows** documented in **`CivBEAccess_Keys`** (not raw Windows vk 37–40 alone). **`KeyNorm`/`KeyIs*`** predicates are authoritative; **`vk 102` is never Enter** — it conflicts with **`VK_NUMPAD6`** hex East on the map.
+
+### Bug fixes:
+- **Speech bridge fixed**: restored global `SpeakAccessible()` in `CivBEAccess_Speech.lua` (many modules call it; its removal silenced in-game speech). `be_listener.py` now tails only new `Lua.log` lines after start and allows repeated menu labels.
+- **Speech bridge restored**: brought back `be_listener.py` and `compile_bridge.py`. `Speech.say` prints `ACCESSIBILITY:` lines for the 32-bit listener (primary audio). `play_game.ps1` starts the listener again. In-process proxy speech queue remains disabled to avoid boot crashes.
+- **Economic / Military overview crashes**: opening F2/F3 no longer calls `Speech.say` inside `ShowHideHandler` (deferred to the next UI frame so Tolk and ForgeUI are not on the same stack as vanilla grid setup).
+- **Game would not start with proxy installed**: the proxy log-monitor thread (`ReadFile` tail on nine `My Games\\Logs` files) caused an access violation during boot; the monitor is off until that path is fixed. Tolk initializes on the loader thread and speech runs on the game thread (direct `Tolk_Speak` with enqueue fallback when the monitor returns).
+- **Speech queue (monitor thread)**: `tolk.speak` and `CivBEAccess.SpeakDirect` enqueue UTF-8 lines for the proxy monitor thread to speak (same COM thread as `Tolk_Load`). Fixes silent mod after log-tail speech was removed — game-thread `Tolk_Speak` did not reach the screen reader. Log lines are still diagnostic only.
+- **Log-tail speech removed**: deleted `be_listener.py` and `compile_bridge.py`; proxy no longer speaks `ACCESSIBILITY:` lines from `Lua.log` (that path raced `ForgeUI::Update`). `print("ACCESSIBILITY: …")` remains for keyboard trace / error grep only.
+- **Main menu boot crash (again)**: defer the entire vanilla `ShowHideHandler` show path (`ActivateAllowedDLC`, `ShowWindow`) off the `UIManager::Update` stack; announce and install keyboard only after ForgeUI settles. Fixes `ButtonControl::GetText` crash before “Accessibility ready” could speak. `GameSetup` no longer calls `SetInputHandler` at module load.
+- **Main menu boot trace**: `FrontEnd.lua` prints `CIVBEACCESS_TRACE: Main Menu Loaded` (diagnostic only, not spoken). Player speech is `Speech.say` on the main menu context after deferred show.
+- **Havok key remapping (arrows + fake “numpad Enter”)**: several screens still tested **Windows vk 38/40** for arrows and treated **vk 102** as alternate Enter, but in this build **102 is VK_NUMPAD6** (map East) while CivBE arrows arrive as **84/86/83/85** (`CivBEAccess_Keys`). **PreGame loadout**, **SelectPlanet**, **planetfall**, **advanced setup**, **initial game setup Accept**, **pause/game menu**, and **WorldView** Enter paths now normalize with **`KeyNorm` + `KeyIsUp`/`KeyIsDown`/`KeyIsEnter`**. **`AccPlanetNav` LuaEvents** are wired again from **SelectPlanet** with serial dedupe for PreGame ↔ planet cross-VM.
+- **Targeting in `MOVE_TO` mode**: **`CivBEAccess_Targeting.handleKey`** is invoked **before** the “non-`INTERFACEMODE_SELECTION` → vanilla” shortcut so Alt+M move previews can **confirm with Enter**. Removed **`CatchAll_WV`** per-key `print` tracing (log spam affecting perceived speech latency).
+- **Pause menu sub-panels**: when **Game details** or **Mods** is open, unknown keys **`return false`** to Firaxis so list navigation works **without tapping Escape first** (Escape/Enter still collapse the panel to the pause menu shell).
+- **ForgeUI `GetText` (Advisor Info + RT Advisors)**: removed all **`Controls.*:GetText()`** used for speech. Native **`ButtonControl::GetText`** can throw **`EXCEPTION_ACCESS_VIOLATION`** during **`UIManager::Update`**; **`pcall` does not catch** it. Advisor Info now mirrors **`AdvisorInfoPopup.ShowConcept`** using **`g_strConcept`** + **`GameInfo.Concepts`**; the Rising Tide Advisors panel uses **`_acc_advisor_last_event`** + **`GameInfo.Concepts`** for concept questions — same data the vanilla UI sets on controls.
+- **ForgeUI / overlay companion (removed)**: the mutual-exclusion helper that fired `SerialEventGameMessagePopup` toggles on sibling popups is **deleted**. It correlated with native crashes in **`ButtonControl::GetText`** / **`ForgeUI_UIManager::Update`** (access violation while rendering stacked popups). Overlays no longer force-close each other from Lua.
+
+- **Economic and Military overview column speech**: moving Left/Right no longer repeats the city or unit name on every column; only the active cell value is spoken (row/column indices unchanged).
+- **Select planet popup**: removed duplicate “Choose Planet…” intro when **PreGameAccess** already announced the Planet section; the map list speaks the focused entry only.
+- **Pause menu Game details / Mods**: after opening those panels, a short hint explains the panel and that Escape or Enter returns to the menu (no ForgeUI `GetText` calls). Hints are spoken on the **next UI frame** (`ContextPtr:SetUpdate`) so Tolk does not run in the same call stack as `OnGameDetails` / `OnGameMods` ForgeUI `SetHide` toggles (mitigates native `EXCEPTION_ACCESS_VIOLATION`; `pcall` cannot catch those faults).
+- **`Events.NotificationAdded` speech** (`CivBEAccess_GameEvents.lua`): announces each gameplay notification line for the active player in arrival order (`interrupt=false`, `dedupe=false`), pacing playback through a FIFO drained on the chained InGame **`OnUpdate`** tick (~420 ms spacing) when Tolk timestamps are available.
+- **Advanced setup Start key**: recognises **numpad centre** when **`KeyIsEnter`** matches (`CivBEAccess_Keys`), not **`vk 102`** (east / `VK_NUMPAD6`).
+- **Initial Game Setup screen** (`CivBEAccess_GameSetupAccess.lua`): **`KeyIsEnter` + Return (13)** run **`OnAccept`**; **`vk 102`** is intentionally **not** Enter (matches map movement binds).
+- **PreGame Start gate**: patched **`PreGameScreen.lua`** writes **`ACCBE_PreGame_StartGateVisible`** / **`ACCBE_PreGame_StartClickOk`** whenever **`UpdateDisplay()`** recomputes the Start button so PreGame accessibility does not call **`Controls.StartButton`** during key handling (**`EXCEPTION_ACCESS_VIOLATION`**; **`pcall` does not catch**). **`ACCBE_PlanetSelected`** mirrors **`OnPlanetSelected`** for DLC. **A** opens Advanced Setup from the loadout screen; invalid-team Start hint explains the AI team requirement.
+- **Select planet (Setup Game)**: PreGame **Enter** passes the real key code to planet routing; **LuaEvents** no longer skip when **`ContextPtr:IsHidden()`** (embedded planet list). **Enter** on a map confirms like a mouse click (**`PlanetSelected`** + **`OnAcceptSelectedPlanet`**).
+- **Move targeting**: **Enter** on a move target now calls **`Game.HandleAction`** to enter move mode, **`UI.LocationSelect`** on the plot, then **`SelectionListGameNetMessage`** with the active interface mission (vanilla path) and returns to selection mode.
+- **Overlays**: opening quest log, tech web, economic/military overview, or trade routes closes other tracked popups via **`SerialEventGameMessagePopupProcessed`** (no toggle companion). **F4** diplomacy overview and **F10** trade route overview from the world map.
+- **Scanner**: drops **“Instance X of Y”** phrasing; speaks category/item then the entry detail.
+
+- **Legal screen auto-dismiss**: run `Speech.say("Starting game.")` on the tick **after** `DequeuePopup` / `SetHide`, not while the legal popup is still ForgeUI-visible — avoids native **`EXCEPTION_ACCESS_VIOLATION`** during boot (`ButtonControl::GetText` stack when Tolk and legal UI overlap).
+- **FrontEnd boot at mod load**: inject `CivBEAccess_FrontEnd_Boot` from `FrontEnd.lua` (was shipped in DLC but never included); defer proxy-status and main-menu keyboard setup to the next UI frame after `Modding.ActivateAllowedDLC()` so ForgeUI is not touched during `UIManager::Update` (fixes `EXCEPTION_ACCESS_VIOLATION` in `ButtonControl::GetText` right after “Main Menu Loaded”).
+- **FrontEnd boot stub**: stop wrapping `FrontEnd ShowHideHandler` — that path races `ActivateAllowedDLC` on the main menu popup and caused `EXCEPTION_ACCESS_VIOLATION` in `lua_iscfunction` during boot `Speech.say`. Main menu keyboard and “Accessibility ready” stay on deferred `CivBEAccess_MainMenu` show only.
+- **Main menu boot (regression fix)**: restore DLC `ShowHideHandler` wrap with one-frame defer after vanilla `ActivateAllowedDLC` (session that reached Play Now and InGame). Removed base-game `CivBEAccess_MainMenuOnShow` hooks and ShowWindow reorder — those ran ForgeUI work synchronously inside `ShowHideHandler` and regressed to **`ButtonControl::GetText`** crash at “Main Menu Loaded”.
+- **ForgeUI access violations**: stop calling `ButtonControl::GetText` and `GetButton():GetText()` from accessibility code — `pcall` does not catch native `EXCEPTION_ACCESS_VIOLATION`. Main menu, single player, and game setup now use hardcoded or PreGame/GameInfo labels; the in-game pause menu skips control rebuilds and `GetText` while Details/Mods subpanels are open.
+- **Wave D popup modules (diplomacy, trade routes, covert ops, artifacts)**: include `CivBEAccess_Shared` before `TRACE_LOAD` so injected popup contexts load without `function expected instead of nil` error screens at game start.
+- **EventPopupService (InGame boot)**: include `CivBEAccess_Shared` before `TRACE_LOAD`, defer the module guard until after event registration succeeds, and wrap `Events.SerialEventGameMessagePopup.Add` in `pcall` so a missing `TRACE_LOAD` or event table no longer aborts the entire InGame boot chain on Play Now.
+- **InGame boot** loads `CivBEAccess_Shared` and `CivBEAccess_Speech` through `safeInclude` like other DLC modules so a load failure logs `INCLUDE_FAILED` instead of aborting silently; successful loads log `INCLUDE_OK`.
+- **Game menu**: stop caching Forge UI control userdata across key presses (`Control` pointers can invalidate when toggling details/mods or when the pause menu reshapes — led to **`EXCEPTION_ACCESS_VIOLATION`** in native `ButtonControl::GetText` because `pcall` does not catch access violations). The menu cursor now resolves `Controls.ButtonName` by string each time instead of retaining stale userdata; removed incidental debug NDJSON logging from this path.
+- **FrontEnd Input stack**: `Input.push`-style handlers that return `false` (for example **Options**) are now honoured — keys they do not handle reach default UI routing instead of being swallowed forever. Main menu and single‑player keyboards return explicit booleans and accept **`KeyNorm`/`KeyIsEnter`/remapped arrows** so Havok-delivered scalars activate **Play Now** reliably.
+- **Economic overview (F2)**: no longer keeps `City` userdata in a table across key presses — only **city IDs** are stored and each read uses `GetCityByID`, because stale city handles after raze/found/turn advance can trigger **`EXCEPTION_ACCESS_VIOLATION`** in the engine (same class of bug as cached Forge UI controls).
+- Fixed Economic Overview and Military Overview cell format: now reads "Bogota, population 16, row 1 of 4, column 1 of 8." (city/unit name first, comma-separated, lowercase labels) instead of the previous broken "population 16. Row 1 of 4. Column 2 of 8: Population." Fixed key handlers in both overviews to use `KeyNorm`/`KeyIs*` predicates so arrow, slash, and Enter keys are correctly recognized in CivBE's HavokScript environment.
+- Fixed MessageBuffer internal navigation announcing its own labels into the buffer, causing position to reset on every keystroke. Navigation speech now bypasses the buffer hook by calling the pre-hook `Speech.say` directly.
+- Fixed arrow key navigation failure in all overlay handlers (Tech Web, Economic/Military Overviews, Scanner). Root cause: CivBE's HavokScript engine remaps arrow keys from Windows VK codes (38/40/37/39) to QWERTY letter codes (84/86/83/85 for T/V/S/U). All handlers now check the correct CivBE constants. Page Up/Down (PgDn/PgUp) remapped to O/R (79/82) in Scanner and related navigation.
+- Fixed arrow keys being consumed by world-map cursor handler, preventing overlay navigation in Tech Web, Quest Log, and other menu screens. Arrow keys (Up/Down/Left/Right) are now exclusively reserved for menu navigation; cursor movement uses Q/E/A/D/Z/C and numpad equivalents only.
+- Updated deployment scripts to remove listener references (proxy DLL is now the sole speech mechanism).
+- **Planet selection now correctly advances on single Enter press** (no longer requires confirmation). Enter key properly routes to OnAcceptSelectedPlanet() handler for immediate game start.
+- Fixed unit HP announced as max HP instead of current HP in unit selection events. `GameEvents` now uses the CivBE API pattern `GetMaxHitPoints() - GetDamage()` with nil guards, matching the rest of the codebase.
+- Fixed Scanner bypassing the Speech module via direct `tolk.speak()`. Scanner now routes all announcements through `Speech.say()` like every other module.
+- Fixed offline test harness: unit stub now exposes `GetDamage()` matching CivBE's damage model; `GetActiveTeam()` stub added. All 67 tests pass.
+- **Targeting move orders**: send `Shift/queue-more` as the seventh argument to `SelectionListGameNetMessage` (sixth stays `false`) so keyboard move commands match WorldView routing and missions actually dispatch.
+- **Popup speech**: suppress generic `PopupAccessibilityService` narration for popup types handled by EventPopupService, suppress duplicate tech-web label handled by TechTree access, disable ATS dedupe for notification-log lines, try both 1-based and 0-based notification indices when building the spoken list so multiple logged entries aren't dropped.
+- **EventPopupService**: use non-interrupting speech so backlog pop-ups are less likely to replace each other before you hear them.
+- **Pause menu**: after Enter activates Save/Load/Options (and similar), confirm the activated item verbally (was silent).
+- **Quest log Escape**: close via `OnClose` directly so the panel hides reliably regardless of Escape key delivery quirks.
+- **Economic/Military overview**: stop repeating row/column wording when browsing the Unit/City columns (duplicate name prefixes removed).
+- **Scanner**: hierarchical browse leads with meaningful group names (your military, cities, …) instead of abstract "instance" counts.
+- **Tech web introductory line**: aligns with what's actually keyboard-available (explicit that affinity filters/full graph need mouse/UI).
+
+## [1.0.0] — 2026-05-17
+
+Initial release. Targets **Rising Tide** as the primary install; base game without the expansion is also supported.
+
+### Game setup and menus
+
+- Legal screen dismisses itself on boot.
+- Main menu: arrow keys move focus, Enter activates the selected item.
+- Single Player screen: arrow keys browse the four options, Enter activates, Escape goes back.
+- Load Game: arrow keys browse save files (save name and turn number spoken), Enter loads.
+- Game setup flow (Sponsor → Colonists → Spacecraft → Cargo → Planet): Up/Down browse options, Enter selects and advances, Space skips to the next unassigned section, Escape goes back. When all five sections are assigned, Enter starts the game.
+- Planet selection: arrow keys navigate the map list, Enter confirms the selected planet.
+- Options screen: Tab cycles through all five tabs (Game, Interface, Video, Audio, Multiplayer), Up/Down move between settings, Left/Right adjust values and sliders, Enter toggles or activates.
+- DLC screen: arrow keys browse installed DLC with enable/disable state spoken, Enter toggles.
+- Exit confirmation: Enter to confirm quit, Escape to cancel.
+- Pause / game menu (Escape): arrow keys browse actions, Enter activates the focused item.
+
+### World map cursor
+
+- Hex cursor movement on Q/E/A/D/Z/C (northwest/northeast/west/east/southwest/southeast), numpad equivalents (7/9/4/6/1/3), and the four arrow keys. Each move speaks terrain, ownership, units, improvements, and resources on the new tile.
+- S (or Numpad 5): read units on the cursor tile.
+- W (or Numpad 8): read the tile's yield.
+- X (or Numpad 2): read the tile's movement and combat modifiers.
+- Keys 1–4 on a city tile: read city identity, production and growth, health and status.
+- Enter: activate the tile (open a city you own, initiate diplomacy on a foreign capital, attack with a selected unit, or pick from multiple units).
+- Shift+S: distance and direction from your capital.
+- Ctrl+S: jump the cursor to your capital.
+
+### Surveyor
+
+A circle-scan around the cursor. All keys use Shift plus the movement cluster; numpad equivalents work throughout.
+
+- Shift+W / Shift+X: grow or shrink the scanned radius (1–5 tiles).
+- Shift+Q: sum yields of all tiles in range.
+- Shift+A: count resources in range.
+- Shift+Z: count terrain types and features in range.
+- Shift+E: list your own units in range.
+- Shift+D: list alien and enemy units in range.
+- Shift+C: list cities in range, closest first.
+
+### Scanner
+
+Hierarchical map browser for locating any named thing on the map (resources, terrain, units, cities).
+
+- Ctrl+Page Up / Ctrl+Page Down: cycle categories.
+- Shift+Page Up / Shift+Page Down: cycle subcategories.
+- Page Up / Page Down: cycle items within a subcategory.
+- Alt+Page Up / Alt+Page Down: cycle instances of the same item.
+- Home: jump the cursor to the current entry.
+- Backspace: return the cursor to its position before the jump.
+- End: speak distance and direction to the current entry.
+- Ctrl+F: search all entries by name.
+
+### Bookmarks
+
+Ten saved cursor positions (Ctrl+1–0 to save, Shift+1–0 to jump, Alt+1–0 to speak the vector). Session-only.
+
+### Empire status
+
+Press these on the world map for an instant readout:
+
+- T: turn number.
+- R: current research and turns remaining.
+- G: energy treasury, per-turn income, and active trade route count.
+- H: current health.
+- P: culture per turn and turns to next virtue.
+- I: affinity levels (Purity, Harmony, Supremacy).
+
+### Message buffer
+
+All mod speech is collected into a reviewable buffer.
+
+- `[` / `]`: step backward or forward through the buffer.
+- Ctrl+`[` / Ctrl+`]`: jump to the oldest or newest message.
+
+### Units
+
+- Period / Comma: next or previous unit that still needs orders.
+- Ctrl+Period / Ctrl+Comma: cycle through every unit, including those done for the turn.
+- Slash: read the selected unit's type, hit points, moves remaining, and promotions.
+- Ctrl+Slash: snap the cursor to the selected unit.
+
+### Action menu and unit quick-actions
+
+- Tab: open the action menu (lists every action the selected unit can take right now).
+- Alt+direction: move the selected unit one hex. First press on an occupied enemy tile previews combat; second press commits.
+- Alt+S / Alt+Numpad 5: fortify (military) or sleep (civilian).
+- Alt+F: sentry.
+- Alt+W / Alt+Numpad 8: wake or cancel automation.
+- Alt+X / Alt+Numpad 2: skip the unit's turn.
+- Alt+H: heal until full.
+- Alt+P: pillage.
+- Alt+U: upgrade.
+- Alt+N: rename.
+- Alt+M: move-to targeting mode.
+- Alt+R: ranged attack targeting mode.
+
+### End turn
+
+- Ctrl+Space: end the current turn. If something still wants attention, the mod announces what and opens the matching screen.
+- Ctrl+Shift+Space: end the turn even if units still have moves.
+
+### Game screens
+
+- **City view:** Left/Right arrow keys cycle between your cities. Slash re-reads the current city's summary.
+- **Technology web (F6):** arrow keys browse researchable technologies, Enter queues research.
+- **Choose production:** arrow keys browse the list with estimated turns spoken, Enter queues.
+- **Trade routes:** arrow keys browse available routes, Enter selects, Enter again confirms.
+- **Unit upgrades:** arrow keys browse promotions, Enter applies.
+- **Virtues / social policies:** arrow keys browse choices, Enter selects.
+- **Quest log:** arrow keys browse quests, Tab cycles tabs, Enter reads full objectives.
+- **Economic overview (F2) / Military overview (F3):** full table navigation with arrow keys; Enter on a column header changes the sort.
+- **Planetfall:** arrow keys browse valid landing sites (terrain, feature, and resource spoken), Enter confirms.
+- **Tutorials and advisor popups:** arrow keys step through cards, Enter reads the focused line or triggers Continue.
+
+### Speech output
+
+- Speech is delivered by the HavokScript proxy DLL, which injects Tolk directly into the game process. No listener process or log file tailing is involved. The proxy is required.
+- Shift+F1: toggle between detailed and concise narration tiers.

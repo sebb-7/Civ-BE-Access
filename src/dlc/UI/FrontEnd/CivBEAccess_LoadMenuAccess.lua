@@ -1,0 +1,119 @@
+-- CivBEAccess_LoadMenuAccess.lua
+-- Arrow-key navigation for the Load Game screen.
+-- Injected into assets\DLC\Expansion1\UI\FrontEnd\LoadMenu.lua via be_injector.py
+-- after the last line so all globals (g_FileList, SetSelected, OnStartButton,
+-- OnBack, GetDisplayName) are already defined.
+if CivBEAccess_LoadMenuAccess then return end
+CivBEAccess_LoadMenuAccess = true
+
+include("CivBEAccess_Speech")
+include("CivBEAccess_Input")
+
+-- ShowHideHandler reference captured before we redefine it.
+local _origShowHide = ShowHideHandler
+
+-- ── Save count ────────────────────────────────────────────────────────────────
+local function _count()
+    if g_ShowCloudSaves then
+        return Steam.GetMaxCloudSaves()
+    end
+    return #g_FileList
+end
+
+-- ── Save label with optional turn number ──────────────────────────────────────
+local function _labelAt(i)
+    if g_ShowCloudSaves then
+        return "Cloud save " .. tostring(i)
+    end
+    local file = g_FileList[i]
+    if not file then return "Save " .. tostring(i) end
+    return GetDisplayName(file)
+end
+
+local function _speakSelected()
+    if g_iSelected == -1 then
+        Speech.say("No save selected.", true)
+        return
+    end
+    local name = _labelAt(g_iSelected)
+    -- Attempt to read turn number from save header for context.
+    if not g_ShowCloudSaves then
+        local ok, header = pcall(PreGame.GetFileHeader, g_FileList[g_iSelected])
+        if ok and header and header.TurnNumber then
+            Speech.say(name .. ". Turn " .. tostring(header.TurnNumber) .. ".", true)
+            return
+        end
+    end
+    Speech.say(name, true)
+end
+
+-- ── List navigation ───────────────────────────────────────────────────────────
+local function _moveSelection(delta)
+    local n = _count()
+    if n == 0 then
+        Speech.say("No saves.", true)
+        return
+    end
+    local cur = g_iSelected
+    if cur == -1 then
+        -- Nothing selected yet: start at top or bottom depending on direction.
+        cur = (delta > 0) and 1 or n
+    else
+        cur = cur + delta
+        if cur < 1 then cur = n end
+        if cur > n then cur = 1 end
+    end
+    SetSelected(cur)
+    _speakSelected()
+end
+
+-- ── Key handler ───────────────────────────────────────────────────────────────
+local function _onKey(key)
+    if key == Keys.VK_UP then
+        _moveSelection(-1)
+    elseif key == Keys.VK_DOWN then
+        _moveSelection(1)
+    elseif key == Keys.VK_RETURN then
+        if g_iSelected ~= -1 then
+            local ok, err = pcall(OnStartButton)
+            if not ok then
+                print("ACCESSIBILITY: ERROR LoadMenu OnStartButton: " .. tostring(err))
+            end
+        else
+            Speech.say("No save selected. Press down arrow to browse saves.", true)
+        end
+    elseif key == Keys.VK_ESCAPE then
+        -- Mirror the original InputHandler: close delete-confirm dialog if open,
+        -- otherwise go back.
+        if Controls.DeleteConfirm:IsHidden() then
+            pcall(OnBack)
+        else
+            Controls.DeleteConfirm:SetHide(true)
+        end
+    end
+end
+
+-- ── ShowHideHandler wrapper ───────────────────────────────────────────────────
+-- The original ShowHideHandler calls SetupFileButtonList() which populates
+-- g_FileList before we announce the save count.
+function ShowHideHandler(isHide)
+    if _origShowHide then
+        local ok, err = pcall(_origShowHide, isHide)
+        if not ok then
+            print("ACCESSIBILITY: ERROR LoadMenu ShowHideHandler: " .. tostring(err))
+        end
+    end
+    if not isHide then
+        Input.install()
+        Input.push(_onKey, "LoadMenu")
+        local n = _count()
+        if n == 0 then
+            Speech.say("Load Game. No saves found.", false)
+        else
+            Speech.say("Load Game. " .. tostring(n) .. " saves. Up and down to browse.", false)
+        end
+    else
+        Input.pop("LoadMenu")
+    end
+end
+ContextPtr:SetShowHideHandler(ShowHideHandler)

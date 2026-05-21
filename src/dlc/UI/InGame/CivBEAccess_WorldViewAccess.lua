@@ -1,0 +1,600 @@
+-- CivBEAccess_WorldViewAccess.lua
+-- Keyboard navigation for the world view: map cursor, surveyor, bookmarks,
+-- unit action menu, unit quick-actions, end turn.
+--
+-- Key map mirrors Civ V Access (see CivBEAccess_CivVKeyRegistry for full table):
+--   Q E A D Z C / numpad 7 9 4 6 1 3 — move cursor one hex
+--   S / numpad 5 — units on cursor tile
+--   W / numpad 8 — tile yields
+--   X / numpad 2 — tile combat detail
+--   1-4 — city info tiers on a city tile
+--   Enter — activate tile
+--   Shift+S — distance to capital; Ctrl+S — jump cursor to capital
+--   Shift+W/X — surveyor radius +/-
+--   Shift+Q/A/Z/E/D/C — surveyor yields/resources/terrain/own/enemy/cities
+--   Ctrl+0-9 — save bookmark; Shift+0-9 — jump; Alt+0-9 — speak vector
+--   Tab — unit action menu; Alt+Q/E/A/D/Z/C — move selected unit
+--   Shift+F1 — toggle verbose vs concise accessibility narration
+--   Space / Ctrl+Space — end turn (blocked turns announce and open research/production choosers when applicable)
+--   Ctrl+Shift+Space — force end turn
+--   Ctrl+/Shift/plain/Alt + PgUp/PgDn — map scanner categories / subcategories /
+--     items / instances (CivBEMap_Scanner.lua); Home/End cursor jump+distance;
+--     Ctrl+F filter; Backspace restores cursor after scanner jump only.
+--   Ctrl+Shift+D — fear/respect readout for every met civilization
+--   Ctrl+Alt+D — open diplomacy overview (same popup as diplomacy HUD)
+--
+-- Uses direct InputHandler wrap so modifier keys (UIManager:GetControl/Shift/Alt)
+-- stay correct. PLANETFALL is handled first; CivBEAccess_Targeting runs before other
+-- non-SELECTION modes so MOVE_TO confirm Enter is not lost to the vanilla handler.
+if CivBEAccess_WorldViewAccess then return end
+CivBEAccess_WorldViewAccess = true
+
+include("CivBEAccess_Shared")
+include("CivBEAccess_Keys")
+TRACE_LOAD("WorldView")
+include("CivBEAccess_CivVKeyRegistry")
+include("CivBEAccess_MapCursor")
+include("CivBEMap_Scanner")
+include("CivBEAccess_OverlayRouting")
+include("CivBEAccess_Speech")
+include("CivBEAccess_AccessibilityTextService")
+include("CivBEAccess_Menu")
+include("CivBEAccess_Targeting")
+include("CivBEAccess_UnitActions")
+_acc_unit_actions     = _acc_unit_actions or {}
+_acc_action_cursor    = _acc_action_cursor or 0
+_acc_action_menu_open = false
+_acc_menu_depth       = _acc_menu_depth or "root"
+_acc_menu_group_idx   = _acc_menu_group_idx or 1
+_acc_action_groups    = _acc_action_groups or {}
+
+local VK_OEM_PERIOD = 190
+local VK_OEM_COMMA = 188
+local VK_DECIMAL = 110
+
+local function _isPeriodWp(wp)
+    local n = KeyNorm(wp)
+    if n == VK_OEM_PERIOD or n == VK_DECIMAL or n == 190 or n == 110 then return true end
+    if Keys then
+        if Keys.VK_OEM_PERIOD and wp == Keys.VK_OEM_PERIOD then return true end
+        if Keys.PERIOD and wp == Keys.PERIOD then return true end
+    end
+    return false
+end
+
+local function _isCommaWp(wp)
+    local n = KeyNorm(wp)
+    if n == VK_OEM_COMMA or n == 188 then return true end
+    if Keys then
+        if Keys.VK_OEM_COMMA and wp == Keys.VK_OEM_COMMA then return true end
+        if Keys.COMMA and wp == Keys.COMMA then return true end
+    end
+    return false
+end
+
+local function _openPopupType(popupConst, data)
+    if not ButtonPopupTypes or not CivBEAccess_OverlayRouting then return false end
+    local t = ButtonPopupTypes[popupConst]
+    if not t then return false end
+    return CivBEAccess_OverlayRouting.openPopup(t, data or {})
+end
+
+local function _tryForceEndTurn()
+    local tried = false
+    for _, gid in ipairs({ "CONTROL_FORCEENDTURN", "CONTROL_FORCE_END_TURN", "CONTROL_FORCE_ENDTURN" }) do
+        local ok, t = pcall(function() return GameInfoTypes[gid] end)
+        if ok and t then
+            tried = true
+            pcall(function() Game.DoControl(t) end)
+            break
+        end
+    end
+    if not tried then
+        pcall(function() if OnEndTurnClicked then OnEndTurnClicked() end end)
+    end
+end
+
+local function _tryOpenChooserForEndTurnBlocker(btype, noBlock)
+    if btype == noBlock or not ButtonPopupTypes or not Events or not Events.SerialEventGameMessagePopup then
+        return
+    end
+    local pid = nil
+    pcall(function() pid = Game.GetActivePlayer() end)
+    if pid == nil then return end
+    pcall(function()
+        if EndTurnBlockingTypes.ENDTURN_BLOCKING_RESEARCH and btype == EndTurnBlockingTypes.ENDTURN_BLOCKING_RESEARCH then
+            Events.SerialEventGameMessagePopup({
+                Type = ButtonPopupTypes.BUTTONPOPUP_CHOOSETECH,
+                Data1 = pid,
+                Data2 = -1,
+                Data3 = -1,
+                Option1 = false,
+                Option2 = false,
+            })
+        elseif EndTurnBlockingTypes.ENDTURN_BLOCKING_PRODUCTION and btype == EndTurnBlockingTypes.ENDTURN_BLOCKING_PRODUCTION then
+            local cid = -1
+            if UI and UI.GetHeadSelectedCity then
+                local city = UI.GetHeadSelectedCity()
+                if city and city.GetID then cid = city:GetID() end
+            end
+            Events.SerialEventGameMessagePopup({
+                Type = ButtonPopupTypes.BUTTONPOPUP_CHOOSEPRODUCTION,
+                Data1 = cid,
+                Data2 = -1,
+                Data3 = -1,
+                Option1 = false,
+                Option2 = false,
+            })
+        elseif EndTurnBlockingTypes.ENDTURN_BLOCKING_POLICY and btype == EndTurnBlockingTypes.ENDTURN_BLOCKING_POLICY then
+            Events.SerialEventGameMessagePopup({
+                Type = ButtonPopupTypes.BUTTONPOPUP_CHOOSEPOLICY,
+                Data1 = pid,
+                Data2 = -1,
+                Data3 = -1,
+                Option1 = false,
+                Option2 = false,
+            })
+        end
+    end)
+end
+
+local function _endTurnWithBlockerReadout()
+    local player = Players and Players[Game.GetActivePlayer()]
+    if not player or not player.IsTurnActive or not player:IsTurnActive() then
+        return
+    end
+    local noBlock = EndTurnBlockingTypes and EndTurnBlockingTypes.NO_ENDTURN_BLOCKING_TYPE or 0
+    local btype = noBlock
+    pcall(function() btype = player:GetEndTurnBlockingType() end)
+    if btype ~= noBlock and EndTurnBlockingTypes then
+        if btype == EndTurnBlockingTypes.ENDTURN_BLOCKING_PRODUCTION then
+            Speech.say("Choose production.", true)
+        elseif btype == EndTurnBlockingTypes.ENDTURN_BLOCKING_RESEARCH then
+            Speech.say("Choose research.", true)
+        elseif btype == EndTurnBlockingTypes.ENDTURN_BLOCKING_PLANETFALL then
+            Speech.say("Select a landing site.", true)
+        elseif btype == EndTurnBlockingTypes.ENDTURN_BLOCKING_POLICY then
+            Speech.say("Choose virtue.", true)
+        elseif btype == EndTurnBlockingTypes.ENDTURN_BLOCKING_UNIT_PROMOTION then
+            Speech.say("Unit can be promoted.", true)
+        elseif btype == EndTurnBlockingTypes.ENDTURN_BLOCKING_UNITS
+            or btype == EndTurnBlockingTypes.ENDTURN_BLOCKING_UNIT_NEEDS_ORDERS
+            or btype == EndTurnBlockingTypes.ENDTURN_BLOCKING_STACKED_UNITS then
+            Speech.say("Unit needs orders.", true)
+        elseif btype == EndTurnBlockingTypes.ENDTURN_BLOCKING_QUEST_PROMPT then
+            Speech.say("Quest decision pending.", true)
+        elseif btype == EndTurnBlockingTypes.ENDTURN_BLOCKING_UNIT_UPGRADE_PROMPT then
+            Speech.say("Unit upgrade pending.", true)
+        elseif btype == EndTurnBlockingTypes.ENDTURN_BLOCKING_FREE_AFFINITY_LEVEL then
+            Speech.say("Choose affinity bonus.", true)
+        else
+            Speech.say("Cannot end turn yet. Resolve the pending decision first.", true)
+        end
+        _tryOpenChooserForEndTurnBlocker(btype, noBlock)
+    elseif btype == noBlock then
+        Speech.say("Ending turn.", false)
+    end
+    if OnEndTurnClicked then
+        pcall(OnEndTurnClicked)
+    else
+        pcall(function() Game.DoControl(GameInfoTypes.CONTROL_ENDTURN) end)
+    end
+end
+
+-- ── InputHandler wrap ─────────────────────────────────────────────────────────
+-- Captures WorldView.lua's InputHandler and re-registers so modifier keys and
+-- all navigation bindings are processed first. Non-SELECTION interface modes
+-- (PLANETFALL, MOVE_TO, etc.) are passed straight to the original handler.
+local _origInput = InputHandler
+function InputHandler(uiMsg, wParam, lParam)
+    if uiMsg ~= KeyEvents.KeyDown then
+        return _origInput(uiMsg, wParam, lParam)
+    end
+
+    local ctrl  = UIManager:GetControl()
+    local shift = UIManager:GetShift()
+    local alt   = UIManager:GetAlt()
+    local mods  = { ctrl = ctrl, shift = shift, alt = alt }
+    local _wpnEarly = tonumber(wParam) or -1
+
+    local mode = nil
+    pcall(function() mode = UI.GetInterfaceMode() end)
+
+    -- ── PLANETFALL mode: delegate to AccPlanetfallKeyDown ────────────────────
+    -- AccPlanetfallKeyDown is defined in CivBEAccess_PlanetfallNav (loaded via
+    -- InGame Boot). We handle it here directly rather than via
+    -- _acc_wv_add_mode_handler so the binding survives any table re-init.
+    if InterfaceModeTypes and mode == InterfaceModeTypes.INTERFACEMODE_PLANETFALL then
+        if wParam == Keys.VK_ESCAPE then
+            -- Original WorldView handler blocks Escape during planetfall.
+            return _origInput(uiMsg, wParam, lParam)
+        end
+        if AccPlanetfallKeyDown then
+            local ok, result = pcall(AccPlanetfallKeyDown, wParam, lParam)
+            if ok and result then return true end
+        end
+        return _origInput(uiMsg, wParam, lParam)
+    end
+
+    -- Targeting/move preview: MOVE_TO switches out of INTERFACEMODE_SELECTION but Enter still must commit CivBEAccess_Targeting.
+    if CivBEAccess_Targeting and CivBEAccess_Targeting.isActive
+            and CivBEAccess_Targeting.isActive() then
+        if CivBEAccess_Targeting.handleKey(wParam, mods) then return true end
+    end
+
+    -- Pass all other non-SELECTION modes to the original handler.
+    if mode ~= nil and InterfaceModeTypes
+            and mode ~= InterfaceModeTypes.INTERFACEMODE_SELECTION then
+        return _origInput(uiMsg, wParam, lParam)
+    end
+
+    if CivBEAccess_Menu and CivBEAccess_Menu.isOpen and CivBEAccess_Menu.isOpen() then
+        if CivBEAccess_Menu.handleKey(wParam, mods) then return true end
+    end
+
+    if wParam == Keys.VK_ESCAPE then
+        return _origInput(uiMsg, wParam, lParam)
+    end
+
+    -- ── Shift+F1: toggle verbose vs concise speech (detail / help appendices) ─
+    if wParam == Keys.VK_F1 and shift and not ctrl and not alt then
+        if AccessibilityTextService then
+            local wantConcise = AccessibilityTextService.isVerboseTier()
+            AccessibilityTextService.setVerbosityTier(wantConcise and "concise" or "verbose")
+            Speech.say(wantConcise and "Concise narration." or "Detailed narration.", true)
+        end
+        return true
+    end
+
+    local _isSpace = (Keys and wParam == Keys.VK_SPACE) or _wpnEarly == 32
+
+    -- ── Ctrl+Shift+Space: force end turn ──────────────────────────────────────
+    if _isSpace and ctrl and shift then
+        local player = Players[Game.GetActivePlayer()]
+        if player and player:IsTurnActive() then
+            Speech.say("Force end turn.", true)
+            _tryForceEndTurn()
+        end
+        return true
+    end
+
+    -- ── Ctrl+Space or plain Space: end turn + blocker speech + chooser routing ─
+    if _isSpace and not shift and ((ctrl and not alt) or (not ctrl and not alt)) then
+        _endTurnWithBlockerReadout()
+        return true
+    end
+
+    -- ── Alt+Space: leave for engine / text fields ─────────────────────────────
+    if _isSpace then
+        return _origInput(uiMsg, wParam, lParam)
+    end
+
+    -- ── Map scanner (Ctrl/Shift/Alt + PgUp/PgDn, Home/End/Backspace, Ctrl+F) ───
+    -- Before surveyor/bookmark chords; does not intercept Shift+W/X/Q/… surveyor cluster.
+    if CivBEMap_ScannerHandleKey and CivBEMap_ScannerHandleKey(ctrl, shift, alt, wParam) then
+        return true
+    end
+
+    -- ── Message buffer: [ / ] step; Ctrl+[ / Ctrl+] jump ────────────────────
+    -- VK 219 = [ (VK_OEM_4), VK 221 = ] (VK_OEM_6)
+    if MessageBuffer then
+        local _wpn = tonumber(wParam) or -1
+        if not shift and not alt then
+            if _wpn == 219 then   -- [
+                if ctrl then MessageBuffer.oldest() else MessageBuffer.prev() end
+                return true
+            end
+            if _wpn == 221 then   -- ]
+                if ctrl then MessageBuffer.newest() else MessageBuffer.next() end
+                return true
+            end
+        end
+    end
+
+    -- ── Slash: selected unit summary ──────────────────────────────────────────
+    if wParam == Keys.VK_OEM_2 or wParam == 191 then
+        if ctrl and not shift and not alt then
+            if CivBEAccess_UnitActions.recenterSelectedUnit() then return true end
+        end
+        if CivBEAccess_UnitActions.speakSelectedUnitInfo() then return true end
+        return _origInput(uiMsg, wParam, lParam)
+    end
+
+    -- ── Unit cycling: OEM period/comma, numpad decimal, Ctrl+ variants ─────────
+    if not shift and not alt and (_isPeriodWp(wParam) or _isCommaWp(wParam)) then
+        -- #region agent log
+        if CivBEAccess_DbgNdjsonWrite then
+            CivBEAccess_DbgNdjsonWrite(
+                "H_KEY",
+                "WorldViewAccess.cycle_dispatch",
+                "dispatch",
+                string.format(
+                    "wParam=%s ctrl=%s period=%s comma=%s",
+                    tostring(tonumber(wParam) or "ref"),
+                    tostring(ctrl == true),
+                    tostring(_isPeriodWp(wParam)),
+                    tostring(_isCommaWp(wParam))))
+        end
+        -- #endregion agent log
+        if _isPeriodWp(wParam) then return CivBEAccess_UnitActions.cycleUnits(1, ctrl == true) end
+        return CivBEAccess_UnitActions.cycleUnits(-1, ctrl == true)
+    end
+    -- ── Tab: action menu ──────────────────────────────────────────────────────
+    if wParam == Keys.VK_TAB and not alt then
+        if CivBEAccess_UnitActions.openActionMenu() then return true end
+        return _origInput(uiMsg, wParam, lParam)
+    end
+
+    local _nkEnter = KeyNorm(wParam)
+    if (Keys and wParam == Keys.VK_RETURN) or _nkEnter == 13 or KeyIsEnter(_nkEnter) then
+        if CivBEAccess_UnitActions.activateCursorTile() then return true end
+        return _origInput(uiMsg, wParam, lParam)
+    end
+
+    -- ── Bookmark shortcuts (Ctrl/Shift/Alt + 0-9) ─────────────────────────────
+    -- Slot mapping: keys 1-9 → slots 1-9; key 0 → slot 10.
+    if wParam >= 48 and wParam <= 57 then
+        local slot = (wParam == 48) and 10 or (wParam - 48)
+        if ctrl and not shift and not alt then
+            MapCursor.saveBookmark(slot)
+            return true
+        elseif shift and not ctrl and not alt then
+            MapCursor.jumpBookmark(slot)
+            return true
+        elseif alt and not ctrl and not shift then
+            MapCursor.speakVectorToBookmark(slot)
+            return true
+        end
+        -- No modifier: fall through to city-tier / action-menu digit handling.
+    end
+
+    -- ── Ctrl+S: jump cursor to capital ───────────────────────────────────────
+    if ctrl and wParam == Keys.S and not shift and not alt then
+        if MapCursor.jumpToCapital() then return true end
+        return _origInput(uiMsg, wParam, lParam)
+    end
+
+    -- ── Shift+S: distance from capital ───────────────────────────────────────
+    if shift and wParam == Keys.S and not ctrl and not alt then
+        if MapCursor.speakDistanceFromCapital() then return true end
+        return _origInput(uiMsg, wParam, lParam)
+    end
+
+    -- ── Surveyor (Shift + movement cluster, excluding S) ──────────────────────
+    -- Shift+W/X grow/shrink radius; Shift+Q/A/Z/E/D/C query yields/resources/
+    -- terrain/own units/enemy units/cities within radius.
+    if shift and not ctrl and not alt then
+        if wParam == Keys.W or wParam == Keys.VK_NUMPAD8 then
+            MapCursor.adjustSurveyorRadius(1)
+            return true
+        elseif wParam == Keys.X or wParam == Keys.VK_NUMPAD2 then
+            MapCursor.adjustSurveyorRadius(-1)
+            return true
+        elseif wParam == Keys.Q or wParam == Keys.VK_NUMPAD7 then
+            MapCursor.surveyorYields()
+            return true
+        elseif wParam == Keys.A or wParam == Keys.VK_NUMPAD4 then
+            MapCursor.surveyorResources()
+            return true
+        elseif wParam == Keys.Z or wParam == Keys.VK_NUMPAD1 then
+            MapCursor.surveyorTerrain()
+            return true
+        elseif wParam == Keys.E or wParam == Keys.VK_NUMPAD9 then
+            MapCursor.surveyorOwnUnits()
+            return true
+        elseif wParam == Keys.D or wParam == Keys.VK_NUMPAD6 then
+            MapCursor.surveyorEnemyUnits()
+            return true
+        elseif wParam == Keys.C or wParam == Keys.VK_NUMPAD3 then
+            MapCursor.surveyorCities()
+            return true
+        end
+    end
+
+    -- ── Plain S / numpad 5: units on cursor tile ──────────────────────────────
+    if (wParam == Keys.S or wParam == Keys.VK_NUMPAD5)
+            and not ctrl and not shift and not alt then
+        if MapCursor.readUnitsOnTile() then return true end
+        return _origInput(uiMsg, wParam, lParam)
+    end
+
+    -- ── Plain W / numpad 8: tile yields ──────────────────────────────────────
+    if (wParam == Keys.W or wParam == Keys.VK_NUMPAD8)
+            and not ctrl and not shift and not alt then
+        if MapCursor.readYields() then return true end
+        return _origInput(uiMsg, wParam, lParam)
+    end
+
+    -- ── Plain X / numpad 2: tile combat detail ────────────────────────────────
+    if (wParam == Keys.X or wParam == Keys.VK_NUMPAD2)
+            and not ctrl and not shift and not alt then
+        if MapCursor.readCombat() then return true end
+        return _origInput(uiMsg, wParam, lParam)
+    end
+
+    -- ── Plain T: turn number ──────────────────────────────────────────────────
+    if wParam == Keys.T and not ctrl and not shift and not alt then
+        if MapCursor.readTurn() then return true end
+        return _origInput(uiMsg, wParam, lParam)
+    end
+
+    -- ── Plain R: current research (Tech Web node) ─────────────────────────────
+    if wParam == Keys.R and not ctrl and not shift and not alt then
+        if MapCursor.readResearch() then return true end
+        return _origInput(uiMsg, wParam, lParam)
+    end
+
+    -- ── Plain G: energy per turn ──────────────────────────────────────────────
+    if wParam == Keys.G and not ctrl and not shift and not alt then
+        if MapCursor.readEnergy() then return true end
+        return _origInput(uiMsg, wParam, lParam)
+    end
+
+    -- ── Plain H: empire health ────────────────────────────────────────────────
+    if wParam == Keys.H and not ctrl and not shift and not alt then
+        if MapCursor.readHealth() then return true end
+        return _origInput(uiMsg, wParam, lParam)
+    end
+
+    -- ── Plain P: culture per turn ─────────────────────────────────────────────
+    if wParam == Keys.P and not ctrl and not shift and not alt then
+        if MapCursor.readCulture() then return true end
+        return _origInput(uiMsg, wParam, lParam)
+    end
+
+    -- ── Plain F: affinity readout ─────────────────────────────────────────────
+    if wParam == Keys.F and not ctrl and not shift and not alt then
+        if MapCursor.readAffinity() then return true end
+        return _origInput(uiMsg, wParam, lParam)
+    end
+
+    -- ── F4: diplomacy overview (same popup as diplomacy HUD) ─────────────────
+    if (Keys and wParam == Keys.VK_F4) or _wpnEarly == 115 then
+        local pid = Game.GetActivePlayer()
+        if _openPopupType("BUTTONPOPUP_DIPLOMACY_OVERVIEW", { Data1 = -1, Data2 = pid, Data3 = -1 }) then
+            return true
+        end
+        Speech.say("Could not open diplomacy overview.", true)
+        return true
+    end
+
+    -- ── F10: trade route overview ─────────────────────────────────────────────
+    if (Keys and wParam == Keys.VK_F10) or _wpnEarly == 121 then
+        if _openPopupType("BUTTONPOPUP_TRADE_ROUTE_OVERVIEW", { Data1 = -1, Data2 = -1, Data3 = -1 }) then
+            return true
+        end
+        Speech.say("Could not open trade route overview.", true)
+        return true
+    end
+
+    -- ── Ctrl+Alt+D: diplomacy overview (alternate chord) ─────────────────────
+    if wParam == Keys.D and ctrl and alt and not shift then
+        local pid = Game.GetActivePlayer()
+        if _openPopupType("BUTTONPOPUP_DIPLOMACY_OVERVIEW", { Data1 = -1, Data2 = pid, Data3 = -1 }) then
+            return true
+        end
+        Speech.say("Could not open diplomacy overview.", true)
+        return true
+    end
+
+    -- ── Ctrl+Shift+D: diplomacy fear/respect readout (all met sponsors) ───────
+    if wParam == Keys.D and ctrl and shift and not alt then
+        local ok, _ = pcall(function()
+            local myID = Game.GetActivePlayer()
+            local myPlayer = Players[myID]
+            local myTeam = Teams[myPlayer:GetTeam()]
+            local parts = {}
+            for i = 0, GameDefines.MAX_MAJOR_CIVS - 1 do
+                local other = Players[i]
+                if other and other:IsEverAlive() and not other:IsMinorCiv()
+                        and i ~= myID
+                        and myTeam:HasMet(other:GetTeam()) then
+                    local okN, name = pcall(function() return Locale.Lookup(other:GetNameKey()) end)
+                    local pname = (okN and name) or ("Player " .. i)
+                    local fearLvl, respectLvl = 0, 0
+                    pcall(function()
+                        local fid = other:GetFearStage(myID)
+                        fearLvl = GameInfo.Stages[fid] and GameInfo.Stages[fid].UIOrder or 0
+                    end)
+                    pcall(function()
+                        local rid = other:GetRespectStage(myID)
+                        respectLvl = GameInfo.Stages[rid] and GameInfo.Stages[rid].UIOrder or 0
+                    end)
+                    table.insert(parts, string.format("%s: fear %d, respect %d", pname, fearLvl, respectLvl))
+                end
+            end
+            if #parts == 0 then
+                Speech.say("No met civilizations yet.", true)
+            else
+                Speech.say("Fear and respect. " .. table.concat(parts, ". ") .. ".", true)
+            end
+        end)
+        if not ok then
+            Speech.say("Diplomacy info unavailable.", true)
+        end
+        return true
+    end
+
+    -- ── No-modifier digits: action-menu shortcuts and city tiers ─────────────
+    do
+        local n = nil
+        if wParam >= 49 and wParam <= 57 and not ctrl and not shift and not alt then
+            n = wParam - 48
+        elseif wParam >= 97 and wParam <= 105 and not ctrl and not shift and not alt then
+            n = wParam - 96   -- numpad 1-9
+        end
+        if n then
+            if CivBEAccess_Menu and CivBEAccess_Menu.isOpen and CivBEAccess_Menu.isOpen() then
+                CivBEAccess_Menu.selectIndex(n)
+                return true
+            end
+            -- City tiers: 1-4 on regular number keys only (not numpad, to avoid
+            -- conflicting with camera zoom on numpad 1-4).
+            if n >= 1 and n <= 4 and wParam >= 49 and wParam <= 52 then
+                if MapCursor.cityTier(n) then return true end
+            end
+        end
+    end
+
+    -- ── Cursor hex movement: Q E A D Z C and numpad equivalents (7 9 4 6 1 3) ─
+    -- Arrow keys are reserved for menu and overlay navigation. They must NEVER be
+    -- consumed here. Pass them all through to vanilla and overlays.
+    if not alt and not ctrl and not shift then
+        local _wpn = tonumber(wParam) or -1
+        local dir = nil
+        if     wParam == Keys.Q or wParam == Keys.VK_NUMPAD7 or _wpn == 81 or _wpn == 103 then dir = DirectionTypes.DIRECTION_NORTHWEST
+        elseif wParam == Keys.E or wParam == Keys.VK_NUMPAD9 or _wpn == 69 or _wpn == 105 then dir = DirectionTypes.DIRECTION_NORTHEAST
+        elseif wParam == Keys.A or wParam == Keys.VK_NUMPAD4 or _wpn == 65 or _wpn == 100 then dir = DirectionTypes.DIRECTION_WEST
+        elseif wParam == Keys.D or wParam == Keys.VK_NUMPAD6 or _wpn == 68 or _wpn == 102 then dir = DirectionTypes.DIRECTION_EAST
+        elseif wParam == Keys.Z or wParam == Keys.VK_NUMPAD1 or _wpn == 90 or _wpn == 97  then dir = DirectionTypes.DIRECTION_SOUTHWEST
+        elseif wParam == Keys.C or wParam == Keys.VK_NUMPAD3 or _wpn == 67 or _wpn == 99  then dir = DirectionTypes.DIRECTION_SOUTHEAST
+        end
+        if dir then
+            MapCursor.moveDirection(dir)
+            return true
+        end
+    end
+
+    -- ── Alt + direction: move selected unit one hex ───────────────────────────
+    if alt and not ctrl then
+        local dir = nil
+        if     wParam == Keys.Q or wParam == Keys.VK_NUMPAD7 then dir = DirectionTypes.DIRECTION_NORTHWEST
+        elseif wParam == Keys.E or wParam == Keys.VK_NUMPAD9 then dir = DirectionTypes.DIRECTION_NORTHEAST
+        elseif wParam == Keys.A or wParam == Keys.VK_NUMPAD4 then dir = DirectionTypes.DIRECTION_WEST
+        elseif wParam == Keys.D or wParam == Keys.VK_NUMPAD6 then dir = DirectionTypes.DIRECTION_EAST
+        elseif wParam == Keys.Z or wParam == Keys.VK_NUMPAD1 then dir = DirectionTypes.DIRECTION_SOUTHWEST
+        elseif wParam == Keys.C or wParam == Keys.VK_NUMPAD3 then dir = DirectionTypes.DIRECTION_SOUTHEAST
+        end
+        if dir then return CivBEAccess_UnitActions.directMove(dir) end
+
+        -- Alt + action shortcuts (no ctrl)
+        if     wParam == Keys.M                              then return CivBEAccess_UnitActions.enterMoveTargetMode()
+        elseif wParam == Keys.F                              then return CivBEAccess_UnitActions.executeFirstActionOfTypes(CivBEAccess_UnitActions.ALT_TYPES.SENTRY)
+        elseif wParam == Keys.S or wParam == Keys.VK_NUMPAD5 then return CivBEAccess_UnitActions.executeFirstActionOfTypes(CivBEAccess_UnitActions.ALT_TYPES.SLEEP)
+        elseif wParam == Keys.W or wParam == Keys.VK_NUMPAD8 then return CivBEAccess_UnitActions.executeFirstActionOfTypes(CivBEAccess_UnitActions.ALT_TYPES.WAKE)
+        elseif wParam == Keys.X or wParam == Keys.VK_NUMPAD2 then return CivBEAccess_UnitActions.executeFirstActionOfTypes(CivBEAccess_UnitActions.ALT_TYPES.SKIP)
+        elseif wParam == Keys.H                              then return CivBEAccess_UnitActions.executeFirstActionOfTypes(CivBEAccess_UnitActions.ALT_TYPES.HEAL)
+        elseif wParam == Keys.R                              then return CivBEAccess_UnitActions.enterRangedTargetMode()
+        elseif wParam == Keys.P                              then return CivBEAccess_UnitActions.executeFirstActionOfTypes(CivBEAccess_UnitActions.ALT_TYPES.PILLAGE)
+        elseif wParam == Keys.U                              then return CivBEAccess_UnitActions.executeFirstActionOfTypes(CivBEAccess_UnitActions.ALT_TYPES.UPGRADE)
+        elseif wParam == Keys.N                              then return CivBEAccess_UnitActions.renameSelectedUnit()
+        end
+    end
+
+    -- ── Explicit pass-through for arrow keys — they belong to overlays ───────
+    -- CivBE remaps arrows: Left=83(S), Up=84(T), Right=85(U), Down=86(V)
+    -- Windows remaps: Left=37, Up=38, Right=39, Down=40
+    -- Always pass through, never consume.
+    local _wpArrow = tonumber(wParam) or -1
+    if _wpArrow == 37 or _wpArrow == 38 or _wpArrow == 39 or _wpArrow == 40
+       or _wpArrow == 83 or _wpArrow == 84 or _wpArrow == 85 or _wpArrow == 86 then
+        TRACE("WorldView", "ARROW_PASSTHROUGH", "vk=%d", _wpArrow)
+        return false
+    end
+
+    -- ── Unhandled: pass to original handler (camera pan, engine defaults) ─────
+    return _origInput(uiMsg, wParam, lParam)
+end
+ContextPtr:SetInputHandler(InputHandler)
+
+print("CivBEAccess dev: WorldViewAccess loaded (Civ V key map + surveyor + bookmarks).")

@@ -1,0 +1,24 @@
+# Python
+__pycache__/
+*.pyc
+
+# Logs
+
+# Build output
+dist/
+build/
+release/
+temp/
+
+# IDE
+.claude/
+.vscode/
+.idea/
+.vs/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Secrets
+.env

@@ -1,0 +1,335 @@
+-- CivBEAccess_PlanetfallNav.lua
+-- Planetfall landing-site keyboard nav. Wired from InGame.lua's
+-- INTERFACEMODE_PLANETFALL KeyDown handler (AccPlanetfallKeyDown).
+-- InGame owns InterfaceModeMessageHandler; WorldView's duplicate table never saw keys.
+if CivBEAccess_PlanetfallNav then return end
+CivBEAccess_PlanetfallNav = true
+
+include("CivBEAccess_Speech")
+include("CivBEAccess_DbgNdjson")
+include("CivBEAccess_Keys")
+
+local function _pfTrace(msg)
+    print("CIVBEACCESS_TRACE: [Planetfall] " .. tostring(msg))
+end
+
+local g_plots  = {}
+local g_cursor = 1
+
+-- VK fallbacks — Keys.* refs first; tonumber for Win-style codes CivBE rarely uses raw.
+local _VK_RETURN = 13
+local _VK_UP = 38
+local _VK_DOWN = 40
+local _VK_LEFT = 37
+local _VK_RIGHT = 39
+local _VK_NUMPAD8 = 104
+local _VK_NUMPAD4 = 100
+local _VK_NUMPAD6 = 102
+local _VK_NUMPAD2 = 98
+local _VK_NUMPAD7 = 103
+local _VK_NUMPAD9 = 105
+local _VK_PRIOR = 33  -- PageUp
+local _VK_NEXT = 34   -- PageDn
+local _VK_SEPARATOR = 108
+local _VK_DECIMAL = 110
+
+local function _vkEq(wp, keyConst, fallbackNum)
+    -- Compare engine key refs first — Havok may pass non-numbers where tonumber(wp) is nil.
+    if keyConst ~= nil and wp == keyConst then return true end
+    local w = tonumber(wp) or wp
+    if keyConst ~= nil then
+        local c = tonumber(keyConst) or keyConst
+        if w == c then return true end
+    end
+    return fallbackNum ~= nil and w == fallbackNum
+end
+
+-- Enter: avoid vk 102 — it is VK_NUMPAD6 (also WorldView hex East).
+local function _enterLike(wParam)
+    if Keys then
+        if wParam == Keys.VK_RETURN then return true end
+        if Keys.RETURN ~= nil and wParam == Keys.RETURN then return true end
+        if Keys.ENTER ~= nil and wParam == Keys.ENTER then return true end
+    end
+    local n = tonumber(wParam)
+    if n == nil then return false end
+    if n == _VK_RETURN or n == 13 then return true end
+    return KeyIsEnter(n)
+end
+
+local function _buildPlots()
+    g_plots  = {}
+    g_cursor = 1
+    local pPlayer = Players[Game.GetActivePlayer()]
+    if not pPlayer then return end
+    local pStart = pPlayer:GetStartingPlot()
+    if not pStart then return end
+    local startX = pStart:GetX()
+    local startY = pStart:GetY()
+    local sRange = GameDefines.PLANETFALL_DEFAULT_SIGHT_RANGE
+                   + pPlayer:GetPlanetfallSightChange()
+    for dX = -sRange, sRange do
+        for dY = -sRange, sRange do
+            local plot = Map.PlotXYWithRangeCheck(startX, startY, dX, dY, sRange)
+            if plot then
+                local px, py = plot:GetX(), plot:GetY()
+                if pPlayer:CanPlanetfallFound(px, py) then
+                    table.insert(g_plots, { x = px, y = py })
+                end
+            end
+        end
+    end
+end
+
+local function _announcePlot()
+    if #g_plots == 0 then
+        Speech.say("No valid landing sites.", false)
+        return
+    end
+    local p    = g_plots[g_cursor]
+    local plot = Map.GetPlot(p.x, p.y)
+    if not plot then
+        if Speech and Speech.logDev then
+            Speech.logDev("ERROR Planetfall Nav Map.GetPlot nil for "
+                .. tostring(p.x) .. "," .. tostring(p.y))
+        end
+        return
+    end
+    local ok, result = pcall(function()
+        local terrain = "Unknown"
+        local tInfo   = GameInfo.Terrains[plot:GetTerrainType()]
+        if tInfo then terrain = Locale.Lookup(tInfo.Description) end
+        local extra = ""
+        local fType    = plot:GetFeatureType()
+        local noFeature = FeatureTypes and FeatureTypes.NO_FEATURE
+        if fType ~= noFeature then
+            local fi = GameInfo.Features[fType]
+            if fi then extra = extra .. ", " .. Locale.Lookup(fi.Description) end
+        end
+        local rType = plot:GetResourceType(Game.GetActiveTeam())
+        local noResource = ResourceTypes and ResourceTypes.NO_RESOURCE
+        if rType ~= noResource then
+            local ri = GameInfo.Resources[rType]
+            if ri then extra = extra .. ", " .. Locale.Lookup(ri.Description) end
+        end
+        return terrain .. extra
+    end)
+    local position = tostring(g_cursor) .. " of " .. tostring(#g_plots)
+    if ok then
+        Speech.say(position .. ". " .. result .. ".", true)
+    else
+        if Speech and Speech.logDev then
+            Speech.logDev("ERROR PlanetfallNav terrain lookup: " .. tostring(result))
+        end
+        Speech.say(position .. ".", true)
+    end
+    pcall(function() UI.LookAt(plot, 0) end)
+end
+
+--- Rebuild plots while still in PLANETFALL (e.g. after tutorial overlays).
+function AccPlanetfallRefreshPlots(reason)
+    if not InterfaceModeTypes or not UI or not UI.GetInterfaceMode then return end
+    if UI.GetInterfaceMode() ~= InterfaceModeTypes.INTERFACEMODE_PLANETFALL then return end
+    pcall(_buildPlots)
+    if Speech and Speech.logDev then
+        Speech.logDev("PLANETFALL refresh " .. tostring(reason) .. " count=" .. tostring(#g_plots))
+    end
+    if #g_plots > 0 then
+        if g_cursor > #g_plots then g_cursor = #g_plots end
+        if g_cursor < 1 then g_cursor = 1 end
+        _announcePlot()
+    end
+end
+
+local function _land()
+    -- #region agent log
+    if CivBEAccess_DbgNdjsonWrite then
+        local nPlots = #(g_plots or {})
+        local nx, ny, nf = "", "", ""
+        if g_plots and g_cursor >= 1 and g_cursor <= nPlots then
+            local gp = g_plots[g_cursor]
+            if gp then nx, ny = tostring(gp.x), tostring(gp.y) end
+            local px = Players and Game and Players[Game.GetActivePlayer()]
+            if px and gp then
+                local okC, canF = pcall(function()
+                    return px:CanPlanetfallFound(gp.x, gp.y)
+                end)
+                nf = okC and tostring(canF) or "err"
+            end
+        end
+        CivBEAccess_DbgNdjsonWrite(
+            "H_PFLAND",
+            "PlanetfallNav._land",
+            "enter_land",
+            string.format(
+                "cursor=%s nPlots=%s x=%s y=%s canFound=%s",
+                tostring(g_cursor or 0),
+                tostring(nPlots),
+                nx,
+                ny,
+                nf))
+    end
+    -- #endregion agent log
+
+    local nPlots = #(g_plots or {})
+    _pfTrace(string.format(
+        "LAND_ATTEMPT cursor=%s nPlots=%s",
+        tostring(g_cursor or 0),
+        tostring(nPlots)))
+
+    if #g_plots == 0 then
+        _pfTrace("LAND_BLOCKED reason=no_cached_plots")
+        return
+    end
+    local pPlayer = Players[Game.GetActivePlayer()]
+    if not pPlayer then
+        _pfTrace("LAND_BLOCKED reason=no_ActivePlayer")
+        return
+    end
+    local p = g_plots[g_cursor]
+    if not p then
+        _pfTrace("LAND_BLOCKED reason=no_focus_plot_cursor")
+        return
+    end
+    if pPlayer:CanPlanetfallFound(p.x, p.y) then
+        local okOps, errOps = pcall(function()
+            Events.RequestYieldDisplay(YieldDisplayTypes.AREA, 0, 0, 0)
+            Network.SendPlanetfall(Game.GetActivePlayer(), p.x, p.y, false)
+            UI.SetInterfaceMode(InterfaceModeTypes.INTERFACEMODE_SELECTION)
+        end)
+        if okOps then
+            _pfTrace(string.format(
+                "LAND_DISPATCH_OK x=%s y=%s",
+                tostring(p.x),
+                tostring(p.y)))
+            Speech.say("Landing site confirmed.", false)
+        else
+            _pfTrace(string.format(
+                "LAND_BLOCKED SendPlanetfall_or_mode_failed err=%s x=%s y=%s",
+                tostring(errOps),
+                tostring(p.x),
+                tostring(p.y)))
+            Speech.say("Landing failed.", true)
+        end
+    else
+        _pfTrace(string.format(
+            "LAND_BLOCKED CanPlanetfallFound_false x=%s y=%s",
+            tostring(p.x),
+            tostring(p.y)))
+        Speech.say("Cannot land here.", true)
+    end
+end
+
+local function _onModeChanged(oldMode, newMode)
+    if newMode ~= InterfaceModeTypes.INTERFACEMODE_PLANETFALL then return end
+    local ok, err = pcall(_buildPlots)
+    if not ok then
+        if Speech and Speech.logDev then
+            Speech.logDev("ERROR PlanetfallNav _buildPlots: " .. tostring(err))
+        end
+    end
+    if #g_plots == 0 then
+        Speech.say("Select landing site. No valid plots found.", false)
+        return
+    end
+    Speech.say(
+        "Select landing site. "
+            .. tostring(#g_plots)
+            .. " valid locations. Arrow keys, Page Up or Page Down, or numpad 4, 8, 6, 2, also 7 and 9, then Enter to land.",
+        false
+    )
+    _announcePlot()
+end
+Events.InterfaceModeChanged.Add(_onModeChanged)
+
+--- Called from InGame.lua planetfall KeyDown after Escape is handled.
+function AccPlanetfallKeyDown(wParam, lParam)
+
+    if InterfaceModeTypes and UI and UI.GetInterfaceMode
+        and UI.GetInterfaceMode() == InterfaceModeTypes.INTERFACEMODE_PLANETFALL
+        and #g_plots == 0 then
+        pcall(_buildPlots)
+        if Speech and Speech.logDev then
+            Speech.logDev("PLANETFALL key rebuilt plots=" .. tostring(#g_plots))
+        end
+    end
+
+    local nk = KeyNorm(wParam)
+    local upLike = KeyIsUp(nk)
+        or nk == _VK_UP
+        or _vkEq(wParam, Keys and Keys.VK_LEFT, _VK_LEFT)
+        or _vkEq(wParam, Keys and Keys.VK_PRIOR, _VK_PRIOR)
+        or _vkEq(wParam, Keys and Keys.VK_NUMPAD8, _VK_NUMPAD8)
+        or _vkEq(wParam, Keys and Keys.VK_NUMPAD4, _VK_NUMPAD4)
+        or _vkEq(wParam, Keys and Keys.VK_NUMPAD7, _VK_NUMPAD7)
+    local downLike = KeyIsDown(nk)
+        or nk == _VK_DOWN
+        or _vkEq(wParam, Keys and Keys.VK_RIGHT, _VK_RIGHT)
+        or _vkEq(wParam, Keys and Keys.VK_NEXT, _VK_NEXT)
+        or _vkEq(wParam, Keys and Keys.VK_SEPARATOR, _VK_SEPARATOR)
+        or _vkEq(wParam, Keys and Keys.VK_DECIMAL, _VK_DECIMAL)
+        or _vkEq(wParam, Keys and Keys.VK_NUMPAD2, _VK_NUMPAD2)
+        -- Never tonumber-fallback vk 102: Havok alternate Enter uses the same vk as VK_NUMPAD6.
+        or _vkEq(wParam, Keys and Keys.VK_NUMPAD6, nil)
+        or _vkEq(wParam, Keys and Keys.VK_NUMPAD9, _VK_NUMPAD9)
+    local entLike = _enterLike(wParam)
+
+    -- #region agent log
+    local modePf = InterfaceModeTypes and UI and UI.GetInterfaceMode
+        and UI.GetInterfaceMode() == InterfaceModeTypes.INTERFACEMODE_PLANETFALL
+    if CivBEAccess_DbgNdjsonWrite then
+        CivBEAccess_DbgNdjsonWrite(
+            "H_PFKEY",
+            "PlanetfallNav.AccPlanetfallKeyDown",
+            "keydown",
+            string.format(
+                "wpType=%s wpTonum=%s upLike=%s downLike=%s enterLike=%s nPlots=%d modeEqPF=%s",
+                type(wParam),
+                tostring(tonumber(wParam)),
+                tostring(upLike),
+                tostring(downLike),
+                tostring(entLike),
+                #g_plots,
+                tostring(modePf)))
+    end
+    -- #endregion agent log
+
+    if upLike then
+        if #g_plots == 0 then pcall(_buildPlots) end
+        if #g_plots == 0 then
+            _pfTrace("NAV_UP_BLOCKED zero_plots_after_rebuild")
+            return false
+        end
+        g_cursor = ((g_cursor - 2) % #g_plots) + 1
+        _announcePlot()
+        return true
+    elseif downLike then
+        if #g_plots == 0 then pcall(_buildPlots) end
+        if #g_plots == 0 then
+            _pfTrace("NAV_DOWN_BLOCKED zero_plots_after_rebuild")
+            return false
+        end
+        g_cursor = (g_cursor % #g_plots) + 1
+        _announcePlot()
+        return true
+    elseif entLike then
+        _pfTrace(string.format(
+            "KEY_ENTER_ENTER nPlots=%s modePlanetfall=%s",
+            tostring(#g_plots),
+            tostring(InterfaceModeTypes and UI and UI.GetInterfaceMode
+                and UI.GetInterfaceMode() == InterfaceModeTypes.INTERFACEMODE_PLANETFALL)))
+        _land()
+        return true
+    end
+    _pfTrace(string.format(
+        "KEY_UNHANDLED wpRaw=%s wpType=%s tn=%s up=%s down=%s enter=%s nPlots=%s mode_pf=%s",
+        tostring(wParam),
+        type(wParam),
+        tostring(tonumber(wParam)),
+        tostring(upLike),
+        tostring(downLike),
+        tostring(entLike),
+        tostring(#g_plots),
+        tostring(modePf)))
+    return false
+end
