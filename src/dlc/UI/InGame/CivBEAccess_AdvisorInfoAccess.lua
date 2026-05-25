@@ -84,21 +84,6 @@ local function _article_speech_parts()
 end
 
 local function _speak_main()
-    -- #region agent log
-    do
-        local logp =
-            "c:\\Users\\SEBASTIAN\\Documents\\beyond earth\\.claude\\debug-c61bd4.log"
-        local f = io and io.open(logp, "a")
-        if f then
-            f:write(
-                '{"sessionId":"c61bd4","hypothesisId":"H1","location":"AdvisorInfo._speak_main","message":"gameinfo_not_gettext","timestamp":'
-                    .. tostring((os.time and os.time() * 1000) or 0)
-                    .. "}\n"
-            )
-            f:close()
-        end
-    end
-    -- #endregion
     local adv, title, body = _article_speech_parts()
     if not title or title == "" then
         Speech.speakQueued("Article.")
@@ -108,7 +93,6 @@ local function _speak_main()
 end
 
 local function _speak_slot(idx)
-    local base = 1
     local rc = _related_count()
     if idx == 1 then
         _speak_main()
@@ -246,7 +230,9 @@ function ShowHideHandler(bIsHide, bInitState)
             _speak_main()
             _announce_all_related()
         end)
-        HandlerStack.push(_handler)
+        if HandlerStack.active_name() ~= "AdvisorInfo" then
+            HandlerStack.push(_handler)
+        end
     elseif bIsHide then
         HandlerStack.pop("AdvisorInfo")
     end

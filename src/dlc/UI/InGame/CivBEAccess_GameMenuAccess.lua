@@ -252,12 +252,8 @@ local _handler = {
 HandlerStack.install()
 HandlerStack.push(_handler)
 
--- Backward-compat shim: kept so old injector dispatch wrappers still compile
--- if they reference CivBEAccess_GameMenuTryKey, but HandlerStack.install() now
--- owns the ContextPtr — this function is no longer called by the engine.
+-- CivBEAccess_GameMenuTryKey: superseded by HandlerStack push at load time.
+-- Kept as a no-op stub for injector backward compatibility.
 function CivBEAccess_GameMenuTryKey(uiMsg, wParam, lParam)
-	if HandlerStack._stackDispatch then
-		return HandlerStack._stackDispatch(uiMsg, wParam, lParam)
-	end
 	return false
 end

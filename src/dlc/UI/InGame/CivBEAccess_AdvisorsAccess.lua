@@ -224,24 +224,11 @@ local _acc_open = AdvisorOpen
 function AdvisorOpen()
     _acc_open()
     _nav_idx = 1
-    -- #region agent log
-    do
-        local logp =
-            "c:\\Users\\SEBASTIAN\\Documents\\beyond earth\\.claude\\debug-c61bd4.log"
-        local f = io and io.open(logp, "a")
-        if f then
-            f:write(
-                '{"sessionId":"c61bd4","hypothesisId":"H2","location":"Advisors.AdvisorOpen","message":"eventinfo_not_gettext","timestamp":'
-                    .. tostring((os.time and os.time() * 1000) or 0)
-                    .. "}\n"
-            )
-            f:close()
-        end
-    end
-    -- #endregion
     _rebuild_slots()
     _speak_idx()
-    HandlerStack.push(_handler)
+    if HandlerStack.active_name() ~= "Advisors" then
+        HandlerStack.push(_handler)
+    end
 end
 
 -- Pop handler when the advisor panel hides.
