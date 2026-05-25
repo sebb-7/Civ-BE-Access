@@ -688,6 +688,11 @@ local _subfiles = {
     "tests/test_overview_format.lua",
     "tests/test_handlerstack.lua",
     "tests/test_speech_pipeline.lua",
+    "tests/test_basemenu_core.lua",
+    "tests/test_basemenu_keys.lua",
+    "tests/test_tabbedshell.lua",
+    "tests/test_basemenuItems.lua",
+    "tests/test_cameratracker.lua",
 }
 local _sub_fail = false
 for _, sf in ipairs(_subfiles) do
