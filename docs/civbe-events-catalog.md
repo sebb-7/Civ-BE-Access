@@ -1,0 +1,412 @@
+# Civilization: Beyond Earth — Events / LuaEvents catalog
+
+Machine-generated: scans every `.lua` under `assets/UI` then `assets/DLC` for `Events.X` and `LuaEvents.X` (regex word-boundary after the dot).
+Each unique **X** appears once below with all referencing paths (**relative to `assets/`**).
+
+**Game root:** `C:\Program Files (x86)\Steam\steamapps\common\Sid Meier's Civilization Beyond Earth`
+
+---
+
+## Events
+
+- Events.AILeaderMessage — found in: DLC/Expansion1/UI/InGame/LeaderHead/DiploTrade.lua, DLC/Expansion1/UI/InGame/LeaderHead/DiscussionDialog.lua, UI/InGame/LeaderHead/DiploTrade.lua, UI/InGame/LeaderHead/DiscussionDialog.lua, UI/InGame/LeaderHead/LeaderHeadRoot.lua, UI/InGame/WorldView/TradeLogic.lua
+- Events.AIProcessingEndedForPlayer — found in: DLC/Expansion1/UI/FrontEnd/Multiplayer/StagingRoom.lua, UI/FrontEnd/Multiplayer/StagingRoom.lua, UI/InGame/WorldView/MPTurnPanel.lua
+- Events.AIProcessingStartedForPlayer — found in: DLC/Expansion1/UI/FrontEnd/Multiplayer/StagingRoom.lua, DLC/Expansion1/UI/InGame/Popups/CovertOpsPanel.lua, UI/FrontEnd/Multiplayer/StagingRoom.lua, UI/InGame/Popups/CovertOpsPanel.lua, UI/InGame/WorldView/MPTurnPanel.lua
+- Events.ActivePlayerTurnEnd — found in: DLC/Expansion1/UI/InGame/InGame.lua, DLC/Expansion1/UI/InGame/Popups/CovertOpsPopup.lua, DLC/Expansion1/UI/InGame/WorldView/ActionInfoPanel.lua, DLC/Expansion1/UI/InGame/WorldView/UnitPanel.lua, UI/InGame/InGame.lua, UI/InGame/Popups/CovertOpsPopup.lua, UI/InGame/WorldView/ActionInfoPanel.lua, UI/InGame/WorldView/MPTurnPanel.lua, UI/InGame/WorldView/NotificationPanel.lua, UI/InGame/WorldView/UnitPanel.lua
+- Events.ActivePlayerTurnStart — found in: DLC/Expansion1/UI/InGame/InGame.lua, DLC/Expansion1/UI/InGame/Popups/CovertOpsPanel.lua, DLC/Expansion1/UI/InGame/WorldView/DiploCorner.lua, DLC/Expansion1/UI/InGame/WorldView/DiploMessageLog.lua, DLC/Expansion1/UI/InGame/WorldView/DiploMessagePanel.lua, DLC/Expansion1/UI/InGame/WorldView/MPList.lua, DLC/Expansion1/UI/InGame/WorldView/UnitPanel.lua, UI/InGame/InGame.lua, UI/InGame/NewTurn.lua, UI/InGame/Popups/CovertOpsPanel.lua, UI/InGame/TurnProcessing.lua, UI/InGame/WorldView/DiploCorner.lua, UI/InGame/WorldView/MPList.lua, UI/InGame/WorldView/MPTurnPanel.lua, UI/InGame/WorldView/NotificationPanel.lua, UI/InGame/WorldView/UnitPanel.lua
+- Events.AddAdvisorCommunique — found in: DLC/Expansion1/Gameplay/Lua/DiplomacyAI.lua, DLC/Expansion1/UI/InGame/WorldView/DiploMessagePanel.lua
+- Events.AddCommuniqueMessage — found in: DLC/Expansion1/Gameplay/Lua/PersonalitySystem.lua, DLC/Expansion1/UI/InGame/WorldView/DiploMessageLog.lua, DLC/Expansion1/UI/InGame/WorldView/DiploMessagePanel.lua
+- Events.AddPopupTextEvent — found in: DLC/Expansion1/UI/InGame/InGame.lua, UI/InGame/InGame.lua
+- Events.AddUnitMoveHexRangeHex — found in: DLC/Expansion1/UI/InGame/WorldView/WorldView.lua, UI/InGame/WorldView/WorldView.lua
+- Events.AdvisorDisplayHide — found in: DLC/Expansion1/Tutorial/lua/TutorialEngine.lua, DLC/Expansion1/UI/InGame/WorldView/ActionInfoPanel.lua, DLC/Expansion1/UI/InGame/WorldView/Advisors.lua, UI/InGame/WorldView/ActionInfoPanel.lua, UI/InGame/WorldView/Advisors.lua
+- Events.AdvisorDisplayShow — found in: DLC/Expansion1/Tutorial/lua/TutorialEngine.lua, DLC/Expansion1/UI/InGame/WorldView/Advisors.lua, UI/InGame/WorldView/Advisors.lua
+- Events.AfterModsActivate — found in: DLC/Expansion1/UI/FrontEnd/GameSetup/AdvancedSetup.lua, DLC/Expansion1/UI/FrontEnd/GameSetup/SelectPlanet.lua, DLC/Expansion1/UI/FrontEnd/GameSetup/SelectSponsor.lua, DLC/Expansion1/UI/FrontEnd/Multiplayer/StagingRoom.lua, UI/FrontEnd/GameSetup/AdvancedSetup.lua, UI/FrontEnd/GameSetup/SelectSponsor.lua, UI/FrontEnd/Multiplayer/JoiningRoom.lua, UI/FrontEnd/Multiplayer/StagingRoom.lua, UI/IconSupport.lua
+- Events.AfterModsDeactivate — found in: DLC/Expansion1/UI/FrontEnd/GameSetup/AdvancedSetup.lua, DLC/Expansion1/UI/FrontEnd/GameSetup/SelectSponsor.lua, UI/FrontEnd/GameSetup/AdvancedSetup.lua, UI/FrontEnd/GameSetup/SelectSponsor.lua, UI/IconSupport.lua
+- Events.AudioDebugChangeMusic — found in: UI/InGame/DebugMenu.lua
+- Events.AudioPlay2DSound — found in: DLC/Expansion1/Gameplay/Lua/Quests/MarvelQuest.lua, DLC/Expansion1/UI/FrontEnd/MainMenu.lua, DLC/Expansion1/UI/FrontEnd/Multiplayer/StagingRoom.lua, DLC/Expansion1/UI/FrontEnd/OtherMenu.lua, DLC/Expansion1/UI/FrontEnd/SinglePlayer.lua, DLC/Expansion1/UI/InGame/CityView/CityView.lua, DLC/Expansion1/UI/InGame/Diplomacy/States/DiplomacyState_Agreements.lua, DLC/Expansion1/UI/InGame/Diplomacy/States/DiplomacyState_Relationship.lua, DLC/Expansion1/UI/InGame/Diplomacy/States/DiplomacyState_Traits.lua, DLC/Expansion1/UI/InGame/Popups/AffinityLevelUpPopup.lua, DLC/Expansion1/UI/InGame/Popups/ArtifactAcquiredPopup.lua, DLC/Expansion1/UI/InGame/Popups/ArtifactsPopup.lua, DLC/Expansion1/UI/InGame/Popups/BarbarianCampPopup.lua, DLC/Expansion1/UI/InGame/Popups/ChooseInternationalTradeRoutePopup.lua, DLC/Expansion1/UI/InGame/Popups/ProductionPopup.lua, DLC/Expansion1/UI/InGame/Popups/UnitUpgradePopup.lua, DLC/Expansion1/UI/InGame/Popups/VirtuesPopup.lua, DLC/Expansion1/UI/InGame/PopupsGeneric/ConfirmWonderSitePopup.lua, DLC/Expansion1/UI/InGame/TechTree/TechTree.lua, DLC/Expansion1/UI/InGame/WorldView/DiploCorner.lua, DLC/Expansion1/UI/InGame/WorldView/DiploMessagePanel.lua, DLC/Expansion1/UI/InGame/WorldView/UnitPanel.lua, UI/FrontEnd/GameSetup/GameSetupScreen.lua, UI/FrontEnd/MainMenu.lua, UI/FrontEnd/Multiplayer/MultiplayerSelect.lua, UI/FrontEnd/Multiplayer/StagingRoom.lua, UI/FrontEnd/OtherMenu.lua, UI/FrontEnd/PreGameScreen.lua, UI/FrontEnd/SinglePlayer.lua, UI/InGame/CityView/CityView.lua, UI/InGame/GameOver.lua, UI/InGame/Popups/AffinityLevelUpPopup.lua, UI/InGame/Popups/BarbarianCampPopup.lua, UI/InGame/Popups/ChooseGoodyHutReward.lua, UI/InGame/Popups/ChooseInternationalTradeRoutePopup.lua, UI/InGame/Popups/ChoosePantheonPopup.lua, UI/InGame/Popups/ChooseTradeUnitNewHome.lua, UI/InGame/Popups/EndGameMenu.lua, UI/InGame/Popups/PlotBonusPopup.lua, UI/InGame/Popups/ProductionPopup.lua, UI/InGame/Popups/ReligionOverview.lua, UI/InGame/Popups/StationGreetingPopup.lua, UI/InGame/Popups/UnitUpgradePopup.lua, UI/InGame/Popups/VirtuesPopup.lua, UI/InGame/TechTree/TechTree.lua, UI/InGame/WorldView/DiploCorner.lua, UI/InGame/WorldView/MPTurnPanel.lua, UI/InGame/WorldView/UnitPanel.lua
+- Events.AudioVolumeChanged — found in: UI/Options/OptionsMenu.lua
+- Events.BeforeModsDeactivate — found in: DLC/Expansion1/UI/FrontEnd/Multiplayer/StagingRoom.lua, UI/FrontEnd/Multiplayer/JoiningRoom.lua, UI/FrontEnd/Multiplayer/StagingRoom.lua
+- Events.Begin2KLoginProcess — found in: DLC/Expansion1/UI/FrontEnd/MainMenu.lua, UI/FrontEnd/MainMenu.lua
+- Events.BlurStateChange — found in: DLC/Expansion1/UI/InGame/Popups/AffinityLevelUpPopup.lua, DLC/Expansion1/UI/InGame/Popups/ArtifactAcquiredPopup.lua, DLC/Expansion1/UI/InGame/Popups/ArtifactsPopup.lua, DLC/Expansion1/UI/InGame/Popups/BarbarianCampPopup.lua, DLC/Expansion1/UI/InGame/Popups/MarvelDiscoveredPopup.lua, DLC/Expansion1/UI/InGame/Popups/QuestObjectiveReceivedPopup.lua, DLC/Expansion1/UI/InGame/Popups/TutorialPopup.lua, DLC/Expansion1/UI/InGame/Popups/UnitUpgradePopup.lua, DLC/Expansion1/UI/InGame/Popups/VirtuesPopup.lua, UI/InGame/GameOver.lua, UI/InGame/Popups/AffinityLevelUpPopup.lua, UI/InGame/Popups/DeclareWarPopup.lua, UI/InGame/Popups/PlotBonusPopup.lua, UI/InGame/Popups/QuestCompletePopup.lua, UI/InGame/Popups/QuestPopup.lua, UI/InGame/Popups/SetCityName.lua, UI/InGame/Popups/TechAwardPopup.lua, UI/InGame/Popups/TutorialPopup.lua, UI/InGame/Popups/UnitUpgradePopup.lua, UI/InGame/Popups/VirtuesPopup.lua
+- Events.CameraStartPitchingDown — found in: UI/InGame/DebugMenu.lua
+- Events.CameraStartPitchingUp — found in: UI/InGame/DebugMenu.lua
+- Events.CameraStartRotatingCCW — found in: UI/InGame/DebugMenu.lua
+- Events.CameraStartRotatingCW — found in: UI/InGame/DebugMenu.lua
+- Events.CameraStopPitchingDown — found in: UI/InGame/DebugMenu.lua
+- Events.CameraStopPitchingUp — found in: UI/InGame/DebugMenu.lua
+- Events.CameraStopRotatingCCW — found in: UI/InGame/DebugMenu.lua
+- Events.CameraStopRotatingCW — found in: UI/InGame/DebugMenu.lua
+- Events.CameraViewChanged — found in: DLC/Expansion1/UI/InGame/PlotHelpManager.lua, UI/InGame/PlotHelpManager.lua
+- Events.ChangeGameState — found in: DLC/Expansion1/UI/InGame/InGame.lua, UI/InGame/InGame.lua
+- Events.CityMoved — found in: DLC/Expansion1/UI/InGame/CityBannerManager.lua, UI/InGame/CityBannerManager.lua
+- Events.ClearDiplomacyTradeTable — found in: UI/InGame/WorldView/TradeLogic.lua
+- Events.ClearHexHighlightStyle — found in: DLC/Expansion1/UI/InGame/CityView/CityView.lua, DLC/Expansion1/UI/InGame/InGame.lua, DLC/Expansion1/UI/InGame/Popups/ChooseInternationalTradeRoutePopup.lua, DLC/Expansion1/UI/InGame/Popups/ProductionPopup.lua, DLC/Expansion1/UI/InGame/WorldView/WorldView.lua, UI/InGame/CityView/CityView.lua, UI/InGame/InGame.lua, UI/InGame/Popups/ChooseInternationalTradeRoutePopup.lua, UI/InGame/WorldView/WorldView.lua
+- Events.ClearHexHighlights — found in: DLC/Expansion1/UI/InGame/InGame.lua, DLC/Expansion1/UI/InGame/WorldView/WorldView.lua, UI/InGame/InGame.lua, UI/InGame/WorldView/WorldView.lua
+- Events.ClearUnitMoveHexRange — found in: DLC/Expansion1/UI/InGame/WorldView/WorldView.lua, UI/InGame/WorldView/WorldView.lua
+- Events.CombatPreviewUnitChanged — found in: DLC/Expansion1/UI/InGame/WorldView/EnemyUnitPanel.lua, UI/InGame/WorldView/EnemyUnitPanel.lua
+- Events.ConnectedToNetworkHost — found in: DLC/Expansion1/UI/FrontEnd/Multiplayer/StagingRoom.lua, UI/FrontEnd/Multiplayer/JoiningRoom.lua, UI/FrontEnd/Multiplayer/StagingRoom.lua
+- Events.CovertOpsCitySelectionChanged — found in: DLC/Expansion1/UI/InGame/CityBannerManager.lua, UI/InGame/CityBannerManager.lua
+- Events.CustomPlotEvent — found in: DLC/Expansion1/UI/InGame/ImprovementSiteFlagManager.lua, UI/InGame/ImprovementSiteFlagManager.lua
+- Events.DatabaseReset — found in: DLC/Expansion1/UI/InGame/InfoTooltipInclude.lua, DLC/Expansion1/UI/InGame/PlayerPerkHelper.lua, UI/InGame/InfoTooltipInclude.lua, UI/InGame/PlayerPerkHelper.lua
+- Events.DiplomacyAgreementCanceled — found in: DLC/Expansion1/UI/InGame/Diplomacy/AgreementsOverview.lua, DLC/Expansion1/UI/InGame/Diplomacy/States/DiplomacyState_Agreements.lua
+- Events.DiplomacyAgreementCreated — found in: DLC/Expansion1/UI/InGame/Diplomacy/DiplomacyOverview.lua, DLC/Expansion1/UI/InGame/Diplomacy/States/DiplomacyState_Agreements.lua
+- Events.DiplomacyRelationshipChanged — found in: DLC/Expansion1/UI/InGame/Diplomacy/DiplomacyOverview.lua, DLC/Expansion1/UI/InGame/Diplomacy/States/DiplomacyState_Relationship.lua
+- Events.DisplayMovementIndicator — found in: DLC/Expansion1/UI/InGame/InGame.lua, DLC/Expansion1/UI/InGame/WorldView/WorldView.lua, UI/InGame/InGame.lua, UI/InGame/WorldView/PathHelpManager.lua, UI/InGame/WorldView/WorldView.lua
+- Events.EndCombatSim — found in: DLC/Expansion1/Tutorial/lua/TutorialChecks.lua, DLC/Expansion1/UI/InGame/CityBannerManager.lua, DLC/Expansion1/UI/InGame/UnitFlagManager.lua, UI/InGame/CityBannerManager.lua, UI/InGame/UnitFlagManager.lua
+- Events.EndGameShow — found in: DLC/Expansion1/UI/InGame/WorldView/DiploCorner.lua, UI/InGame/GameOver.lua, UI/InGame/Popups/EndGameMenu.lua, UI/InGame/WorldView/DiploCorner.lua
+- Events.EndTurnBlockingChanged — found in: DLC/Expansion1/UI/InGame/WorldView/ActionInfoPanel.lua, UI/InGame/WorldView/ActionInfoPanel.lua
+- Events.EndTurnTimerUpdate — found in: UI/InGame/WorldView/MPTurnPanel.lua
+- Events.EndUnitMoveHexRange — found in: UI/InGame/WorldView/WorldView.lua
+- Events.EventOpenOptionsScreen — found in: UI/Options/OptionsMenu.lua
+- Events.EventPoliciesDirty — found in: DLC/Expansion1/UI/InGame/Popups/VirtuesPopup.lua, UI/InGame/Popups/VirtuesPopup.lua
+- Events.Event_ToggleTradeRouteDisplay — found in: DLC/Expansion1/UI/InGame/WorldView/MiniMapPanel.lua, UI/InGame/WorldView/MiniMapPanel.lua
+- Events.ExitToMainMenu — found in: DLC/Expansion1/UI/InGame/GameMenu.lua, UI/InGame/GameOver.lua, UI/InGame/Menus/GameMenu.lua, UI/InGame/PlayerChange.lua, UI/InGame/Popups/EndGameMenu.lua, UI/InGame/PopupsGeneric/NetworkKickedPopup.lua
+- Events.FrontEndPopup — found in: DLC/Expansion1/UI/FrontEnd/Multiplayer/StagingRoom.lua, UI/FrontEnd/FrontEndPopup.lua, UI/FrontEnd/Multiplayer/JoiningRoom.lua, UI/FrontEnd/Multiplayer/StagingRoom.lua
+- Events.GameMessageChat — found in: DLC/Expansion1/UI/FrontEnd/Multiplayer/StagingRoom.lua, DLC/Expansion1/UI/InGame/WorldView/DiploCorner.lua, UI/FrontEnd/Multiplayer/StagingRoom.lua, UI/InGame/WorldView/DiploCorner.lua
+- Events.GameOptionsChanged — found in: DLC/Expansion1/UI/InGame/InGame.lua, DLC/Expansion1/UI/InGame/WorldView/MPList.lua, DLC/Expansion1/UI/InGame/WorldView/MiniMapPanel.lua, UI/InGame/InGame.lua, UI/InGame/WorldView/MPList.lua, UI/InGame/WorldView/MiniMapPanel.lua, UI/Options/OptionsMenu.lua
+- Events.GameViewTypeChanged — found in: DLC/Expansion1/UI/InGame/InGame.lua, UI/InGame/InGame.lua
+- Events.GameplayAlertMessage — found in: DLC/Expansion1/UI/InGame/InGame.lua, UI/InGame/InGame.lua
+- Events.GameplayFX — found in: DLC/Expansion1/Gameplay/Lua/CovertOperations/CityThumperStrikeCovertOperation.lua, DLC/Expansion1/Gameplay/Lua/CovertOperations/CoupCovertOperation.lua, DLC/Expansion1/Gameplay/Lua/CovertOperations/DirtyBombCovertOperation.lua, DLC/Expansion1/Gameplay/Lua/CovertOperations/HackSatellitesCovertOperation.lua, DLC/Expansion1/Gameplay/Lua/CovertOperations/SabotageCovertOperation.lua, DLC/Expansion1/Gameplay/Lua/GameplayUtilities.lua, DLC/Expansion1/Gameplay/Lua/Quests/QuestObjectives/AssignCovertAgentToCityQuestObjective.lua, DLC/Expansion1/Gameplay/Lua/Quests/QuestObjectives/BuildBuildingQuestObjective.lua, DLC/Expansion1/Gameplay/Lua/Quests/QuestObjectives/BuildUnitsQuestObjective.lua, DLC/Expansion1/Gameplay/Lua/Quests/QuestObjectives/CompleteCovertOperationQuestObjective.lua, DLC/Expansion1/Gameplay/Lua/Quests/QuestObjectives/ConnectCitiesToCapitalQuestObjective.lua, DLC/Expansion1/Gameplay/Lua/Quests/QuestObjectives/CreateTradeRouteQuestObjective.lua, DLC/Expansion1/Gameplay/Lua/Quests/QuestObjectives/DoCovertOperationOfLevelQuestObjective.lua, DLC/Expansion1/Gameplay/Lua/Quests/QuestObjectives/LaunchSatellitesQuestObjective.lua, DLC/Expansion1/Gameplay/Lua/Quests/QuestObjectives/MarvelActionQuestObjective.lua, DLC/Expansion1/Tutorial/lua/TutorialChecks.lua, DLC/Expansion1/Tutorial/lua/TutorialEngine.lua, DLC/Expansion1/UI/InGame/Popups/QuestLogPopup.lua, DLC/Expansion1/UI/InGame/WorldView/ActionInfoPanel.lua, UI/InGame/Popups/CityStateDiploPopup.lua, UI/InGame/Popups/QuestLogPopup.lua, UI/InGame/WorldView/ActionInfoPanel.lua
+- Events.GameplaySetActivePlayer — found in: DLC/Expansion1/UI/Civilopedia/CivilopediaScreen.lua, DLC/Expansion1/UI/InGame/CityBannerManager.lua, DLC/Expansion1/UI/InGame/CityView/CityView.lua, DLC/Expansion1/UI/InGame/Diplomacy/DiplomacyOverview.lua, DLC/Expansion1/UI/InGame/GameMenu.lua, DLC/Expansion1/UI/InGame/ImprovementSiteFlagManager.lua, DLC/Expansion1/UI/InGame/InGame.lua, DLC/Expansion1/UI/InGame/Popups/AffinityLevelUpPopup.lua, DLC/Expansion1/UI/InGame/Popups/ArtifactAcquiredPopup.lua, DLC/Expansion1/UI/InGame/Popups/ArtifactsOverview.lua, DLC/Expansion1/UI/InGame/Popups/ArtifactsPopup.lua, DLC/Expansion1/UI/InGame/Popups/BarbarianCampPopup.lua, DLC/Expansion1/UI/InGame/Popups/EconomicOverview.lua, DLC/Expansion1/UI/InGame/Popups/MarvelDiscoveredPopup.lua, DLC/Expansion1/UI/InGame/Popups/ProductionPopup.lua, DLC/Expansion1/UI/InGame/Popups/QuestLogPopup.lua, DLC/Expansion1/UI/InGame/Popups/QuestObjectiveReceivedPopup.lua, DLC/Expansion1/UI/InGame/Popups/UnitUpgradePopup.lua, DLC/Expansion1/UI/InGame/Popups/VirtuesPopup.lua, DLC/Expansion1/UI/InGame/ResourceIconManager.lua, DLC/Expansion1/UI/InGame/TechTree/TechTree.lua, DLC/Expansion1/UI/InGame/UnitFlagManager.lua, DLC/Expansion1/UI/InGame/WorldView/DiploCorner.lua, DLC/Expansion1/UI/InGame/WorldView/DiploMessageLog.lua, DLC/Expansion1/UI/InGame/WorldView/MPList.lua, DLC/Expansion1/UI/InGame/WorldView/MiniMapPanel.lua, DLC/Expansion1/UI/InGame/WorldView/UnitPanel.lua, DLC/Expansion1/UI/InGame/WorldView/WorldView.lua, DLC/Expansion1/UI/InGame/YieldIconManager.lua, UI/Civilopedia/CivilopediaScreen.lua, UI/InGame/CityBannerManager.lua, UI/InGame/CityList.lua, UI/InGame/CityView/CityView.lua, UI/InGame/GenericWorldAnchor.lua, UI/InGame/ImprovementSiteFlagManager.lua, UI/InGame/InGame.lua, UI/InGame/InfoCorner.lua, UI/InGame/Menus/GameMenu.lua, UI/InGame/PlayerChange.lua, UI/InGame/Popups/AdvisorInfoPopup.lua, UI/InGame/Popups/AdvisorModal.lua, UI/InGame/Popups/AffinityLevelUpPopup.lua, UI/InGame/Popups/BarbarianCampPopup.lua, UI/InGame/Popups/ChooseAffinityPopup.lua, UI/InGame/Popups/ChooseFreeItem.lua, UI/InGame/Popups/ChooseGoodyHutReward.lua, UI/InGame/Popups/ChoosePantheonPopup.lua, UI/InGame/Popups/CityStateDiploPopup.lua, UI/InGame/Popups/CityStateGreetingPopup.lua, UI/InGame/Popups/Demographics.lua, UI/InGame/Popups/DiploRelationships.lua, UI/InGame/Popups/DiploVotePopup.lua, UI/InGame/Popups/EconomicOverview.lua, UI/InGame/Popups/GoldenAgePopup.lua, UI/InGame/Popups/GoodyHutPopup.lua, UI/InGame/Popups/LeagueOverview.lua, UI/InGame/Popups/LeagueProjectPopup.lua, UI/InGame/Popups/LeagueSplash.lua, UI/InGame/Popups/MilitaryOverview.lua, UI/InGame/Popups/NewEraPopup.lua, UI/InGame/Popups/NotificationLogPopup.lua, UI/InGame/Popups/PlotBonusPopup.lua, UI/InGame/Popups/ProductionPopup.lua, UI/InGame/Popups/QuestCompletePopup.lua, UI/InGame/Popups/QuestLogPopup.lua, UI/InGame/Popups/SetCityName.lua, UI/InGame/Popups/SetUnitName.lua, UI/InGame/Popups/StationGreetingPopup.lua, UI/InGame/Popups/TechAwardPopup.lua, UI/InGame/Popups/TextPopup.lua, UI/InGame/Popups/UnitUpgradePopup.lua, UI/InGame/Popups/VictoryProgress.lua, UI/InGame/Popups/VirtuesPopup.lua, UI/InGame/Popups/VoteResultsPopup.lua, UI/InGame/Popups/WhosWinningPopup.lua, UI/InGame/Popups/WonderPopup.lua, UI/InGame/PopupsGeneric/AnnexCityPopup.lua, UI/InGame/PopupsGeneric/CityPlotManagementPopup.lua, UI/InGame/PopupsGeneric/NetworkKickedPopup.lua, UI/InGame/PopupsGeneric/OutpostPopup.lua, UI/InGame/PopupsGeneric/StationPopup.lua, UI/InGame/ResourceIconManager.lua, UI/InGame/ResourceList.lua, UI/InGame/TechPanel.lua, UI/InGame/TechPopup.lua, UI/InGame/TechTree/TechTree.lua, UI/InGame/UnitFlagManager.lua, UI/InGame/UnitList.lua, UI/InGame/WorldView/DiploCorner.lua, UI/InGame/WorldView/MPList.lua, UI/InGame/WorldView/MPTurnPanel.lua, UI/InGame/WorldView/MiniMapPanel.lua, UI/InGame/WorldView/SimpleDiploTrade.lua, UI/InGame/WorldView/UnitPanel.lua, UI/InGame/WorldView/WorldView.lua, UI/InGame/YieldIconManager.lua
+- Events.GenericWorldAnchor — found in: DLC/Expansion1/UI/InGame/InGame.lua, UI/InGame/GenericWorldAnchor.lua, UI/InGame/InGame.lua
+- Events.GoToPediaHomePage — found in: DLC/Expansion1/UI/Civilopedia/CivilopediaScreen.lua, UI/Civilopedia/CivilopediaScreen.lua, UI/InGame/Popups/AdvisorInfoPopup.lua
+- Events.GraphicsOptionsChanged — found in: UI/Options/OptionsMenu.lua
+- Events.HexFOWStateChanged — found in: DLC/Expansion1/Tutorial/lua/TutorialChecks.lua, DLC/Expansion1/UI/InGame/CityBannerManager.lua, DLC/Expansion1/UI/InGame/ImprovementSiteFlagManager.lua, DLC/Expansion1/UI/InGame/UnitFlagManager.lua, UI/InGame/CityBannerManager.lua, UI/InGame/ImprovementSiteFlagManager.lua, UI/InGame/UnitFlagManager.lua, UI/InGame/UnitMemberOverlay.lua
+- Events.HexYieldMightHaveChanged — found in: DLC/Expansion1/UI/InGame/YieldIconManager.lua, UI/InGame/YieldIconManager.lua
+- Events.ImprovementSelection — found in: DLC/Expansion1/UI/InGame/WorldView/UnitPanel.lua, UI/InGame/WorldView/UnitPanel.lua
+- Events.ImprovementSiteFlagSelected — found in: DLC/Expansion1/UI/InGame/ImprovementSiteFlagManager.lua, UI/InGame/ImprovementSiteFlagManager.lua
+- Events.InitCityRangeStrike — found in: DLC/Expansion1/UI/InGame/CityBannerManager.lua, UI/InGame/CityBannerManager.lua
+- Events.InterfaceModeChanged — found in: DLC/Expansion1/UI/InGame/CityBannerManager.lua, DLC/Expansion1/UI/InGame/InGame.lua, DLC/Expansion1/UI/InGame/WorldView/DiploCorner.lua, DLC/Expansion1/UI/InGame/WorldView/WorldView.lua, UI/InGame/CityBannerManager.lua, UI/InGame/InGame.lua, UI/InGame/WorldView/DiploCorner.lua, UI/InGame/WorldView/WorldView.lua
+- Events.KeyUpEvent — found in: DLC/Expansion1/UI/InGame/WorldView/WorldView.lua, UI/InGame/WorldView/WorldView.lua
+- Events.LeaderSetAnimation — found in: DLC/Expansion1/UI/InGame/Diplomacy/DiplomacyUIUtilities.lua, DLC/Expansion1/UI/InGame/Diplomacy/States/DiplomacyState_Actions.lua
+- Events.LeaderSetVisible — found in: DLC/Expansion1/UI/InGame/Diplomacy/DiplomacyOverview.lua, DLC/Expansion1/UI/InGame/Diplomacy/DiplomacyUIUtilities.lua, DLC/Expansion1/UI/InGame/Diplomacy/States/DiplomacyState_Actions.lua, DLC/Expansion1/UI/InGame/Diplomacy/States/DiplomacyState_Agreements.lua, DLC/Expansion1/UI/InGame/Diplomacy/States/DiplomacyState_Confrontation.lua, DLC/Expansion1/UI/InGame/Diplomacy/States/DiplomacyState_Relationship.lua, DLC/Expansion1/UI/InGame/Diplomacy/States/DiplomacyState_War.lua, DLC/Expansion1/UI/InGame/Popups/DiplomacySummaryPopup.lua
+- Events.Leaderboard_ScoresDownloaded — found in: UI/InGame/Popups/Leaderboard.lua
+- Events.LeavingLeaderViewMode — found in: DLC/Expansion1/UI/InGame/LeaderHead/DiploTrade.lua, DLC/Expansion1/UI/InGame/LeaderHead/DiscussionDialog.lua, UI/InGame/LeaderHead/DiploTrade.lua, UI/InGame/LeaderHead/DiscussionDialog.lua, UI/InGame/LeaderHead/LeaderHeadRoot.lua
+- Events.LoadScreenClose — found in: DLC/DLC_CivBEAccess/UI/InGame/CivBEAccess_InGame_Boot.lua, DLC/Expansion1/UI/FrontEnd/LoadScreen.lua, UI/FrontEnd/LoadScreen.lua
+- Events.LocalMachineUnitPositionChanged — found in: DLC/Expansion1/UI/InGame/UnitFlagManager.lua, UI/InGame/UnitFlagManager.lua, UI/InGame/UnitMemberOverlay.lua
+- Events.MinimapClickedEvent — found in: DLC/Expansion1/UI/InGame/WorldView/MiniMapPanel.lua, UI/InGame/WorldView/MiniMapPanel.lua
+- Events.MinimapTextureBroadcastEvent — found in: DLC/Expansion1/UI/InGame/WorldView/MiniMapPanel.lua, UI/InGame/WorldView/MiniMapPanel.lua
+- Events.MinorMarvelUsed — found in: DLC/Expansion1/UI/InGame/ResourceIconManager.lua
+- Events.MultiplayerConnectionComplete — found in: UI/FrontEnd/Multiplayer/JoiningRoom.lua
+- Events.MultiplayerConnectionFailed — found in: UI/FrontEnd/Multiplayer/JoiningRoom.lua
+- Events.MultiplayerGameAbandoned — found in: DLC/Expansion1/UI/FrontEnd/Multiplayer/StagingRoom.lua, DLC/Expansion1/UI/InGame/WorldView/WorldView.lua, UI/FrontEnd/Multiplayer/JoiningRoom.lua, UI/FrontEnd/Multiplayer/StagingRoom.lua, UI/InGame/WorldView/WorldView.lua
+- Events.MultiplayerGameHostMigration — found in: DLC/Expansion1/UI/FrontEnd/Multiplayer/StagingRoom.lua, UI/FrontEnd/Multiplayer/StagingRoom.lua
+- Events.MultiplayerGameLastPlayer — found in: DLC/Expansion1/UI/InGame/WorldView/WorldView.lua, UI/InGame/WorldView/WorldView.lua
+- Events.MultiplayerGameLaunched — found in: UI/FrontEnd/Modding/ModsMultiplayer.lua, UI/FrontEnd/Multiplayer/Lobby.lua, UI/FrontEnd/Multiplayer/MultiplayerSelect.lua
+- Events.MultiplayerGameListClear — found in: UI/FrontEnd/Multiplayer/Lobby.lua
+- Events.MultiplayerGameListComplete — found in: UI/FrontEnd/Multiplayer/Lobby.lua
+- Events.MultiplayerGameListUpdated — found in: UI/FrontEnd/Multiplayer/Lobby.lua
+- Events.MultiplayerGameLobbyInvite — found in: DLC/Expansion1/UI/Civilopedia/CivilopediaScreen.lua, DLC/Expansion1/UI/InGame/HallOfFame.lua, UI/Civilopedia/CivilopediaScreen.lua, UI/InGame/Popups/HallOfFame.lua, UI/InGame/Popups/Leaderboard.lua, UI/Options/OptionsMenu.lua
+- Events.MultiplayerGamePlayerDisconnected — found in: DLC/Expansion1/UI/FrontEnd/Multiplayer/StagingRoom.lua, DLC/Expansion1/UI/InGame/WorldView/DiploCorner.lua, DLC/Expansion1/UI/InGame/WorldView/MPList.lua, UI/FrontEnd/Multiplayer/StagingRoom.lua, UI/InGame/Popups/DiploRelationships.lua, UI/InGame/WorldView/DiploCorner.lua, UI/InGame/WorldView/MPList.lua
+- Events.MultiplayerGamePlayerUpdated — found in: DLC/Expansion1/UI/FrontEnd/Multiplayer/StagingRoom.lua, DLC/Expansion1/UI/InGame/UnitFlagManager.lua, DLC/Expansion1/UI/InGame/WorldView/DiploCorner.lua, DLC/Expansion1/UI/InGame/WorldView/MPList.lua, UI/FrontEnd/Multiplayer/StagingRoom.lua, UI/InGame/UnitFlagManager.lua, UI/InGame/WorldView/DiploCorner.lua, UI/InGame/WorldView/MPList.lua
+- Events.MultiplayerGameServerInvite — found in: DLC/Expansion1/UI/Civilopedia/CivilopediaScreen.lua, DLC/Expansion1/UI/InGame/HallOfFame.lua, UI/Civilopedia/CivilopediaScreen.lua, UI/InGame/Popups/HallOfFame.lua, UI/InGame/Popups/Leaderboard.lua, UI/Options/OptionsMenu.lua
+- Events.MultiplayerHotJoinCompleted — found in: DLC/Expansion1/UI/InGame/WorldView/MPList.lua, UI/InGame/WorldView/MPList.lua
+- Events.MultiplayerHotJoinStarted — found in: DLC/Expansion1/UI/InGame/WorldView/MPList.lua, UI/InGame/WorldView/MPList.lua
+- Events.MultiplayerJoinRoomComplete — found in: UI/FrontEnd/Multiplayer/JoiningRoom.lua
+- Events.MultiplayerJoinRoomFailed — found in: UI/FrontEnd/Multiplayer/JoiningRoom.lua
+- Events.MultiplayerNetRegistered — found in: UI/FrontEnd/Multiplayer/JoiningRoom.lua
+- Events.MultiplayerPingTimesChanged — found in: DLC/Expansion1/UI/FrontEnd/Multiplayer/StagingRoom.lua, DLC/Expansion1/UI/InGame/WorldView/MPList.lua, UI/FrontEnd/Multiplayer/StagingRoom.lua, UI/InGame/WorldView/MPList.lua
+- Events.MultiplayerVoiceChatEnd — found in: DLC/Expansion1/UI/FrontEnd/Multiplayer/StagingRoom.lua, DLC/Expansion1/UI/InGame/WorldView/MPList.lua, UI/FrontEnd/Multiplayer/StagingRoom.lua, UI/InGame/WorldView/MPList.lua
+- Events.MultiplayerVoiceChatStart — found in: DLC/Expansion1/UI/FrontEnd/Multiplayer/StagingRoom.lua, DLC/Expansion1/UI/InGame/WorldView/MPList.lua, UI/FrontEnd/Multiplayer/StagingRoom.lua, UI/InGame/WorldView/MPList.lua
+- Events.My2KActivate — found in: DLC/Expansion1/UI/FrontEnd/GameSetup/AdvancedSetup.lua, DLC/Expansion1/UI/FrontEnd/GameSetup/SelectPlanet.lua, UI/FrontEnd/GameSetup/AdvancedSetup.lua, UI/FrontEnd/GameSetup/SelectMapType.lua, UI/FrontEnd/GameSetup/SelectPlanet.lua, UI/FrontEnd/Multiplayer/GameSetup/MPGameOptions.lua
+- Events.NewGameTurn — found in: DLC/Expansion1/UI/FrontEnd/Multiplayer/StagingRoom.lua, UI/FrontEnd/Multiplayer/StagingRoom.lua, UI/InGame/WorldView/MPTurnPanel.lua
+- Events.NotificationAdded — found in: DLC/Expansion1/Tutorial/lua/TutorialEngine.lua, DLC/Expansion1/UI/InGame/Popups/ProductionPopup.lua, DLC/Expansion1/UI/InGame/Popups/UnitUpgradePopup.lua, DLC/Expansion1/UI/InGame/WorldView/DiploCorner.lua, UI/InGame/Popups/ProductionPopup.lua, UI/InGame/Popups/UnitUpgradePopup.lua, UI/InGame/WorldView/DiploCorner.lua, UI/InGame/WorldView/NotificationPanel.lua
+- Events.NotificationRemoved — found in: DLC/Expansion1/Tutorial/lua/TutorialEngine.lua, DLC/Expansion1/UI/InGame/Popups/UnitUpgradePopup.lua, UI/InGame/Popups/UnitUpgradePopup.lua, UI/InGame/WorldView/NotificationPanel.lua
+- Events.OpenInfoCorner — found in: UI/InGame/CityList.lua, UI/InGame/InfoCorner.lua, UI/InGame/ResourceList.lua, UI/InGame/TechPanel.lua, UI/InGame/UnitList.lua
+- Events.OpenPlayerDealScreenEvent — found in: DLC/Expansion1/UI/InGame/WorldView/DiploCorner.lua, DLC/Expansion1/UI/InGame/WorldView/MPList.lua, UI/InGame/CityBannerManager.lua, UI/InGame/Popups/DiploRelationships.lua, UI/InGame/Popups/LeagueOverview.lua, UI/InGame/WorldView/DiploCorner.lua, UI/InGame/WorldView/MPList.lua, UI/InGame/WorldView/SimpleDiploTrade.lua
+- Events.ParticleEffectReloadRequested — found in: UI/InGame/DebugMenu.lua
+- Events.ParticleEffectStatsRequested — found in: UI/InGame/DebugMenu.lua
+- Events.ParticleEffectStatsResponse — found in: UI/InGame/DebugMenu.lua
+- Events.PersonalityTraitAdded — found in: DLC/Expansion1/UI/InGame/Diplomacy/DiplomacyOverview.lua, DLC/Expansion1/UI/InGame/Diplomacy/States/DiplomacyState_Traits.lua, DLC/Expansion1/UI/InGame/Diplomacy/TraitsOverview.lua
+- Events.PersonalityTraitLeveledUp — found in: DLC/Expansion1/UI/InGame/Diplomacy/DiplomacyOverview.lua, DLC/Expansion1/UI/InGame/Diplomacy/States/DiplomacyState_Traits.lua, DLC/Expansion1/UI/InGame/Diplomacy/TraitsOverview.lua
+- Events.PersonalityTraitRemoved — found in: DLC/Expansion1/Gameplay/Lua/PersonalitySystem.lua, DLC/Expansion1/UI/InGame/Diplomacy/States/DiplomacyState_Traits.lua, DLC/Expansion1/UI/InGame/Diplomacy/TraitsOverview.lua
+- Events.PlayerChoseToLoadGame — found in: DLC/Expansion1/UI/FrontEnd/LoadMenu.lua, UI/FrontEnd/LoadMenu.lua
+- Events.PlayerColorChanged — found in: DLC/Expansion1/UI/InGame/UnitFlagManager.lua, UI/InGame/UnitFlagManager.lua
+- Events.PlayerProcessingTurnEnd — found in: DLC/Expansion1/UI/InGame/Popups/ProductionPopup.lua, UI/InGame/Popups/ProductionPopup.lua
+- Events.PlayerProcessingTurnStart — found in: UI/InGame/TurnProcessing.lua
+- Events.PlayerVersionMismatchEvent — found in: DLC/Expansion1/UI/FrontEnd/Multiplayer/StagingRoom.lua, UI/FrontEnd/Multiplayer/JoiningRoom.lua, UI/FrontEnd/Multiplayer/StagingRoom.lua
+- Events.PreGameDirty — found in: DLC/Expansion1/UI/FrontEnd/Multiplayer/StagingRoom.lua, UI/FrontEnd/GameSetup/SetCivNames.lua, UI/FrontEnd/Multiplayer/StagingRoom.lua
+- Events.RemotePlayerTurnEnd — found in: DLC/Expansion1/UI/FrontEnd/Multiplayer/StagingRoom.lua, DLC/Expansion1/UI/InGame/WorldView/ActionInfoPanel.lua, DLC/Expansion1/UI/InGame/WorldView/MPList.lua, UI/FrontEnd/Multiplayer/StagingRoom.lua, UI/InGame/WorldView/ActionInfoPanel.lua, UI/InGame/WorldView/MPList.lua, UI/InGame/WorldView/MPTurnPanel.lua
+- Events.RemotePlayerTurnStart — found in: DLC/Expansion1/UI/InGame/Popups/CovertOpsPanel.lua, DLC/Expansion1/UI/InGame/WorldView/DiploMessageLog.lua, DLC/Expansion1/UI/InGame/WorldView/MPList.lua, UI/InGame/Popups/CovertOpsPanel.lua, UI/InGame/TurnProcessing.lua, UI/InGame/WorldView/MPList.lua
+- Events.RemoveAllArrowsEvent — found in: DLC/Expansion1/UI/InGame/Bombardment.lua, UI/InGame/Bombardment.lua
+- Events.RequestYieldDisplay — found in: DLC/Expansion1/UI/InGame/CityView/CityView.lua, DLC/Expansion1/UI/InGame/InGame.lua, DLC/Expansion1/UI/InGame/Planetfall.lua, DLC/Expansion1/UI/InGame/ResourceIconManager.lua, DLC/Expansion1/UI/InGame/WorldView/MiniMapPanel.lua, UI/InGame/CityView/CityView.lua, UI/InGame/InGame.lua, UI/InGame/Planetfall.lua, UI/InGame/ResourceIconManager.lua, UI/InGame/WorldView/MiniMapPanel.lua
+- Events.ResetTutorials — found in: DLC/Expansion1/Tutorial/lua/TutorialEngine.lua
+- Events.RunCombatSim — found in: DLC/Expansion1/Tutorial/lua/TutorialChecks.lua, DLC/Expansion1/UI/InGame/CityBannerManager.lua, DLC/Expansion1/UI/InGame/UnitFlagManager.lua, UI/InGame/CityBannerManager.lua, UI/InGame/UnitFlagManager.lua
+- Events.SearchForPediaEntry — found in: DLC/Expansion1/UI/Civilopedia/CivilopediaScreen.lua, DLC/Expansion1/UI/InGame/CityView/CityView.lua, DLC/Expansion1/UI/InGame/Popups/CovertOpsPopup.lua, DLC/Expansion1/UI/InGame/Popups/EconomicGeneralInfo.lua, DLC/Expansion1/UI/InGame/Popups/ProductionPopup.lua, DLC/Expansion1/UI/InGame/Popups/UnitUpgradePopup.lua, DLC/Expansion1/UI/InGame/Popups/VirtuesPopup.lua, DLC/Expansion1/UI/InGame/TechTree/TechButtonInclude.lua, DLC/Expansion1/UI/InGame/TopPanel.lua, DLC/Expansion1/UI/InGame/WorldView/DiploCorner.lua, DLC/Expansion1/UI/InGame/WorldView/UnitPanel.lua, UI/Civilopedia/CivilopediaScreen.lua, UI/InGame/CityList.lua, UI/InGame/CityView/CityView.lua, UI/InGame/Popups/AdvisorInfoPopup.lua, UI/InGame/Popups/CovertOpsPopup.lua, UI/InGame/Popups/EconomicGeneralInfo.lua, UI/InGame/Popups/ProductionPopup.lua, UI/InGame/Popups/UnitUpgradePopup.lua, UI/InGame/Popups/VirtuesPopup.lua, UI/InGame/TechPanel.lua, UI/InGame/TechTree/TechButtonInclude.lua, UI/InGame/TopPanel.lua, UI/InGame/WorldView/DiploCorner.lua, UI/InGame/WorldView/UnitPanel.lua
+- Events.SequenceGameInitComplete — found in: DLC/Expansion1/Tutorial/lua/TutorialEngine.lua, DLC/Expansion1/UI/FrontEnd/LoadScreen.lua, DLC/Expansion1/UI/InGame/LeaderHead/LeaderHeadRoot.lua, UI/FrontEnd/LoadScreen.lua
+- Events.SerialEventArtifactsScreenDirty — found in: DLC/Expansion1/UI/InGame/Popups/ArtifactsPopup.lua
+- Events.SerialEventCameraIn — found in: DLC/Expansion1/UI/InGame/WorldView/WorldView.lua, UI/InGame/DebugMenu.lua, UI/InGame/WorldView/WorldView.lua
+- Events.SerialEventCameraOut — found in: DLC/Expansion1/UI/InGame/WorldView/WorldView.lua, UI/InGame/DebugMenu.lua, UI/InGame/WorldView/WorldView.lua
+- Events.SerialEventCameraStartMovingBack — found in: DLC/Expansion1/UI/InGame/InGame.lua, DLC/Expansion1/UI/InGame/WorldView/WorldView.lua, UI/InGame/DebugMenu.lua, UI/InGame/InGame.lua, UI/InGame/WorldView/WorldView.lua
+- Events.SerialEventCameraStartMovingForward — found in: DLC/Expansion1/UI/InGame/InGame.lua, DLC/Expansion1/UI/InGame/WorldView/WorldView.lua, UI/InGame/DebugMenu.lua, UI/InGame/InGame.lua, UI/InGame/WorldView/WorldView.lua
+- Events.SerialEventCameraStartMovingLeft — found in: DLC/Expansion1/UI/InGame/InGame.lua, DLC/Expansion1/UI/InGame/WorldView/WorldView.lua, UI/InGame/DebugMenu.lua, UI/InGame/InGame.lua, UI/InGame/WorldView/WorldView.lua
+- Events.SerialEventCameraStartMovingRight — found in: DLC/Expansion1/UI/InGame/InGame.lua, DLC/Expansion1/UI/InGame/WorldView/WorldView.lua, UI/InGame/DebugMenu.lua, UI/InGame/InGame.lua, UI/InGame/WorldView/WorldView.lua
+- Events.SerialEventCameraStopMovingBack — found in: DLC/Expansion1/UI/InGame/InGame.lua, DLC/Expansion1/UI/InGame/WorldView/WorldView.lua, UI/InGame/DebugMenu.lua, UI/InGame/InGame.lua, UI/InGame/WorldView/WorldView.lua
+- Events.SerialEventCameraStopMovingForward — found in: DLC/Expansion1/UI/InGame/InGame.lua, DLC/Expansion1/UI/InGame/WorldView/WorldView.lua, UI/InGame/DebugMenu.lua, UI/InGame/InGame.lua, UI/InGame/WorldView/WorldView.lua
+- Events.SerialEventCameraStopMovingLeft — found in: DLC/Expansion1/UI/InGame/InGame.lua, DLC/Expansion1/UI/InGame/WorldView/WorldView.lua, UI/InGame/DebugMenu.lua, UI/InGame/InGame.lua, UI/InGame/WorldView/WorldView.lua
+- Events.SerialEventCameraStopMovingRight — found in: DLC/Expansion1/UI/InGame/InGame.lua, DLC/Expansion1/UI/InGame/WorldView/WorldView.lua, UI/InGame/DebugMenu.lua, UI/InGame/InGame.lua, UI/InGame/WorldView/WorldView.lua
+- Events.SerialEventCityCaptured — found in: DLC/Expansion1/UI/InGame/CityBannerManager.lua, DLC/Expansion1/UI/InGame/Popups/ProductionPopup.lua, DLC/Expansion1/UI/InGame/UnitFlagManager.lua, UI/InGame/CityBannerManager.lua, UI/InGame/CityList.lua, UI/InGame/Popups/ProductionPopup.lua, UI/InGame/UnitFlagManager.lua
+- Events.SerialEventCityCreated — found in: DLC/Expansion1/UI/InGame/CityBannerManager.lua, DLC/Expansion1/UI/InGame/UnitFlagManager.lua, UI/InGame/CityBannerManager.lua, UI/InGame/CityList.lua, UI/InGame/UnitFlagManager.lua
+- Events.SerialEventCityDestroyed — found in: DLC/Expansion1/UI/InGame/CityBannerManager.lua, DLC/Expansion1/UI/InGame/Popups/ProductionPopup.lua, DLC/Expansion1/UI/InGame/UnitFlagManager.lua, UI/InGame/CityBannerManager.lua, UI/InGame/CityList.lua, UI/InGame/Popups/ProductionPopup.lua, UI/InGame/UnitFlagManager.lua
+- Events.SerialEventCityHexHighlightDirty — found in: DLC/Expansion1/UI/InGame/CityView/CityView.lua, UI/InGame/CityView/CityView.lua
+- Events.SerialEventCityInfoDirty — found in: DLC/Expansion1/UI/InGame/Bombardment.lua, DLC/Expansion1/UI/InGame/CityBannerManager.lua, DLC/Expansion1/UI/InGame/CityView/CityView.lua, DLC/Expansion1/UI/InGame/Popups/ProductionPopup.lua, DLC/Expansion1/UI/InGame/TopPanel.lua, DLC/Expansion1/UI/InGame/WorldView/MPList.lua, UI/InGame/Bombardment.lua, UI/InGame/CityBannerManager.lua, UI/InGame/CityList.lua, UI/InGame/CityView/CityView.lua, UI/InGame/Popups/DiploRelationships.lua, UI/InGame/Popups/ProductionPopup.lua, UI/InGame/ResourceList.lua, UI/InGame/TopPanel.lua, UI/InGame/WorldView/MPList.lua
+- Events.SerialEventCityScreenDirty — found in: DLC/Expansion1/UI/InGame/CityView/CityView.lua, DLC/Expansion1/UI/InGame/Popups/ProductionPopup.lua, UI/InGame/CityView/CityView.lua, UI/InGame/Popups/ProductionPopup.lua
+- Events.SerialEventCitySetDamage — found in: DLC/Expansion1/UI/InGame/CityBannerManager.lua, UI/InGame/CityBannerManager.lua, UI/InGame/CityList.lua
+- Events.SerialEventDawnOfManHide — found in: DLC/Expansion1/UI/FrontEnd/LoadScreen.lua, UI/FrontEnd/LoadScreen.lua
+- Events.SerialEventDawnOfManShow — found in: DLC/Expansion1/UI/FrontEnd/LoadScreen.lua, UI/FrontEnd/LoadScreen.lua
+- Events.SerialEventEndTurnDirty — found in: DLC/Expansion1/UI/InGame/WorldView/ActionInfoPanel.lua, UI/InGame/WorldView/ActionInfoPanel.lua
+- Events.SerialEventEnterCityScreen — found in: DLC/Expansion1/UI/InGame/CityView/CityView.lua, DLC/Expansion1/UI/InGame/InGame.lua, DLC/Expansion1/UI/InGame/UnitFlagManager.lua, DLC/Expansion1/UI/InGame/WorldView/DiploCorner.lua, UI/InGame/CityView/CityView.lua, UI/InGame/InGame.lua, UI/InGame/UnitFlagManager.lua, UI/InGame/WorldView/DiploCorner.lua
+- Events.SerialEventEspionageScreenDirty — found in: DLC/Expansion1/UI/InGame/Popups/CovertOpsPanel.lua, DLC/Expansion1/UI/InGame/WorldView/DiploCorner.lua, UI/InGame/Popups/CovertOpsPanel.lua, UI/InGame/WorldView/DiploCorner.lua
+- Events.SerialEventExitCityScreen — found in: DLC/Expansion1/UI/InGame/CityView/CityView.lua, DLC/Expansion1/UI/InGame/InGame.lua, DLC/Expansion1/UI/InGame/Popups/ProductionPopup.lua, DLC/Expansion1/UI/InGame/TopPanel.lua, UI/InGame/CityView/CityView.lua, UI/InGame/InGame.lua, UI/InGame/Popups/ProductionPopup.lua, UI/InGame/PopupsGeneric/PuppetCityPopup.lua, UI/InGame/TopPanel.lua
+- Events.SerialEventGameDataDirty — found in: DLC/Expansion1/UI/InGame/InGame.lua, DLC/Expansion1/UI/InGame/Popups/ProductionPopup.lua, DLC/Expansion1/UI/InGame/TechTree/TechTree.lua, DLC/Expansion1/UI/InGame/TopPanel.lua, DLC/Expansion1/UI/InGame/WorldView/DiploCorner.lua, DLC/Expansion1/UI/InGame/WorldView/MPList.lua, UI/InGame/InGame.lua, UI/InGame/Popups/CityStateDiploPopup.lua, UI/InGame/Popups/DiploRelationships.lua, UI/InGame/Popups/ProductionPopup.lua, UI/InGame/Popups/ReligionOverview.lua, UI/InGame/ResourceList.lua, UI/InGame/TechPanel.lua, UI/InGame/TechPopup.lua, UI/InGame/TechTree/TechTree.lua, UI/InGame/TopPanel.lua, UI/InGame/WorldView/DiploCorner.lua, UI/InGame/WorldView/MPList.lua
+- Events.SerialEventGameInitFinished — found in: DLC/Expansion1/UI/FrontEnd/Multiplayer/StagingRoom.lua, UI/FrontEnd/Multiplayer/StagingRoom.lua
+- Events.SerialEventGameMessagePopup — found in: DLC/Expansion1/Gameplay/Lua/Quests/MarvelQuest.lua, DLC/Expansion1/Tutorial/lua/TutorialChecks.lua, DLC/Expansion1/Tutorial/lua/TutorialEngine.lua, DLC/Expansion1/UI/InGame/CityBannerManager.lua, DLC/Expansion1/UI/InGame/CityView/CityView.lua, DLC/Expansion1/UI/InGame/Diplomacy/DiplomacyOverview.lua, DLC/Expansion1/UI/InGame/Diplomacy/DiplomacyUIUtilities.lua, DLC/Expansion1/UI/InGame/InGame.lua, DLC/Expansion1/UI/InGame/LeaderHead/DiscussionDialog.lua, DLC/Expansion1/UI/InGame/Popups/AffinityLevelUpPopup.lua, DLC/Expansion1/UI/InGame/Popups/ArtifactAcquiredPopup.lua, DLC/Expansion1/UI/InGame/Popups/ArtifactsOverview.lua, DLC/Expansion1/UI/InGame/Popups/ArtifactsPopup.lua, DLC/Expansion1/UI/InGame/Popups/BarbarianCampPopup.lua, DLC/Expansion1/UI/InGame/Popups/ChooseInternationalTradeRoutePopup.lua, DLC/Expansion1/UI/InGame/Popups/CovertOpsPopup.lua, DLC/Expansion1/UI/InGame/Popups/DiploPopup.lua, DLC/Expansion1/UI/InGame/Popups/DiplomacySummaryPopup.lua, DLC/Expansion1/UI/InGame/Popups/EconomicGeneralInfo.lua, DLC/Expansion1/UI/InGame/Popups/EconomicOverview.lua, DLC/Expansion1/UI/InGame/Popups/MarvelDiscoveredPopup.lua, DLC/Expansion1/UI/InGame/Popups/ProductionPopup.lua, DLC/Expansion1/UI/InGame/Popups/QuestLogPopup.lua, DLC/Expansion1/UI/InGame/Popups/QuestObjectiveReceivedPopup.lua, DLC/Expansion1/UI/InGame/Popups/TradeRouteOverview.lua, DLC/Expansion1/UI/InGame/Popups/TutorialPopup.lua, DLC/Expansion1/UI/InGame/Popups/UnitUpgradePopup.lua, DLC/Expansion1/UI/InGame/Popups/VirtuesPopup.lua, DLC/Expansion1/UI/InGame/TechTree/TechTree.lua, DLC/Expansion1/UI/InGame/TopPanel.lua, DLC/Expansion1/UI/InGame/WorldView/ActionInfoPanel.lua, DLC/Expansion1/UI/InGame/WorldView/Advisors.lua, DLC/Expansion1/UI/InGame/WorldView/DiploCorner.lua, DLC/Expansion1/UI/InGame/WorldView/DiploMessageLog.lua, DLC/Expansion1/UI/InGame/WorldView/DiploMessagePanel.lua, DLC/Expansion1/UI/InGame/WorldView/WorldView.lua, UI/InGame/CityBannerManager.lua, UI/InGame/CityList.lua, UI/InGame/CityView/CityView.lua, UI/InGame/GameOver.lua, UI/InGame/InGame.lua, UI/InGame/LeaderHead/DiscussionDialog.lua, UI/InGame/Popups/AdvisorInfoPopup.lua, UI/InGame/Popups/AdvisorModal.lua, UI/InGame/Popups/AffinityLevelUpPopup.lua, UI/InGame/Popups/BarbarianCampPopup.lua, UI/InGame/Popups/ChooseAffinityPopup.lua, UI/InGame/Popups/ChooseFreeItem.lua, UI/InGame/Popups/ChooseGoodyHutReward.lua, UI/InGame/Popups/ChooseInternationalTradeRoutePopup.lua, UI/InGame/Popups/ChoosePantheonPopup.lua, UI/InGame/Popups/ChooseTradeUnitNewHome.lua, UI/InGame/Popups/CityStateDiploPopup.lua, UI/InGame/Popups/CityStateGreetingPopup.lua, UI/InGame/Popups/CovertOpsPopup.lua, UI/InGame/Popups/DeclareWarPopup.lua, UI/InGame/Popups/Demographics.lua, UI/InGame/Popups/DiploPopup.lua, UI/InGame/Popups/DiploVotePopup.lua, UI/InGame/Popups/EconomicGeneralInfo.lua, UI/InGame/Popups/EconomicOverview.lua, UI/InGame/Popups/EndGameMenu.lua, UI/InGame/Popups/GenericPopup.lua, UI/InGame/Popups/GoldenAgePopup.lua, UI/InGame/Popups/GoodyHutPopup.lua, UI/InGame/Popups/LeagueOverview.lua, UI/InGame/Popups/LeagueProjectPopup.lua, UI/InGame/Popups/LeagueSplash.lua, UI/InGame/Popups/MilitaryOverview.lua, UI/InGame/Popups/NewEraPopup.lua, UI/InGame/Popups/NotificationLogPopup.lua, UI/InGame/Popups/PlotBonusPopup.lua, UI/InGame/Popups/ProductionPopup.lua, UI/InGame/Popups/QuestCompletePopup.lua, UI/InGame/Popups/QuestLogPopup.lua, UI/InGame/Popups/QuestPopup.lua, UI/InGame/Popups/ReligionOverview.lua, UI/InGame/Popups/SetCityName.lua, UI/InGame/Popups/SetUnitName.lua, UI/InGame/Popups/StationGreetingPopup.lua, UI/InGame/Popups/TechAwardPopup.lua, UI/InGame/Popups/TextPopup.lua, UI/InGame/Popups/TradeRouteOverview.lua, UI/InGame/Popups/TutorialPopup.lua, UI/InGame/Popups/UnitUpgradePopup.lua, UI/InGame/Popups/VictoryProgress.lua, UI/InGame/Popups/VirtuesPopup.lua, UI/InGame/Popups/VoteResultsPopup.lua, UI/InGame/Popups/WhosWinningPopup.lua, UI/InGame/Popups/WonderPopup.lua, UI/InGame/TechPanel.lua, UI/InGame/TechPopup.lua, UI/InGame/TechTree/TechTree.lua, UI/InGame/TopPanel.lua, UI/InGame/UnitList.lua, UI/InGame/WorldView/ActionInfoPanel.lua, UI/InGame/WorldView/Advisors.lua, UI/InGame/WorldView/DiploCorner.lua, UI/InGame/WorldView/NotificationPanel.lua, UI/InGame/WorldView/WorldView.lua
+- Events.SerialEventGameMessagePopupProcessed — found in: DLC/Expansion1/Tutorial/lua/TutorialEngine.lua, DLC/Expansion1/UI/InGame/Diplomacy/DiplomacyOverview.lua, DLC/Expansion1/UI/InGame/Popups/AffinityLevelUpPopup.lua, DLC/Expansion1/UI/InGame/Popups/ArtifactAcquiredPopup.lua, DLC/Expansion1/UI/InGame/Popups/ArtifactsPopup.lua, DLC/Expansion1/UI/InGame/Popups/BarbarianCampPopup.lua, DLC/Expansion1/UI/InGame/Popups/ChooseInternationalTradeRoutePopup.lua, DLC/Expansion1/UI/InGame/Popups/CovertOpsPopup.lua, DLC/Expansion1/UI/InGame/Popups/DiploPopup.lua, DLC/Expansion1/UI/InGame/Popups/EconomicOverview.lua, DLC/Expansion1/UI/InGame/Popups/MarvelDiscoveredPopup.lua, DLC/Expansion1/UI/InGame/Popups/ProductionPopup.lua, DLC/Expansion1/UI/InGame/Popups/QuestLogPopup.lua, DLC/Expansion1/UI/InGame/Popups/QuestObjectiveReceivedPopup.lua, DLC/Expansion1/UI/InGame/Popups/TradeRouteOverview.lua, DLC/Expansion1/UI/InGame/Popups/TutorialPopup.lua, DLC/Expansion1/UI/InGame/Popups/UnitUpgradePopup.lua, DLC/Expansion1/UI/InGame/Popups/VirtuesPopup.lua, DLC/Expansion1/UI/InGame/TechTree/TechTree.lua, DLC/Expansion1/UI/InGame/WorldView/Advisors.lua, DLC/Expansion1/UI/InGame/WorldView/DiploMessagePanel.lua, UI/InGame/Popups/AdvisorInfoPopup.lua, UI/InGame/Popups/AdvisorModal.lua, UI/InGame/Popups/AffinityLevelUpPopup.lua, UI/InGame/Popups/BarbarianCampPopup.lua, UI/InGame/Popups/ChooseAffinityPopup.lua, UI/InGame/Popups/ChooseFreeItem.lua, UI/InGame/Popups/ChooseGoodyHutReward.lua, UI/InGame/Popups/ChooseInternationalTradeRoutePopup.lua, UI/InGame/Popups/ChoosePantheonPopup.lua, UI/InGame/Popups/ChooseTradeUnitNewHome.lua, UI/InGame/Popups/CityStateDiploPopup.lua, UI/InGame/Popups/CityStateGreetingPopup.lua, UI/InGame/Popups/CovertOpsPopup.lua, UI/InGame/Popups/DeclareWarPopup.lua, UI/InGame/Popups/Demographics.lua, UI/InGame/Popups/DiploPopup.lua, UI/InGame/Popups/DiploVotePopup.lua, UI/InGame/Popups/EconomicOverview.lua, UI/InGame/Popups/GenericPopup.lua, UI/InGame/Popups/GoldenAgePopup.lua, UI/InGame/Popups/GoodyHutPopup.lua, UI/InGame/Popups/LeagueOverview.lua, UI/InGame/Popups/LeagueProjectPopup.lua, UI/InGame/Popups/LeagueSplash.lua, UI/InGame/Popups/MilitaryOverview.lua, UI/InGame/Popups/NewEraPopup.lua, UI/InGame/Popups/NotificationLogPopup.lua, UI/InGame/Popups/PlotBonusPopup.lua, UI/InGame/Popups/ProductionPopup.lua, UI/InGame/Popups/QuestCompletePopup.lua, UI/InGame/Popups/QuestLogPopup.lua, UI/InGame/Popups/QuestPopup.lua, UI/InGame/Popups/SetCityName.lua, UI/InGame/Popups/SetUnitName.lua, UI/InGame/Popups/StationGreetingPopup.lua, UI/InGame/Popups/TechAwardPopup.lua, UI/InGame/Popups/TextPopup.lua, UI/InGame/Popups/TradeRouteOverview.lua, UI/InGame/Popups/TutorialPopup.lua, UI/InGame/Popups/UnitUpgradePopup.lua, UI/InGame/Popups/VictoryProgress.lua, UI/InGame/Popups/VirtuesPopup.lua, UI/InGame/Popups/VoteResultsPopup.lua, UI/InGame/Popups/WhosWinningPopup.lua, UI/InGame/Popups/WonderPopup.lua, UI/InGame/TechPopup.lua, UI/InGame/TechTree/TechTree.lua, UI/InGame/WorldView/Advisors.lua
+- Events.SerialEventGameMessagePopupShown — found in: DLC/Expansion1/Tutorial/lua/TutorialEngine.lua, DLC/Expansion1/UI/InGame/Diplomacy/DiplomacyOverview.lua, DLC/Expansion1/UI/InGame/Popups/AffinityLevelUpPopup.lua, DLC/Expansion1/UI/InGame/Popups/ArtifactAcquiredPopup.lua, DLC/Expansion1/UI/InGame/Popups/ArtifactsPopup.lua, DLC/Expansion1/UI/InGame/Popups/BarbarianCampPopup.lua, DLC/Expansion1/UI/InGame/Popups/ChooseInternationalTradeRoutePopup.lua, DLC/Expansion1/UI/InGame/Popups/CovertOpsPopup.lua, DLC/Expansion1/UI/InGame/Popups/DiploPopup.lua, DLC/Expansion1/UI/InGame/Popups/EconomicOverview.lua, DLC/Expansion1/UI/InGame/Popups/ProductionPopup.lua, DLC/Expansion1/UI/InGame/Popups/QuestLogPopup.lua, DLC/Expansion1/UI/InGame/Popups/QuestObjectiveReceivedPopup.lua, DLC/Expansion1/UI/InGame/Popups/TradeRouteOverview.lua, DLC/Expansion1/UI/InGame/Popups/TutorialPopup.lua, DLC/Expansion1/UI/InGame/Popups/UnitUpgradePopup.lua, DLC/Expansion1/UI/InGame/Popups/VirtuesPopup.lua, DLC/Expansion1/UI/InGame/TechTree/TechTree.lua, DLC/Expansion1/UI/InGame/WorldView/Advisors.lua, DLC/Expansion1/UI/InGame/WorldView/DiploMessagePanel.lua, UI/InGame/Popups/AdvisorInfoPopup.lua, UI/InGame/Popups/AdvisorModal.lua, UI/InGame/Popups/AffinityLevelUpPopup.lua, UI/InGame/Popups/BarbarianCampPopup.lua, UI/InGame/Popups/ChooseAffinityPopup.lua, UI/InGame/Popups/ChooseFreeItem.lua, UI/InGame/Popups/ChooseGoodyHutReward.lua, UI/InGame/Popups/ChooseInternationalTradeRoutePopup.lua, UI/InGame/Popups/ChoosePantheonPopup.lua, UI/InGame/Popups/ChooseTradeUnitNewHome.lua, UI/InGame/Popups/CityStateDiploPopup.lua, UI/InGame/Popups/CityStateGreetingPopup.lua, UI/InGame/Popups/CovertOpsPopup.lua, UI/InGame/Popups/DeclareWarPopup.lua, UI/InGame/Popups/Demographics.lua, UI/InGame/Popups/DiploPopup.lua, UI/InGame/Popups/DiploVotePopup.lua, UI/InGame/Popups/EconomicOverview.lua, UI/InGame/Popups/GenericPopup.lua, UI/InGame/Popups/GoldenAgePopup.lua, UI/InGame/Popups/GoodyHutPopup.lua, UI/InGame/Popups/LeagueOverview.lua, UI/InGame/Popups/LeagueProjectPopup.lua, UI/InGame/Popups/LeagueSplash.lua, UI/InGame/Popups/MilitaryOverview.lua, UI/InGame/Popups/NewEraPopup.lua, UI/InGame/Popups/NotificationLogPopup.lua, UI/InGame/Popups/PlotBonusPopup.lua, UI/InGame/Popups/ProductionPopup.lua, UI/InGame/Popups/QuestCompletePopup.lua, UI/InGame/Popups/QuestLogPopup.lua, UI/InGame/Popups/QuestPopup.lua, UI/InGame/Popups/SetCityName.lua, UI/InGame/Popups/SetUnitName.lua, UI/InGame/Popups/StationGreetingPopup.lua, UI/InGame/Popups/TechAwardPopup.lua, UI/InGame/Popups/TextPopup.lua, UI/InGame/Popups/TradeRouteOverview.lua, UI/InGame/Popups/TutorialPopup.lua, UI/InGame/Popups/UnitUpgradePopup.lua, UI/InGame/Popups/VictoryProgress.lua, UI/InGame/Popups/VirtuesPopup.lua, UI/InGame/Popups/VoteResultsPopup.lua, UI/InGame/Popups/WhosWinningPopup.lua, UI/InGame/Popups/WonderPopup.lua, UI/InGame/TechPopup.lua, UI/InGame/TechTree/TechTree.lua, UI/InGame/WorldView/Advisors.lua
+- Events.SerialEventHeroLandmarkPlaced — found in: DLC/Expansion1/Gameplay/Lua/Quests/MarvelQuest.lua
+- Events.SerialEventHexGridOff — found in: DLC/Expansion1/UI/InGame/InGame.lua, DLC/Expansion1/UI/InGame/WorldView/MiniMapPanel.lua, UI/InGame/InGame.lua, UI/InGame/WorldView/MiniMapPanel.lua
+- Events.SerialEventHexGridOn — found in: DLC/Expansion1/UI/InGame/InGame.lua, DLC/Expansion1/UI/InGame/WorldView/MiniMapPanel.lua, UI/InGame/InGame.lua, UI/InGame/WorldView/MiniMapPanel.lua
+- Events.SerialEventHexHighlight — found in: DLC/Expansion1/Gameplay/Lua/Quests/MarvelUtilities.lua, DLC/Expansion1/UI/InGame/Bombardment.lua, DLC/Expansion1/UI/InGame/CityView/CityView.lua, DLC/Expansion1/UI/InGame/InGame.lua, DLC/Expansion1/UI/InGame/Planetfall.lua, DLC/Expansion1/UI/InGame/Popups/ChooseInternationalTradeRoutePopup.lua, DLC/Expansion1/UI/InGame/Popups/ProductionPopup.lua, DLC/Expansion1/UI/InGame/WorldView/WorldView.lua, UI/InGame/Bombardment.lua, UI/InGame/CityView/CityView.lua, UI/InGame/InGame.lua, UI/InGame/Planetfall.lua, UI/InGame/Popups/ChooseInternationalTradeRoutePopup.lua, UI/InGame/WorldView/WorldView.lua
+- Events.SerialEventImprovementCreated — found in: DLC/Expansion1/UI/InGame/ImprovementSiteFlagManager.lua, UI/InGame/ImprovementSiteFlagManager.lua
+- Events.SerialEventImprovementDestroyed — found in: DLC/Expansion1/UI/InGame/ImprovementSiteFlagManager.lua, UI/InGame/ImprovementSiteFlagManager.lua
+- Events.SerialEventImprovementIconCreated — found in: DLC/Expansion1/UI/InGame/ResourceIconManager.lua, UI/InGame/ResourceIconManager.lua
+- Events.SerialEventImprovementIconDestroyed — found in: DLC/Expansion1/UI/InGame/ResourceIconManager.lua, UI/InGame/ResourceIconManager.lua
+- Events.SerialEventLeagueScreenDirty — found in: UI/InGame/Popups/LeagueOverview.lua
+- Events.SerialEventMouseOverHex — found in: DLC/Expansion1/UI/InGame/Bombardment.lua, DLC/Expansion1/UI/InGame/CityView/CityView.lua, DLC/Expansion1/UI/InGame/InGame.lua, DLC/Expansion1/UI/InGame/PlotHelpManager.lua, DLC/Expansion1/UI/InGame/Popups/ProductionPopup.lua, DLC/Expansion1/UI/InGame/WorldView/EnemyUnitPanel.lua, DLC/Expansion1/UI/InGame/WorldView/PlotHelpText.lua, DLC/Expansion1/UI/InGame/WorldView/WorldView.lua, UI/InGame/Bombardment.lua, UI/InGame/CityView/CityView.lua, UI/InGame/InGame.lua, UI/InGame/PlotHelpManager.lua, UI/InGame/WorldView/EnemyUnitPanel.lua, UI/InGame/WorldView/PlotHelpText.lua, UI/InGame/WorldView/WorldView.lua
+- Events.SerialEventOutpostCreated — found in: DLC/Expansion1/UI/InGame/CityBannerManager.lua, UI/InGame/CityBannerManager.lua
+- Events.SerialEventOutpostInfoDirty — found in: DLC/Expansion1/UI/InGame/CityBannerManager.lua, UI/InGame/CityBannerManager.lua
+- Events.SerialEventOutpostRemoved — found in: DLC/Expansion1/UI/InGame/CityBannerManager.lua, UI/InGame/CityBannerManager.lua
+- Events.SerialEventOutpostSetDamage — found in: DLC/Expansion1/UI/InGame/CityBannerManager.lua, UI/InGame/CityBannerManager.lua
+- Events.SerialEventRawResourceIconCreated — found in: DLC/Expansion1/UI/InGame/ResourceIconManager.lua, UI/InGame/ResourceIconManager.lua
+- Events.SerialEventRawResourceIconDestroyed — found in: DLC/Expansion1/UI/InGame/ResourceIconManager.lua, UI/InGame/ResourceIconManager.lua
+- Events.SerialEventRealizeInGameMenu — found in: DLC/Expansion1/UI/InGame/InGame.lua, DLC/Expansion1/UI/InGame/WorldView/DiploCorner.lua, UI/InGame/InGame.lua, UI/InGame/WorldView/DiploCorner.lua
+- Events.SerialEventResearchDirty — found in: DLC/Expansion1/UI/InGame/TechTree/TechTree.lua, UI/InGame/TechTree/TechTree.lua
+- Events.SerialEventScoreDirty — found in: DLC/Expansion1/UI/InGame/WorldView/MPList.lua, UI/InGame/Popups/DiploRelationships.lua, UI/InGame/WorldView/MPList.lua
+- Events.SerialEventSetOrbitalView — found in: DLC/Expansion1/UI/InGame/InGame.lua, DLC/Expansion1/UI/InGame/UnitFlagManager.lua, DLC/Expansion1/UI/InGame/WorldView/DiploCorner.lua, UI/InGame/InGame.lua, UI/InGame/UnitFlagManager.lua, UI/InGame/WorldView/DiploCorner.lua
+- Events.SerialEventShowInGameMenu — found in: DLC/Expansion1/UI/InGame/InGame.lua, DLC/Expansion1/UI/InGame/TopPanel.lua, UI/InGame/InGame.lua, UI/InGame/TopPanel.lua
+- Events.SerialEventSiteSetDamage — found in: DLC/Expansion1/UI/InGame/CityBannerManager.lua, DLC/Expansion1/UI/InGame/ImprovementSiteFlagManager.lua, UI/InGame/CityBannerManager.lua, UI/InGame/ImprovementSiteFlagManager.lua
+- Events.SerialEventStartGame — found in: DLC/Expansion1/UI/FrontEnd/GameSetup/AdvancedSetup.lua, DLC/Expansion1/UI/FrontEnd/SinglePlayer.lua, UI/FrontEnd/GameSetup/AdvancedSetup.lua, UI/FrontEnd/LoadTutorial.lua, UI/FrontEnd/PreGameScreen.lua, UI/FrontEnd/SinglePlayer.lua
+- Events.SerialEventStationCreated — found in: DLC/Expansion1/UI/InGame/CityBannerManager.lua, UI/InGame/CityBannerManager.lua
+- Events.SerialEventStationRemoved — found in: DLC/Expansion1/UI/InGame/CityBannerManager.lua, UI/InGame/CityBannerManager.lua
+- Events.SerialEventToggleTechWeb — found in: DLC/Expansion1/UI/InGame/InGame.lua, DLC/Expansion1/UI/InGame/TechTree/TechTree.lua, UI/InGame/InGame.lua, UI/InGame/TechTree/TechTree.lua
+- Events.SerialEventTurnTimerDirty — found in: DLC/Expansion1/UI/InGame/TopPanel.lua, UI/InGame/TopPanel.lua
+- Events.SerialEventUnitCreated — found in: DLC/Expansion1/Gameplay/Lua/Quests/QuestObjectives/BuildUnitsQuestObjective.lua, DLC/Expansion1/UI/InGame/UnitFlagManager.lua, UI/InGame/UnitFlagManager.lua, UI/InGame/UnitList.lua
+- Events.SerialEventUnitDestroyed — found in: DLC/Expansion1/UI/InGame/InGame.lua, DLC/Expansion1/UI/InGame/UnitFlagManager.lua, UI/InGame/InGame.lua, UI/InGame/UnitFlagManager.lua, UI/InGame/UnitList.lua, UI/InGame/UnitMemberOverlay.lua
+- Events.SerialEventUnitFlagSelected — found in: DLC/Expansion1/UI/InGame/UnitFlagManager.lua, UI/InGame/Popups/MilitaryOverview.lua, UI/InGame/UnitFlagManager.lua, UI/InGame/UnitList.lua
+- Events.SerialEventUnitInfoDirty — found in: DLC/Expansion1/Gameplay/Lua/Quests/AnElementalFateQuest.lua, DLC/Expansion1/UI/InGame/ImprovementSiteFlagManager.lua, DLC/Expansion1/UI/InGame/Popups/ProductionPopup.lua, DLC/Expansion1/UI/InGame/WorldView/UnitPanel.lua, UI/InGame/ImprovementSiteFlagManager.lua, UI/InGame/Popups/ProductionPopup.lua, UI/InGame/WorldView/UnitPanel.lua
+- Events.SerialEventUnitMove — found in: UI/InGame/UnitList.lua
+- Events.SerialEventUnitMoveToHexes — found in: UI/InGame/UnitList.lua
+- Events.SerialEventUnitSetDamage — found in: DLC/Expansion1/UI/InGame/UnitFlagManager.lua, UI/InGame/UnitFlagManager.lua, UI/InGame/UnitList.lua
+- Events.SerialEventUnitTeleportedToHex — found in: DLC/Expansion1/UI/InGame/UnitFlagManager.lua, UI/InGame/UnitFlagManager.lua, UI/InGame/UnitList.lua
+- Events.SerialEventUnitUpgradeScreenDirty — found in: DLC/Expansion1/UI/InGame/Popups/UnitUpgradePopup.lua, UI/InGame/Popups/UnitUpgradePopup.lua
+- Events.SetCovertOpsView — found in: DLC/Expansion1/UI/InGame/CityBannerManager.lua, DLC/Expansion1/UI/InGame/Popups/CovertOpsPanel.lua, UI/InGame/CityBannerManager.lua, UI/InGame/Popups/CovertOpsPanel.lua
+- Events.ShowAttackTargets — found in: DLC/Expansion1/UI/InGame/InGame.lua, UI/InGame/InGame.lua
+- Events.ShowHexYield — found in: DLC/Expansion1/UI/InGame/YieldIconManager.lua, UI/InGame/YieldIconManager.lua
+- Events.ShowMovementRange — found in: DLC/Expansion1/UI/InGame/InGame.lua, DLC/Expansion1/UI/InGame/WorldView/WorldView.lua, UI/InGame/InGame.lua, UI/InGame/WorldView/WorldView.lua
+- Events.SpawnArrowEvent — found in: DLC/Expansion1/UI/InGame/Bombardment.lua, UI/InGame/Bombardment.lua
+- Events.SpecificCityInfoDirty — found in: DLC/Expansion1/Gameplay/Lua/Quests/QuestObjectives/AssignCovertAgentToCityQuestObjective.lua, DLC/Expansion1/Gameplay/Lua/Quests/QuestObjectives/BuildBuildingQuestObjective.lua, DLC/Expansion1/Gameplay/Lua/Quests/QuestObjectives/BuildUnitsQuestObjective.lua, DLC/Expansion1/Gameplay/Lua/Quests/QuestObjectives/CompleteCovertOperationQuestObjective.lua, DLC/Expansion1/Gameplay/Lua/Quests/QuestObjectives/ConnectCitiesToCapitalQuestObjective.lua, DLC/Expansion1/Gameplay/Lua/Quests/QuestObjectives/CreateTradeRouteQuestObjective.lua, DLC/Expansion1/Gameplay/Lua/Quests/QuestObjectives/DoCovertOperationOfLevelQuestObjective.lua, DLC/Expansion1/Gameplay/Lua/Quests/QuestObjectives/LaunchSatellitesQuestObjective.lua, DLC/Expansion1/UI/InGame/CityBannerManager.lua, DLC/Expansion1/UI/InGame/CityView/CityView.lua, DLC/Expansion1/UI/InGame/Popups/ProductionPopup.lua, DLC/Expansion1/UI/InGame/WorldView/WorldView.lua, UI/InGame/CityBannerManager.lua, UI/InGame/CityList.lua, UI/InGame/CityView/CityView.lua, UI/InGame/Popups/ProductionPopup.lua, UI/InGame/WorldView/WorldView.lua
+- Events.StartUnitMoveHexRange — found in: DLC/Expansion1/UI/InGame/WorldView/WorldView.lua, UI/InGame/WorldView/WorldView.lua
+- Events.SystemUpdateUI — found in: DLC/Expansion1/UI/Civilopedia/CivilopediaScreen.lua, DLC/Expansion1/UI/FrontEnd/GameSetup/AdvancedSetup.lua, DLC/Expansion1/UI/FrontEnd/MainMenu.lua, DLC/Expansion1/UI/FrontEnd/Multiplayer/StagingRoom.lua, DLC/Expansion1/UI/FrontEnd/OtherMenu.lua, DLC/Expansion1/UI/InGame/InGame.lua, UI/Civilopedia/CivilopediaScreen.lua, UI/FrontEnd/GameSetup/AdvancedSetup.lua, UI/FrontEnd/LoadReplayMenu.lua, UI/FrontEnd/MainMenu.lua, UI/FrontEnd/Modding/ModsBrowser.lua, UI/FrontEnd/Modding/ModsMenu.lua, UI/FrontEnd/Multiplayer/JoiningRoom.lua, UI/FrontEnd/Multiplayer/MultiplayerSelect.lua, UI/FrontEnd/Multiplayer/StagingRoom.lua, UI/FrontEnd/OtherMenu.lua, UI/FrontEnd/ScenariosMenu.lua, UI/InGame/InGame.lua, UI/InGame/WorldView/MPTurnPanel.lua, UI/Options/OptionsMenu.lua
+- Events.TaskListUpdate — found in: UI/InGame/TaskList.lua
+- Events.TechAcquired — found in: DLC/Expansion1/UI/InGame/TechTree/TechTree.lua, UI/InGame/Popups/VictoryProgress.lua, UI/InGame/TechTree/TechTree.lua
+- Events.TransactionCreated — found in: DLC/Expansion1/UI/InGame/Diplomacy/DiplomacyOverview.lua
+- Events.TransactionResolved — found in: DLC/Expansion1/UI/InGame/Diplomacy/States/DiplomacyState_Agreements.lua, DLC/Expansion1/UI/InGame/Diplomacy/States/DiplomacyState_Confrontation.lua, DLC/Expansion1/UI/InGame/Diplomacy/States/DiplomacyState_Relationship.lua, DLC/Expansion1/UI/InGame/Diplomacy/States/DiplomacyState_War.lua
+- Events.UIPathFinderUpdate — found in: DLC/Expansion1/UI/InGame/WorldView/WorldView.lua, UI/InGame/WorldView/PathHelpManager.lua, UI/InGame/WorldView/WorldView.lua
+- Events.UnitActionChanged — found in: DLC/Expansion1/UI/InGame/UnitFlagManager.lua, UI/InGame/UnitFlagManager.lua, UI/InGame/UnitList.lua
+- Events.UnitEmbark — found in: DLC/Expansion1/UI/InGame/Popups/ProductionPopup.lua, DLC/Expansion1/UI/InGame/UnitFlagManager.lua, UI/InGame/Popups/ProductionPopup.lua, UI/InGame/UnitFlagManager.lua, UI/InGame/UnitList.lua
+- Events.UnitFlagUpdated — found in: UI/InGame/UnitList.lua
+- Events.UnitGarrison — found in: DLC/Expansion1/UI/InGame/CityBannerManager.lua, DLC/Expansion1/UI/InGame/Popups/ProductionPopup.lua, DLC/Expansion1/UI/InGame/UnitFlagManager.lua, UI/InGame/CityBannerManager.lua, UI/InGame/Popups/ProductionPopup.lua, UI/InGame/UnitFlagManager.lua, UI/InGame/UnitList.lua
+- Events.UnitHexHighlight — found in: DLC/Expansion1/UI/InGame/InGame.lua, UI/InGame/InGame.lua
+- Events.UnitMarkThreatening — found in: DLC/Expansion1/UI/InGame/UnitFlagManager.lua, UI/InGame/UnitFlagManager.lua
+- Events.UnitMemberCombatStateChanged — found in: UI/InGame/UnitMemberOverlay.lua
+- Events.UnitMemberCombatTargetChanged — found in: UI/InGame/UnitMemberOverlay.lua
+- Events.UnitMemberOverlayAdd — found in: UI/InGame/UnitMemberOverlay.lua
+- Events.UnitMemberOverlayRemove — found in: UI/InGame/UnitMemberOverlay.lua
+- Events.UnitMemberOverlayShowHide — found in: UI/InGame/UnitMemberOverlay.lua
+- Events.UnitMemberPositionChanged — found in: UI/InGame/UnitMemberOverlay.lua
+- Events.UnitMoveQueueChanged — found in: DLC/Expansion1/UI/InGame/CityBannerManager.lua, DLC/Expansion1/UI/InGame/UnitFlagManager.lua, UI/InGame/CityBannerManager.lua, UI/InGame/UnitFlagManager.lua
+- Events.UnitNameChanged — found in: DLC/Expansion1/UI/InGame/UnitFlagManager.lua, UI/InGame/UnitFlagManager.lua
+- Events.UnitSelectionChanged — found in: DLC/Expansion1/UI/InGame/InGame.lua, DLC/Expansion1/UI/InGame/Popups/ChooseInternationalTradeRoutePopup.lua, DLC/Expansion1/UI/InGame/Popups/ProductionPopup.lua, DLC/Expansion1/UI/InGame/UnitFlagManager.lua, DLC/Expansion1/UI/InGame/WorldView/UnitPanel.lua, UI/InGame/InGame.lua, UI/InGame/Popups/ChooseInternationalTradeRoutePopup.lua, UI/InGame/Popups/ChoosePantheonPopup.lua, UI/InGame/Popups/ChooseTradeUnitNewHome.lua, UI/InGame/Popups/ProductionPopup.lua, UI/InGame/UnitFlagManager.lua, UI/InGame/UnitList.lua, UI/InGame/UnitMemberOverlay.lua, UI/InGame/WorldView/UnitPanel.lua
+- Events.UnitSelectionCleared — found in: DLC/Expansion1/UI/InGame/InGame.lua, UI/InGame/InGame.lua
+- Events.UnitShouldDimFlag — found in: DLC/Expansion1/UI/InGame/UnitFlagManager.lua, UI/InGame/UnitFlagManager.lua, UI/InGame/UnitMemberOverlay.lua
+- Events.UnitStateChangeDetected — found in: DLC/Expansion1/UI/InGame/UnitFlagManager.lua, UI/InGame/UnitFlagManager.lua, UI/InGame/UnitList.lua, UI/InGame/UnitMemberOverlay.lua
+- Events.UnitVisibilityChanged — found in: DLC/Expansion1/UI/InGame/UnitFlagManager.lua, UI/InGame/UnitFlagManager.lua
+- Events.UserRequestClose — found in: DLC/Expansion1/UI/FrontEnd/MainMenu.lua, DLC/Expansion1/UI/FrontEnd/Multiplayer/StagingRoom.lua, DLC/Expansion1/UI/InGame/GameMenu.lua, UI/FrontEnd/ExitConfirm.lua, UI/FrontEnd/MainMenu.lua, UI/FrontEnd/Multiplayer/GameSetup/MPGameSetupScreen.lua, UI/FrontEnd/Multiplayer/StagingRoom.lua, UI/InGame/Menus/GameMenu.lua, UI/LeaderViewer/LeaderViewer.lua, UI/LeaderViewer/LeaderViewerHidden.lua
+- Events.WarStateChanged — found in: UI/InGame/LeaderHead/LeaderHeadRoot.lua
+- Events.WorldMouseOver — found in: DLC/Expansion1/UI/InGame/PlotHelpManager.lua, DLC/Expansion1/UI/InGame/WorldView/EnemyUnitPanel.lua, UI/InGame/PlotHelpManager.lua, UI/InGame/WorldView/EnemyUnitPanel.lua
+
+## LuaEvents
+
+- LuaEvents.AdditionalInformationDropdownGatherEntries — found in: DLC/Expansion1/UI/InGame/WorldView/DiploCorner.lua, UI/InGame/Popups/LeagueOverview.lua, UI/InGame/WorldView/DiploCorner.lua
+- LuaEvents.AdditionalInformationDropdownSortEntries — found in: DLC/Expansion1/UI/InGame/WorldView/DiploCorner.lua, UI/InGame/WorldView/DiploCorner.lua
+- LuaEvents.AdvisorButtonEvent — found in: DLC/Expansion1/UI/InGame/WorldView/Advisors.lua, UI/InGame/WorldView/Advisors.lua
+- LuaEvents.ArtifactsPopup_SubDiploPanelClosed — found in: DLC/Expansion1/UI/InGame/Popups/ArtifactsPopup.lua, DLC/Expansion1/UI/InGame/WorldView/DiploCorner.lua
+- LuaEvents.ArtifactsPopup_SubDiploPanelOpen — found in: DLC/Expansion1/UI/InGame/Popups/ArtifactsPopup.lua
+- LuaEvents.CargoSelected — found in: UI/FrontEnd/GameSetup/SelectCargo.lua, UI/FrontEnd/PreGameScreen.lua
+- LuaEvents.ChatShow — found in: DLC/Expansion1/UI/InGame/WorldView/DiploCorner.lua, DLC/Expansion1/UI/InGame/WorldView/MPList.lua, UI/InGame/WorldView/DiploCorner.lua, UI/InGame/WorldView/MPList.lua
+- LuaEvents.CityQueueDirty — found in: DLC/Expansion1/UI/InGame/CityView/CityView.lua, DLC/Expansion1/UI/InGame/Popups/ProductionPopup.lua, UI/InGame/CityView/CityView.lua, UI/InGame/Popups/ProductionPopup.lua
+- LuaEvents.CivilopediaHidden — found in: DLC/Expansion1/UI/Civilopedia/CivilopediaScreen.lua, DLC/Expansion1/UI/InGame/WorldView/Advisors.lua, UI/Civilopedia/CivilopediaScreen.lua, UI/InGame/WorldView/Advisors.lua
+- LuaEvents.CivilopediaShown — found in: DLC/Expansion1/UI/Civilopedia/CivilopediaScreen.lua, DLC/Expansion1/UI/InGame/WorldView/Advisors.lua, UI/Civilopedia/CivilopediaScreen.lua, UI/InGame/WorldView/Advisors.lua
+- LuaEvents.CloseAnyQueuedMy2KPopup — found in: UI/FrontEnd/Multiplayer/JoiningRoom.lua, UI/FrontEnd/My2K.lua
+- LuaEvents.ColonistsSelected — found in: UI/FrontEnd/GameSetup/SelectColonists.lua, UI/FrontEnd/PreGameScreen.lua
+- LuaEvents.CovertOpsCloseAnyOpenPulldowns — found in: DLC/Expansion1/UI/InGame/Popups/CovertOpsPanel.lua, DLC/Expansion1/UI/InGame/Popups/CovertOpsPopup.lua, UI/InGame/Popups/CovertOpsPanel.lua, UI/InGame/Popups/CovertOpsPopup.lua
+- LuaEvents.CovertOpsHide — found in: DLC/Expansion1/UI/InGame/Popups/CovertOpsPopup.lua, UI/InGame/Popups/CovertOpsPopup.lua
+- LuaEvents.DebugEndGameShow — found in: UI/InGame/GameOver.lua
+- LuaEvents.DiplomacyUI_PlayerSelected — found in: DLC/Expansion1/UI/InGame/Diplomacy/DiplomacyOverview.lua, DLC/Expansion1/UI/InGame/Diplomacy/States/DiplomacyState_Affinity.lua
+- LuaEvents.DiplomacyUI_ResetAnimations — found in: DLC/Expansion1/UI/InGame/Diplomacy/DiplomacyOverview.lua, DLC/Expansion1/UI/InGame/Diplomacy/States/DiplomacyState_Actions.lua, DLC/Expansion1/UI/InGame/Diplomacy/States/DiplomacyState_Agreements.lua, DLC/Expansion1/UI/InGame/Diplomacy/States/DiplomacyState_Confrontation.lua, DLC/Expansion1/UI/InGame/Diplomacy/States/DiplomacyState_Relationship.lua, DLC/Expansion1/UI/InGame/Diplomacy/States/DiplomacyState_Traits.lua, DLC/Expansion1/UI/InGame/Diplomacy/States/DiplomacyState_War.lua
+- LuaEvents.DiplomacyUI_ShowTutorialIntro — found in: DLC/Expansion1/UI/InGame/Diplomacy/DiplomacyOverview.lua, DLC/Expansion1/UI/InGame/Diplomacy/DiplomacyUIUtilities.lua
+- LuaEvents.DiplomacyUI_ShowWarSpoilsBuilder — found in: DLC/Expansion1/UI/InGame/Diplomacy/States/DiplomacyState_Confrontation.lua, DLC/Expansion1/UI/InGame/Diplomacy/States/DiplomacyState_War.lua, DLC/Expansion1/UI/InGame/Diplomacy/WarSpoilsBuilder.lua
+- LuaEvents.DiplomacyUI_StateChanged — found in: DLC/Expansion1/UI/InGame/Diplomacy/DiplomacyOverview.lua, DLC/Expansion1/UI/InGame/Diplomacy/DiplomacyUIUtilities.lua, DLC/Expansion1/UI/InGame/Diplomacy/States/DiplomacyState_Actions.lua, DLC/Expansion1/UI/InGame/Diplomacy/States/DiplomacyState_Affinity.lua, DLC/Expansion1/UI/InGame/Diplomacy/States/DiplomacyState_Agreements.lua, DLC/Expansion1/UI/InGame/Diplomacy/States/DiplomacyState_Confrontation.lua, DLC/Expansion1/UI/InGame/Diplomacy/States/DiplomacyState_Relationship.lua, DLC/Expansion1/UI/InGame/Diplomacy/States/DiplomacyState_Traits.lua, DLC/Expansion1/UI/InGame/Diplomacy/States/DiplomacyState_War.lua
+- LuaEvents.DiplomacyUI_StatePopped — found in: DLC/Expansion1/UI/InGame/Diplomacy/DiplomacyOverview.lua, DLC/Expansion1/UI/InGame/Diplomacy/DiplomacyUIUtilities.lua
+- LuaEvents.DiplomacyUI_StatePushed — found in: DLC/Expansion1/UI/InGame/Diplomacy/DiplomacyOverview.lua, DLC/Expansion1/UI/InGame/Diplomacy/DiplomacyUIUtilities.lua
+- LuaEvents.Diplomacy_Close — found in: DLC/Expansion1/UI/InGame/Diplomacy/DiplomacyOverview.lua, DLC/Expansion1/UI/InGame/Diplomacy/States/DiplomacyState_Confrontation.lua, DLC/Expansion1/UI/InGame/LeaderHead/LeaderHeadRoot.lua
+- LuaEvents.Diplomacy_Open — found in: DLC/Expansion1/UI/InGame/Diplomacy/DiplomacyOverview.lua, DLC/Expansion1/UI/InGame/LeaderHead/LeaderHeadRoot.lua
+- LuaEvents.DoPlotPurchase — found in: DLC/Expansion1/UI/InGame/CityView/CityView.lua, UI/InGame/CityView/CityConfirmPlotPurchase.lua, UI/InGame/CityView/CityView.lua
+- LuaEvents.EnemyPanelHide — found in: DLC/Expansion1/UI/InGame/WorldView/EnemyUnitPanel.lua, DLC/Expansion1/UI/InGame/WorldView/UnitPanel.lua, UI/InGame/WorldView/EnemyUnitPanel.lua, UI/InGame/WorldView/UnitPanel.lua
+- LuaEvents.GameDebug_AddValue — found in: DLC/Expansion1/UI/InGame/Diplomacy/States/DiplomacyState_Affinity.lua, DLC/Expansion1/UI/InGame/Popups/ArtifactsPopup.lua, DLC/Expansion1/UI/InGame/Popups/UnitUpgradePopup.lua, UI/Debug/DebugHotloadCache.lua, UI/InGame/Popups/UnitUpgradePopup.lua
+- LuaEvents.GameDebug_GetValues — found in: DLC/Expansion1/UI/InGame/Diplomacy/States/DiplomacyState_Affinity.lua, DLC/Expansion1/UI/InGame/Popups/ArtifactsPopup.lua, DLC/Expansion1/UI/InGame/Popups/UnitUpgradePopup.lua, UI/Debug/DebugHotloadCache.lua, UI/InGame/Popups/UnitUpgradePopup.lua
+- LuaEvents.GameDebug_Return — found in: DLC/Expansion1/UI/InGame/Diplomacy/States/DiplomacyState_Affinity.lua, DLC/Expansion1/UI/InGame/Popups/ArtifactsPopup.lua, DLC/Expansion1/UI/InGame/Popups/UnitUpgradePopup.lua, UI/Debug/DebugHotloadCache.lua, UI/InGame/Popups/UnitUpgradePopup.lua
+- LuaEvents.GameMenuLowered — found in: DLC/Expansion1/UI/InGame/GameMenu.lua, DLC/Expansion1/UI/InGame/WorldView/Advisors.lua, UI/InGame/Menus/GameMenu.lua, UI/InGame/WorldView/Advisors.lua
+- LuaEvents.GameMenuRaised — found in: DLC/Expansion1/UI/InGame/GameMenu.lua, DLC/Expansion1/UI/InGame/WorldView/Advisors.lua, UI/InGame/Menus/GameMenu.lua, UI/InGame/WorldView/Advisors.lua
+- LuaEvents.GameOverHidden — found in: DLC/Expansion1/UI/InGame/WorldView/Advisors.lua, UI/InGame/GameOver.lua
+- LuaEvents.GameOverShown — found in: DLC/Expansion1/UI/InGame/WorldView/Advisors.lua, UI/InGame/GameOver.lua
+- LuaEvents.HideAllDiploPanels — found in: DLC/Expansion1/UI/InGame/Popups/VirtuesPopup.lua, UI/InGame/Popups/VirtuesPopup.lua, UI/InGame/WorldView/DiploCorner.lua
+- LuaEvents.IgnoreTutorialUpdate — found in: DLC/Expansion1/Tutorial/lua/TutorialEngine.lua, DLC/Expansion1/UI/InGame/GameMenu.lua, UI/InGame/Menus/GameMenu.lua, UI/Options/OptionsMenu.lua
+- LuaEvents.LeaderheadPopupClosed — found in: DLC/Expansion1/UI/InGame/LeaderHead/DiscussionDialog.lua, UI/InGame/LeaderHead/DiscussionDialog.lua, UI/InGame/LeaderHead/LeaderHeadRoot.lua
+- LuaEvents.LeaderheadRootShow — found in: UI/InGame/LeaderHead/LeaderHeadRoot.lua, UI/InGame/WorldView/TradeLogic.lua
+- LuaEvents.LeaveEconomyOverview — found in: DLC/Expansion1/UI/InGame/Popups/EconomicGeneralInfo.lua, DLC/Expansion1/UI/InGame/Popups/EconomicOverview.lua, UI/InGame/Popups/EconomicGeneralInfo.lua, UI/InGame/Popups/EconomicOverview.lua
+- LuaEvents.LoadScreen_TechTreeGivenTimeSliceRemotely — found in: DLC/Expansion1/UI/FrontEnd/LoadScreen.lua, DLC/Expansion1/UI/InGame/TechTree/TechTree.lua, UI/FrontEnd/LoadScreen.lua, UI/InGame/TechTree/TechTree.lua
+- LuaEvents.ModBrowserSetDeleteButtonState — found in: UI/FrontEnd/Modding/InstalledPanel.lua, UI/FrontEnd/Modding/ModsBrowser.lua
+- LuaEvents.ModBrowserSetDownloadButtonState — found in: UI/FrontEnd/Modding/InstalledPanel.lua
+- LuaEvents.ModBrowserSetLikeButtonState — found in: UI/FrontEnd/Modding/InstalledPanel.lua
+- LuaEvents.ModBrowserSetReportButtonState — found in: UI/FrontEnd/Modding/InstalledPanel.lua
+- LuaEvents.MyLuaDebugEvent — found in: UI/FrontEnd/TestCivBEUIScreen.lua
+- LuaEvents.NextLoadout — found in: DLC/Expansion1/UI/FrontEnd/GameSetup/SelectPlanet.lua, DLC/Expansion1/UI/FrontEnd/GameSetup/SelectSponsor.lua, UI/FrontEnd/GameSetup/SelectCargo.lua, UI/FrontEnd/GameSetup/SelectColonists.lua, UI/FrontEnd/GameSetup/SelectPlanet.lua, UI/FrontEnd/GameSetup/SelectSpacecraft.lua, UI/FrontEnd/GameSetup/SelectSponsor.lua, UI/FrontEnd/PreGameScreen.lua
+- LuaEvents.OnModBrowserDeleteButtonClicked — found in: UI/FrontEnd/Modding/InstalledPanel.lua, UI/FrontEnd/Modding/ModsBrowser.lua
+- LuaEvents.OnModsBrowserNavigateBack — found in: UI/FrontEnd/Modding/InstalledPanel.lua, UI/FrontEnd/Modding/ModsBrowser.lua
+- LuaEvents.OnRecommendationCheckChanged — found in: DLC/Expansion1/UI/InGame/InGame.lua, DLC/Expansion1/UI/InGame/WorldView/MiniMapPanel.lua, UI/InGame/InGame.lua, UI/InGame/WorldView/MiniMapPanel.lua
+- LuaEvents.PasswordChanged — found in: UI/InGame/ChangePassword.lua, UI/InGame/PlayerChange.lua
+- LuaEvents.PlanetSelected — found in: DLC/Expansion1/UI/FrontEnd/GameSetup/AdvancedSetup.lua, DLC/Expansion1/UI/FrontEnd/GameSetup/SelectPlanet.lua, UI/FrontEnd/GameSetup/AdvancedSetup.lua, UI/FrontEnd/GameSetup/SelectPlanet.lua, UI/FrontEnd/PreGameScreen.lua
+- LuaEvents.ProductionPopup — found in: DLC/Expansion1/UI/InGame/CityView/CityView.lua, DLC/Expansion1/UI/InGame/Popups/ProductionPopup.lua, UI/InGame/CityView/CityView.lua, UI/InGame/Popups/ProductionPopup.lua
+- LuaEvents.QuestObjectiveAcknowledged — found in: DLC/Expansion1/Gameplay/Lua/Quests/QuestObjectives/BuildBuildingQuestObjective.lua, DLC/Expansion1/Gameplay/Lua/Quests/QuestObjectives/DiplomaticOpinionQuestObjective.lua, DLC/Expansion1/Gameplay/Lua/Quests/QuestObjectives/ResearchTechQuestObjective.lua, DLC/Expansion1/UI/InGame/Popups/QuestObjectiveReceivedPopup.lua
+- LuaEvents.RaiseConfirmPlotPurchase — found in: DLC/Expansion1/UI/InGame/CityView/CityView.lua, UI/InGame/CityView/CityConfirmPlotPurchase.lua, UI/InGame/CityView/CityView.lua
+- LuaEvents.RefreshMods — found in: UI/FrontEnd/Modding/InstalledPanel.lua, UI/FrontEnd/Modding/ModsBrowser.lua
+- LuaEvents.ReplayLoaded — found in: DLC/Expansion1/UI/FrontEnd/MainMenu.lua, DLC/Expansion1/UI/FrontEnd/OtherMenu.lua, UI/FrontEnd/LoadReplayMenu.lua, UI/FrontEnd/MainMenu.lua, UI/FrontEnd/OtherMenu.lua
+- LuaEvents.ReplayViewer_LoadReplay — found in: DLC/Expansion1/UI/FrontEnd/OtherMenu.lua, UI/FrontEnd/LoadReplayMenu.lua, UI/FrontEnd/OtherMenu.lua, UI/InGame/Popups/ReplayViewer.lua
+- LuaEvents.RequestRefreshAdditionalInformationDropdownEntries — found in: DLC/Expansion1/UI/InGame/WorldView/DiploCorner.lua, UI/InGame/Popups/LeagueOverview.lua, UI/InGame/WorldView/DiploCorner.lua
+- LuaEvents.SetCivNameEditSlot — found in: DLC/Expansion1/UI/FrontEnd/Multiplayer/StagingRoom.lua, UI/FrontEnd/GameSetup/SetCivNames.lua, UI/FrontEnd/Multiplayer/StagingRoom.lua
+- LuaEvents.SetKickPlayer — found in: DLC/Expansion1/UI/FrontEnd/Multiplayer/StagingRoom.lua, DLC/Expansion1/UI/InGame/WorldView/MPList.lua, UI/FrontEnd/Multiplayer/StagingRoom.lua, UI/InGame/Popups/ConfirmKick.lua, UI/InGame/WorldView/MPList.lua
+- LuaEvents.ShowAgreementBuilder — found in: DLC/Expansion1/UI/InGame/Diplomacy/AgreementBuilder.lua
+- LuaEvents.ShowAgreementsOverview — found in: DLC/Expansion1/UI/InGame/Diplomacy/AgreementsOverview.lua
+- LuaEvents.ShowDiplomacyOverviewUI — found in: DLC/Expansion1/UI/InGame/Diplomacy/States/DiplomacyState_Actions.lua
+- LuaEvents.ShowScoreList — found in: DLC/Expansion1/UI/InGame/WorldView/MPList.lua, UI/InGame/WorldView/MPList.lua
+- LuaEvents.ShowTraitsOverview — found in: DLC/Expansion1/UI/InGame/Diplomacy/TraitsOverview.lua
+- LuaEvents.SpacecraftSelected — found in: UI/FrontEnd/GameSetup/SelectSpacecraft.lua, UI/FrontEnd/PreGameScreen.lua
+- LuaEvents.SponsorSelected — found in: DLC/Expansion1/UI/FrontEnd/GameSetup/AdvancedSetup.lua, DLC/Expansion1/UI/FrontEnd/GameSetup/SelectSponsor.lua, UI/FrontEnd/GameSetup/AdvancedSetup.lua, UI/FrontEnd/GameSetup/SelectSponsor.lua, UI/FrontEnd/PreGameScreen.lua
+- LuaEvents.SubDiploPanelClosed — found in: DLC/Expansion1/UI/InGame/Popups/CovertOpsPopup.lua, DLC/Expansion1/UI/InGame/Popups/DiploPopup.lua, DLC/Expansion1/UI/InGame/Popups/ProductionPopup.lua, DLC/Expansion1/UI/InGame/Popups/QuestLogPopup.lua, DLC/Expansion1/UI/InGame/Popups/VirtuesPopup.lua, DLC/Expansion1/UI/InGame/WorldView/DiploCorner.lua, UI/InGame/Popups/CovertOpsPopup.lua, UI/InGame/Popups/DiploPopup.lua, UI/InGame/Popups/ProductionPopup.lua, UI/InGame/Popups/QuestLogPopup.lua, UI/InGame/Popups/ReligionOverview.lua, UI/InGame/Popups/VirtuesPopup.lua, UI/InGame/WorldView/DiploCorner.lua
+- LuaEvents.SubDiploPanelOpen — found in: DLC/Expansion1/UI/InGame/Popups/CovertOpsPopup.lua, DLC/Expansion1/UI/InGame/Popups/ProductionPopup.lua, DLC/Expansion1/UI/InGame/Popups/QuestLogPopup.lua, DLC/Expansion1/UI/InGame/Popups/VirtuesPopup.lua, DLC/Expansion1/UI/InGame/WorldView/DiploCorner.lua, UI/InGame/Popups/CovertOpsPopup.lua, UI/InGame/Popups/ProductionPopup.lua, UI/InGame/Popups/QuestLogPopup.lua, UI/InGame/Popups/QuestPopup.lua, UI/InGame/Popups/VirtuesPopup.lua, UI/InGame/WorldView/DiploCorner.lua
+- LuaEvents.TechTreePanToPercent — found in: DLC/Expansion1/UI/InGame/TechTree/TechTree.lua, UI/InGame/TechTree/TechMiniMap.lua, UI/InGame/TechTree/TechTree.lua
+- LuaEvents.TechTree_OnDoneLoading — found in: DLC/Expansion1/UI/FrontEnd/LoadScreen.lua, DLC/Expansion1/UI/InGame/TechTree/TechTree.lua, UI/FrontEnd/LoadScreen.lua, UI/InGame/TechTree/TechTree.lua
+- LuaEvents.TechWebMiniMapDrawNodes — found in: UI/InGame/TechTree/TechMiniMap.lua
+- LuaEvents.TechWebMiniMapFadeIn — found in: UI/InGame/TechTree/TechMiniMap.lua
+- LuaEvents.TechWebMiniMapFadeOut — found in: UI/InGame/TechTree/TechMiniMap.lua
+- LuaEvents.TechWebMiniMapNewPosition — found in: UI/InGame/TechTree/TechMiniMap.lua
+- LuaEvents.TechWebMiniMapSetExtents — found in: UI/InGame/TechTree/TechMiniMap.lua
+- LuaEvents.TechWebResendMiniMapData — found in: UI/InGame/TechTree/TechMiniMap.lua
+- LuaEvents.TryDismissTutorial — found in: DLC/Expansion1/Tutorial/lua/TutorialEngine.lua, DLC/Expansion1/UI/InGame/CityView/CityView.lua, UI/InGame/CityView/CityView.lua, UI/InGame/WorldView/TradeLogic.lua
+- LuaEvents.TryQueueTutorial — found in: DLC/Expansion1/Tutorial/lua/TutorialEngine.lua, DLC/Expansion1/UI/InGame/CityView/CityView.lua, UI/InGame/CityView/CityView.lua, UI/InGame/WorldView/TradeLogic.lua
+- LuaEvents.UnitUpgradePopup_SubDiploPanelClosed — found in: DLC/Expansion1/UI/InGame/Popups/UnitUpgradePopup.lua, DLC/Expansion1/UI/InGame/WorldView/DiploCorner.lua, UI/InGame/Popups/UnitUpgradePopup.lua, UI/InGame/WorldView/DiploCorner.lua
+
+---
+
+## Likely gameplay-moment hooks (heuristic — keyword scan on Events/LuaEvents symbol names)
+
+_Verify in Lua before wiring accessibility; names alone are ambiguous._
+
+### Turn start/end
+- `ActivePlayerTurnEnd` — referenced via Events
+- `ActivePlayerTurnStart` — referenced via Events
+- `EndTurnBlockingChanged` — referenced via Events
+- `EndTurnTimerUpdate` — referenced via Events
+- `GameDebug_Return` — referenced via LuaEvents
+- `NewGameTurn` — referenced via Events
+- `PlayerProcessingTurnEnd` — referenced via Events
+- `PlayerProcessingTurnStart` — referenced via Events
+- `RemotePlayerTurnEnd` — referenced via Events
+- `RemotePlayerTurnStart` — referenced via Events
+- `SerialEventEndTurnDirty` — referenced via Events
+- `SerialEventTurnTimerDirty` — referenced via Events
+
+### Unit selection changes
+- `CovertOpsCitySelectionChanged` — referenced via Events
+- `ImprovementSelection` — referenced via Events
+- `SerialEventUnitFlagSelected` — referenced via Events
+- `UnitSelectionChanged` — referenced via Events
+- `UnitSelectionCleared` — referenced via Events
+
+### City screen open/close
+- `SerialEventCityCaptured` — referenced via Events
+- `SerialEventCityCreated` — referenced via Events
+- `SerialEventCityDestroyed` — referenced via Events
+- `SerialEventCityHexHighlightDirty` — referenced via Events
+- `SerialEventCityInfoDirty` — referenced via Events
+- `SerialEventCityScreenDirty` — referenced via Events
+- `SerialEventCitySetDamage` — referenced via Events
+- `SerialEventEnterCityScreen` — referenced via Events
+- `SerialEventExitCityScreen` — referenced via Events
+
+### Tech research complete
+- `LoadScreen_TechTreeGivenTimeSliceRemotely` — referenced via LuaEvents
+- `SerialEventResearchDirty` — referenced via Events
+- `TechTreePanToPercent` — referenced via LuaEvents
+- `TechTree_OnDoneLoading` — referenced via LuaEvents
+
+### Combat results
+- `CombatPreviewUnitChanged` — referenced via Events
+- `EndCombatSim` — referenced via Events
+- `RunCombatSim` — referenced via Events
+- `SerialEventCitySetDamage` — referenced via Events
+- `SerialEventOutpostSetDamage` — referenced via Events
+- `SerialEventSiteSetDamage` — referenced via Events
+- `SerialEventUnitSetDamage` — referenced via Events
+- `ShowAttackTargets` — referenced via Events
+- `UnitMemberCombatStateChanged` — referenced via Events
+- `UnitMemberCombatTargetChanged` — referenced via Events
+
+### Notifications/alerts
+- `AddPopupTextEvent` — referenced via Events
+- `ArtifactsPopup_SubDiploPanelClosed` — referenced via LuaEvents
+- `ArtifactsPopup_SubDiploPanelOpen` — referenced via LuaEvents
+- `CloseAnyQueuedMy2KPopup` — referenced via LuaEvents
+- `DiplomacyUI_ShowTutorialIntro` — referenced via LuaEvents
+- `EndTurnBlockingChanged` — referenced via Events
+- `FrontEndPopup` — referenced via Events
+- `IgnoreTutorialUpdate` — referenced via LuaEvents
+- `LeaderheadPopupClosed` — referenced via LuaEvents
+- `NotificationAdded` — referenced via Events
+- `NotificationRemoved` — referenced via Events
+- `ProductionPopup` — referenced via LuaEvents
+- `ResetTutorials` — referenced via Events
+- `SerialEventGameMessagePopup` — referenced via Events
+- `SerialEventGameMessagePopupProcessed` — referenced via Events
+- `SerialEventGameMessagePopupShown` — referenced via Events
+- `TryDismissTutorial` — referenced via LuaEvents
+- `TryQueueTutorial` — referenced via LuaEvents
+- `UnitMemberOverlayAdd` — referenced via Events
+- `UnitMemberOverlayRemove` — referenced via Events
+- `UnitMemberOverlayShowHide` — referenced via Events
+- `UnitUpgradePopup_SubDiploPanelClosed` — referenced via LuaEvents
+
+### Screen transitions
+- `CivilopediaShown` — referenced via LuaEvents
+- `GameOverShown` — referenced via LuaEvents
+- `LoadScreenClose` — referenced via Events
+- `LoadScreen_TechTreeGivenTimeSliceRemotely` — referenced via LuaEvents
+- `SerialEventGameMessagePopupShown` — referenced via Events
+
+---
+
+## Notes
+
+- Occurrences inside string literals still match the regex sweep.
+- Paths are **`assets/…`**-relative (`UI/...`, `DLC/...`).

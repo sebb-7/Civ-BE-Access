@@ -1,0 +1,104 @@
+-- CivBEAccess_InGame_Boot.lua
+-- InGame Lua state entry point. Injected at the bottom of InGame.lua via
+-- be_injector.py, after all InGame functions and handlers are defined.
+-- Does NOT touch ContextPtr:SetInputHandler — InGame.lua owns that handler
+-- and replacing it breaks Escape→game-menu and all interface-mode routing.
+if CivBEAccess_InGame_Boot then return end
+CivBEAccess_InGame_Boot = true
+
+-- CivBEAccess_Shared must load first — it defines TRACE_LOAD, TRACE, TRACE_KEY
+-- used by every module in the boot chain. EventPopupService is included before
+-- WorldViewAccess (which also includes Shared), so Boot must guarantee Shared
+-- is available explicitly.
+local function safeInclude(name)
+    local ok, err = pcall(include, name)
+    if not ok then
+        print("CIVBEACCESS_TRACE: [Boot] INCLUDE_FAILED module=" .. name ..
+              " err=" .. tostring(err))
+    else
+        print("CIVBEACCESS_TRACE: [Boot] INCLUDE_OK module=" .. name)
+    end
+end
+
+safeInclude("CivBEAccess_Shared")
+safeInclude("CivBEAccess_HandlerStack")
+-- HandlerStack.install() registers the single ContextPtr:SetInputHandler dispatch hook.
+-- Must run before WorldViewAccess loads (WorldViewAccess no longer calls SetInputHandler
+-- directly after migration). Install is idempotent — safe to call multiple times.
+if HandlerStack and HandlerStack.install then
+    HandlerStack.install()
+    print("CIVBEACCESS_TRACE: [Boot] HandlerStack installed")
+end
+safeInclude("CivBEAccess_Speech")
+safeInclude("CivBEAccess_PopupAccessibilityService")
+safeInclude("CivBEAccess_EventPopupService")
+safeInclude("CivBEAccess_PlanetfallNav")
+safeInclude("CivBEAccess_GameEvents")
+safeInclude("CivBEAccess_InterfaceModeSpeech")
+
+local _announced = false
+
+-- ── Turn-start announcement ───────────────────────────────────────────────────
+local function _onTurnStart()
+    local turn = 0
+    local ok, t = pcall(function() return Game.GetGameTurn() end)
+    if ok and t then turn = t end
+    Speech.say("Turn " .. tostring(turn) .. ".", false)
+end
+
+local _hookOk, _hookErr = pcall(function()
+    Events.ActivePlayerTurnStart.Add(_onTurnStart)
+end)
+if not _hookOk then
+    if Speech and Speech.logDev then
+        Speech.logDev("hook ActivePlayerTurnStart failed: " .. tostring(_hookErr))
+    end
+end
+
+-- ── Wrap ShowHideHandler ──────────────────────────────────────────────────────
+-- ShowHideHandler is a global in InGame.lua; capture it before wrapping.
+-- Re-registering with ContextPtr:SetShowHideHandler is required — reassigning
+-- the global alone does not update the registered callback.
+local _origSHH = ShowHideHandler
+function ShowHideHandler(bIsHide)
+    if _origSHH then
+        local ok2, err2 = pcall(_origSHH, bIsHide)
+        if not ok2 then
+            if Speech and Speech.logDev then
+                Speech.logDev("ERROR InGame ShowHideHandler: " .. tostring(err2))
+            end
+        end
+    end
+    if not bIsHide and not _announced then
+        _announced = true
+        Speech.say("Game loaded. World view active.", false)
+    end
+end
+ContextPtr:SetShowHideHandler(ShowHideHandler)
+
+-- Game menu opens here (Escape on world view → SerialEventShowInGameMenu). WorldView
+-- passes Escape straight through; narration must hook this event chain.
+pcall(function()
+    if Events and Events.SerialEventShowInGameMenu and Events.SerialEventShowInGameMenu.Add then
+        local _lastMenuTick = 0
+        Events.SerialEventShowInGameMenu.Add(function()
+            local nowTick = (CivBEAccess and CivBEAccess.GetTickCount and CivBEAccess.GetTickCount()) or 0
+            if nowTick > 0 and _lastMenuTick > 0 and (nowTick - _lastMenuTick) < 450 then
+                return
+            end
+            if nowTick > 0 then _lastMenuTick = nowTick end
+            Speech.say(
+                "Game menu. Navigate with arrow keys or the mouse; Enter activates; Escape closes.",
+                false
+            )
+        end)
+    end
+end)
+
+pcall(function()
+    if PopupAccessibilityService and Events and Events.SerialEventGameMessagePopup then
+        Events.SerialEventGameMessagePopup.Add(PopupAccessibilityService.handleSerialPopup)
+    end
+end)
+
+print("CivBEAccess dev: InGame boot registered.")

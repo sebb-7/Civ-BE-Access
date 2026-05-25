@@ -1,0 +1,933 @@
+/*
+ * proxy_main.c  —  CivBE-Access HavokScript proxy DLL
+ *
+ * Replaces HavokScript2013.2.0_Win32_FinalRelease.dll.
+ * Forwards all 725 exports to the _real DLL via naked-JMP stubs (proxy_stubs.c).
+ * Intercepts luaL_openlibs and luaopen_base to inject a `tolk` global table into every Lua state.
+ *
+ * Build: x86 only.  No CRT — pure Windows API.  See build-proxy.ps1.
+ *   cl /nologo /c /O2 /GS- /W3 /DWIN32 ... proxy_main.c
+ *   link /nologo /DLL /NODEFAULTLIB /ENTRY:_DllMain@12 /DEF:proxy.def kernel32.lib ...
+ */
+
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+
+#include "civbeaccess_lib.h"
+
+static void get_exe_dir(char *buf, DWORD bufsz);
+
+/* ── Minimal Lua types ──────────────────────────────────────────────────────── */
+typedef struct lua_State lua_State;
+typedef int (*lua_CFunction)(lua_State *L);
+typedef struct luaL_Reg { const char *name; lua_CFunction func; } luaL_Reg;
+
+/* ── Real DLL handle (used by proxy_stubs.c too) ───────────────────────────── */
+HMODULE g_hReal = NULL;
+
+/* ── Named function pointers we call directly ──────────────────────────────── */
+typedef void        (*PFN_luaL_openlibs)(lua_State *L);
+typedef int         (*PFN_luaopen_base) (lua_State *L);
+typedef void        (*PFN_luaL_register)(lua_State *L, const char *libname, const luaL_Reg *l);
+typedef const char *(*PFN_lua_tolstring)(lua_State *L, int idx, SIZE_T *len);
+typedef int         (*PFN_lua_toboolean)(lua_State *L, int idx);
+typedef int         (*PFN_lua_gettop)   (lua_State *L);
+typedef int         (*PFN_lua_setfenv)  (lua_State *L, int idx);
+typedef void        (*PFN_lua_getfield) (lua_State *L, int idx, const char *k);
+typedef void        (*PFN_lua_setfield) (lua_State *L, int idx, const char *k);
+typedef void        (*PFN_lua_pushnumber)(lua_State *L, double n);
+typedef const char *(*PFN_lua_pushfstring)(lua_State *L, const char *fmt, ...);
+typedef double      (*PFN_lua_tonumber)  (lua_State *L, int idx);
+typedef int         (*PFN_lua_type)     (lua_State *L, int idx);
+typedef void        (*PFN_lua_settop)    (lua_State *L, int idx);
+
+static PFN_luaL_openlibs g_real_luaL_openlibs = NULL;
+static PFN_luaopen_base   g_real_luaopen_base   = NULL;
+static PFN_luaL_register  g_real_luaL_register  = NULL;
+static PFN_lua_tolstring  g_real_lua_tolstring  = NULL;
+static PFN_lua_toboolean  g_real_lua_toboolean  = NULL;
+static PFN_lua_gettop     g_real_lua_gettop     = NULL;
+static PFN_lua_setfenv    g_real_lua_setfenv    = NULL;
+static PFN_lua_getfield   g_real_lua_getfield   = NULL;
+static PFN_lua_setfield   g_real_lua_setfield   = NULL;
+static PFN_lua_pushnumber g_real_lua_pushnumber = NULL;
+static PFN_lua_pushfstring g_real_lua_pushfstring = NULL;
+static PFN_lua_tonumber   g_real_lua_tonumber   = NULL;
+static PFN_lua_type       g_real_lua_type       = NULL;
+static PFN_lua_settop      g_real_lua_settop      = NULL;
+
+/* ── Tolk function pointers ─────────────────────────────────────────────────── */
+typedef void   (*PFN_Tolk_Load)(void);
+typedef void   (*PFN_Tolk_Unload)(void);
+typedef int    (*PFN_Tolk_IsLoaded)(void);
+typedef int    (*PFN_Tolk_TrySAPI)(int trySAPI);
+typedef int    (*PFN_Tolk_PreferSAPI)(int preferSAPI);
+typedef int    (*PFN_Tolk_Speak)(const wchar_t *str, int interrupt);
+typedef int    (*PFN_Tolk_Output)(const wchar_t *str, int interrupt);
+typedef int    (*PFN_Tolk_Silence)(void);
+
+static HMODULE              g_hTolk          = NULL;
+static PFN_Tolk_Load        g_Tolk_Load      = NULL;
+static PFN_Tolk_IsLoaded    g_Tolk_IsLoaded  = NULL;
+static PFN_Tolk_TrySAPI     g_Tolk_TrySAPI   = NULL;
+static PFN_Tolk_PreferSAPI  g_Tolk_PreferSAPI= NULL;
+static PFN_Tolk_Speak       g_Tolk_Speak     = NULL;
+static PFN_Tolk_Output      g_Tolk_Output    = NULL;
+static PFN_Tolk_Silence     g_Tolk_Silence   = NULL;
+
+/* Set to 1 once Tolk_Load() has been called on the monitor thread */
+static volatile LONG g_tolkLoaded = 0;
+
+/* ── Debug log — Windows API only, no CRT ──────────────────────────────────── */
+static HANDLE g_log                    = INVALID_HANDLE_VALUE;
+static HANDLE g_log_mirror_access      = INVALID_HANDLE_VALUE;
+static HANDLE g_log_exe_mirror         = INVALID_HANDLE_VALUE; /* game root fallback */
+static HANDLE g_lua_ndjson_mirror      = INVALID_HANDLE_VALUE;
+static HANDLE g_lua_kb_trace_mirror    = INVALID_HANDLE_VALUE;
+
+/* Create each path segment under X:\...\ (kernel32 only). Path is mutable. */
+static void civbe_mkdir_parents(char *path) {
+    int i;
+    if (!path || !path[0]) return;
+    for (i = 3; path[i]; ++i) {
+        if (path[i] == '\\') {
+            char csave = path[i];
+            path[i] = '\0';
+            CreateDirectoryA(path, NULL);
+            path[i] = csave;
+        }
+    }
+    CreateDirectoryA(path, NULL);
+}
+
+/*
+ * Prefer USERPROFILE relative path; fallback HOMEDRIVE+HOMEPATH\Documents when
+ * service accounts remap profile (Steam child process edge cases).
+ */
+static int civbe_profile_documents_base(char *out, DWORD outsz) {
+    DWORD nl;
+    out[0] = '\0';
+    nl = GetEnvironmentVariableA("USERPROFILE", out, outsz);
+    if (nl > 0 && nl < outsz - 48) return 1;
+    {
+        char hd[8], hp[MAX_PATH];
+        DWORD d1, d2;
+        hd[0] = '\0';
+        hp[0] = '\0';
+        d1 = GetEnvironmentVariableA("HOMEDRIVE", hd, sizeof hd);
+        d2 = GetEnvironmentVariableA("HOMEPATH", hp, sizeof hp);
+        if (d1 > 0 && d2 > 0 && d1 + d2 + 48 < outsz) {
+            lstrcpyA(out, hd);
+            lstrcatA(out, hp);
+            return out[1] ? 1 : 0;
+        }
+    }
+    return 0;
+}
+
+/* ...\Sid Meier's Civilization Beyond Earth\CivBEAccess_debug\ (recursive mkdir). */
+/* Open ...\Documents\...\CivBEAccess_debug\<rel_path>.
+ * mode_append: OPEN_ALWAYS seek end (fallback when lazy-open after failed init).
+ * else: CREATE_ALWAYS truncate at process attach (fresh session).
+ */
+static int civbe_try_open_access_mirror_impl(const char *rel_path, HANDLE *outh, int mode_append) {
+    char dirbuf[520], full[576];
+    *outh = INVALID_HANDLE_VALUE;
+    if (!rel_path || !rel_path[0]) return 0;
+    dirbuf[0] = '\0';
+    full[0] = '\0';
+    if (!civbe_profile_documents_base(dirbuf, sizeof dirbuf)) return 0;
+    lstrcpyA(full, dirbuf);
+    lstrcatA(full, "\\Documents\\My Games\\Sid Meier's Civilization Beyond Earth\\CivBEAccess_debug");
+    civbe_mkdir_parents(full);
+
+    lstrcpyA(full, dirbuf);
+    lstrcatA(full, "\\Documents\\My Games\\Sid Meier's Civilization Beyond Earth\\CivBEAccess_debug\\");
+    lstrcatA(full, rel_path);
+    *outh = CreateFileA(full, GENERIC_WRITE,
+        FILE_SHARE_READ | FILE_SHARE_WRITE,
+        NULL, mode_append ? OPEN_ALWAYS : CREATE_ALWAYS,
+        FILE_ATTRIBUTE_NORMAL, NULL);
+    if (*outh != INVALID_HANDLE_VALUE && mode_append)
+        SetFilePointer(*outh, 0, NULL, FILE_END);
+    return *outh != INVALID_HANDLE_VALUE ? 1 : 0;
+}
+
+static int civbe_try_open_access_mirror(const char *rel_path, HANDLE *outh) {
+    return civbe_try_open_access_mirror_impl(rel_path, outh, 1);
+}
+
+static void civbe_delete_access_debug_rel(const char *rel_path) {
+    char dirbuf[520], full[576];
+    if (!rel_path || !rel_path[0]) return;
+    dirbuf[0] = '\0';
+    full[0] = '\0';
+    if (!civbe_profile_documents_base(dirbuf, sizeof dirbuf)) return;
+    lstrcpyA(full, dirbuf);
+    lstrcatA(full, "\\Documents\\My Games\\Sid Meier's Civilization Beyond Earth\\CivBEAccess_debug\\");
+    lstrcatA(full, rel_path);
+    DeleteFileA(full); /* truncate via delete; Lua DLC may recreate */
+}
+
+static void civbe_delete_under_logs_rel(const char *rel_path) {
+    char dirbuf[520], full[576];
+    if (!rel_path || !rel_path[0]) return;
+    dirbuf[0] = '\0';
+    full[0] = '\0';
+    if (!civbe_profile_documents_base(dirbuf, sizeof dirbuf)) return;
+    lstrcpyA(full, dirbuf);
+    lstrcatA(full, "\\Documents\\My Games\\Sid Meier's Civilization Beyond Earth\\Logs\\");
+    lstrcatA(full, rel_path);
+    DeleteFileA(full);
+}
+
+static void civbe_try_open_exe_mirror_log(void) {
+    char exe[MAX_PATH], full[MAX_PATH + 48];
+    exe[0] = '\0';
+    get_exe_dir(exe, sizeof exe);
+    if (!exe[0]) return;
+    lstrcpyA(full, exe);
+    lstrcatA(full, "CivBEAccess_debug");
+    civbe_mkdir_parents(full);
+    CreateDirectoryA(full, NULL);
+    lstrcatA(full, "\\proxy_console_exe.log");
+    g_log_exe_mirror = CreateFileA(full, GENERIC_WRITE,
+        FILE_SHARE_READ | FILE_SHARE_WRITE,
+        NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+}
+
+/* Simple strstr — CRT not linked. */
+static int strstr_civbe(const char *h, const char *n) {
+    int i, j;
+    for (i = 0; h[i]; i++) {
+        j = 0;
+        while (h[i+j] && n[j] && h[i+j] == n[j]) { j++; }
+        if (!n[j]) return 1;
+    }
+    return 0;
+}
+
+static void lua_ndjson_mirror_ensure_open(void) {
+    if (g_lua_ndjson_mirror != INVALID_HANDLE_VALUE)
+        return;
+    civbe_try_open_access_mirror("lua_ndjson_mirror.ndjson", &g_lua_ndjson_mirror);
+}
+
+static void mirror_lua_ndjson_line(const char *line) {
+    static const char marker[] = "ACCESSIBILITY_NDJSON:";
+    DWORD written;
+    if (!line || !line[0]) return;
+    if (!strstr_civbe(line, marker)) return;
+    lua_ndjson_mirror_ensure_open();
+    if (g_lua_ndjson_mirror == INVALID_HANDLE_VALUE) return;
+    WriteFile(g_lua_ndjson_mirror, line, (DWORD)lstrlenA(line), &written, NULL);
+    WriteFile(g_lua_ndjson_mirror, "\r\n", 2, &written, NULL);
+    FlushFileBuffers(g_lua_ndjson_mirror);
+}
+
+static void lua_kb_trace_mirror_ensure_open(void) {
+    if (g_lua_kb_trace_mirror != INVALID_HANDLE_VALUE)
+        return;
+    civbe_try_open_access_mirror("civbeaccess_keyboard_trace.log", &g_lua_kb_trace_mirror);
+}
+
+static void mirror_lua_kb_trace_line(const char *line) {
+    static const char *const markers_tr[] = { "CIVBEACCESS_TRACE:", "ACCESSIBILITY:" };
+    DWORD written;
+    int mi, nmarkers;
+    int want = 0;
+    if (!line || !line[0]) return;
+    for (mi = 0, nmarkers = (int)(sizeof markers_tr / sizeof markers_tr[0]); mi < nmarkers;
+         mi++)
+        if (strstr_civbe(line, markers_tr[mi])) { want = 1; break; }
+    if (!want) return;
+    lua_kb_trace_mirror_ensure_open();
+    if (g_lua_kb_trace_mirror == INVALID_HANDLE_VALUE) return;
+    WriteFile(g_lua_kb_trace_mirror, line, (DWORD)lstrlenA(line), &written, NULL);
+    WriteFile(g_lua_kb_trace_mirror, "\r\n", 2, &written, NULL);
+    FlushFileBuffers(g_lua_kb_trace_mirror);
+}
+
+static void log_open(void) {
+    char path[MAX_PATH];
+    /* Temp — quick session dump (truncate each attach). */
+    GetTempPathA(MAX_PATH, path);
+    lstrcatA(path, "proxy_debug.log");
+    g_log = CreateFileA(path, GENERIC_WRITE, FILE_SHARE_READ, NULL,
+                        CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+
+    /*
+     * CivBEAccess_debug: fresh files each game attach (avoid unbounded merge of
+     * old planetsfall / frontend sessions). Delete Lua-side append buddies first.
+     */
+    civbe_delete_access_debug_rel("telemetry_ndjson.ndjson");
+    civbe_delete_under_logs_rel("civbeaccess_telemetry.ndjson");
+    {
+        char tb[MAX_PATH + 64];
+        DWORD tl;
+        tb[0] = '\0';
+        tl = GetTempPathA((DWORD)(sizeof tb - 80), tb);
+        if (tl > 0 && tl < sizeof tb - 80) {
+            lstrcatA(tb, "CivBEAccess_telemetry_ndjson.ndjson");
+            DeleteFileA(tb);
+        }
+    }
+
+    /* MyGames truncated session logs + preemptive NDJSON / trace handles */
+    civbe_try_open_access_mirror_impl("proxy_console.log", &g_log_mirror_access, 0);
+    civbe_try_open_access_mirror_impl("lua_ndjson_mirror.ndjson",
+        &g_lua_ndjson_mirror, 0);
+    civbe_try_open_access_mirror_impl("civbeaccess_keyboard_trace.log",
+        &g_lua_kb_trace_mirror, 0);
+
+    civbe_try_open_exe_mirror_log();
+}
+
+static void log_write(const char *msg) {
+    DWORD written;
+    if (g_log != INVALID_HANDLE_VALUE) {
+        WriteFile(g_log, msg, lstrlenA(msg), &written, NULL);
+        WriteFile(g_log, "\r\n", 2, &written, NULL);
+        FlushFileBuffers(g_log);
+    }
+    if (g_log_mirror_access != INVALID_HANDLE_VALUE) {
+        WriteFile(g_log_mirror_access, msg, lstrlenA(msg), &written, NULL);
+        WriteFile(g_log_mirror_access, "\r\n", 2, &written, NULL);
+        FlushFileBuffers(g_log_mirror_access);
+    }
+    if (g_log_exe_mirror != INVALID_HANDLE_VALUE) {
+        WriteFile(g_log_exe_mirror, msg, lstrlenA(msg), &written, NULL);
+        WriteFile(g_log_exe_mirror, "\r\n", 2, &written, NULL);
+        FlushFileBuffers(g_log_exe_mirror);
+    }
+}
+
+/* wsprintfA is in user32 — avoid it. Use a minimal hex/decimal formatter instead. */
+static void log_write2(const char *prefix, const char *suffix) {
+    log_write(prefix);
+    if (suffix && suffix[0]) log_write(suffix);
+}
+
+static void log_ptr(const char *label, void *p) {
+    /* format: "label: 0x12345678" */
+    char buf[64];
+    DWORD v = (DWORD)p;
+    char hex[9]; int i;
+    for (i = 7; i >= 0; i--) {
+        int nib = v & 0xF;
+        hex[i] = (char)(nib < 10 ? '0' + nib : 'A' + nib - 10);
+        v >>= 4;
+    }
+    hex[8] = '\0';
+    buf[0] = '\0';
+    lstrcpyA(buf, label);
+    lstrcatA(buf, " 0x");
+    lstrcatA(buf, hex);
+    log_write(buf);
+}
+
+/* ── UTF-8 → wide char via MultiByteToWideChar ──────────────────────────────── */
+wchar_t *proxy_utf8_to_wide(const char *str) {
+    int needed = MultiByteToWideChar(CP_UTF8, 0, str, -1, NULL, 0);
+    if (needed <= 0) return NULL;
+    wchar_t *w = (wchar_t *)HeapAlloc(GetProcessHeap(), 0,
+                                      (SIZE_T)needed * sizeof(wchar_t));
+    if (w) MultiByteToWideChar(CP_UTF8, 0, str, -1, w, needed);
+    return w;
+}
+
+/* ── Lua C functions: tolk.speak / tolk.output / tolk.silence ─────────────── */
+static int lua_tolk_speak(lua_State *L) {
+    const char *text = g_real_lua_tolstring ? g_real_lua_tolstring(L, 1, NULL) : NULL;
+    int nargs    = g_real_lua_gettop ? g_real_lua_gettop(L) : 1;
+    int interrupt = (nargs >= 2 && g_real_lua_toboolean) ? g_real_lua_toboolean(L, 2) : 0;
+    if (text && g_Tolk_Speak && InterlockedCompareExchange(&g_tolkLoaded, 1, 1) == 1
+        && g_Tolk_IsLoaded && g_Tolk_IsLoaded()) {
+        wchar_t *w = proxy_utf8_to_wide(text);
+        if (w) {
+            g_Tolk_Speak(w, interrupt);
+            HeapFree(GetProcessHeap(), 0, w);
+        }
+    }
+    return 0;
+}
+
+static int lua_tolk_output(lua_State *L) {
+    const char *text = g_real_lua_tolstring ? g_real_lua_tolstring(L, 1, NULL) : NULL;
+    int nargs    = g_real_lua_gettop ? g_real_lua_gettop(L) : 1;
+    int interrupt = (nargs >= 2 && g_real_lua_toboolean) ? g_real_lua_toboolean(L, 2) : 0;
+    if (text && g_Tolk_Output && InterlockedCompareExchange(&g_tolkLoaded, 1, 1) == 1
+        && g_Tolk_IsLoaded && g_Tolk_IsLoaded()) {
+        wchar_t *w = proxy_utf8_to_wide(text);
+        if (w) {
+            g_Tolk_Output(w, interrupt);
+            HeapFree(GetProcessHeap(), 0, w);
+        }
+    }
+    return 0;
+}
+
+static int lua_tolk_silence(lua_State *L) {
+    (void)L;
+    if (g_Tolk_Silence && g_Tolk_IsLoaded && g_Tolk_IsLoaded()) g_Tolk_Silence();
+    return 0;
+}
+
+static const luaL_Reg g_tolk_funcs[] = {
+    { "speak",   lua_tolk_speak   },
+    { "output",  lua_tolk_output  },
+    { "silence", lua_tolk_silence },
+    { NULL, NULL }
+};
+
+static void inject_tolk_global(lua_State *L) {
+    if (!g_real_luaL_register) { log_write("[proxy] inject_tolk: skipped — luaL_register not found"); return; }
+    g_real_luaL_register(L, "tolk", g_tolk_funcs);
+    log_write("[proxy] inject_tolk: tolk global registered");
+}
+
+static void inject_civbeaccess_global(lua_State *L) {
+    civbeaccess_lib_config cfg;
+    cfg.luaL_register       = NULL;
+    cfg.lua_tolstring       = NULL;
+    cfg.lua_toboolean       = NULL;
+    cfg.lua_gettop          = NULL;
+    cfg.lua_pushnumber      = NULL;
+    cfg.lua_tonumber        = NULL;
+    cfg.lua_pushfstring     = NULL;
+    cfg.Tolk_Speak          = NULL;
+    cfg.Tolk_IsLoaded       = NULL;
+    cfg.SpeechEnqueueUtf8   = NULL;
+    cfg.tolk_loaded         = NULL;
+    cfg.utf8_to_wide        = NULL;
+    /* Cast luaL_register: third param differs (luaL_Reg* vs void*) but layout is identical */
+    cfg.luaL_register  = (void (*)(lua_State *, const char *, const void *))g_real_luaL_register;
+    cfg.lua_tolstring  = g_real_lua_tolstring;
+    cfg.lua_toboolean  = g_real_lua_toboolean;
+    cfg.lua_gettop     = g_real_lua_gettop;
+    cfg.lua_pushnumber = g_real_lua_pushnumber;
+    cfg.lua_tonumber   = g_real_lua_tonumber;
+    cfg.lua_pushfstring = g_real_lua_pushfstring;
+    cfg.Tolk_Speak        = g_Tolk_Speak;
+    cfg.Tolk_IsLoaded     = g_Tolk_IsLoaded;
+    cfg.tolk_loaded       = &g_tolkLoaded;
+    cfg.utf8_to_wide   = proxy_utf8_to_wide;
+    civbeaccess_lib_register(L, &cfg);
+    log_write("[proxy] inject_civbeaccess: CivBEAccess global registered");
+}
+
+#define LUA_GLOBALSINDEX (-10002)
+/* Lua 5.1 / HavokScript: LUA_TTABLE == 5 */
+#define LUA_TTABLE 5
+
+static const luaL_Reg g_accbe_planet_vk_empty[] = {
+    { NULL, NULL }
+};
+
+/*
+ * Shared global table for ACCBEPlanetVkQueue so PreGame and SelectPlanet VM
+ * sandbox envs inherit the same table via proxy_lua_setfenv (globals copy).
+ */
+static void inject_shared_accbe_pvqueue(lua_State *L) {
+    if (!g_real_lua_getfield || !g_real_lua_type || !g_real_lua_settop
+        || !g_real_lua_gettop || !g_real_luaL_register) {
+        log_write("[proxy] inject_accbe_pvqueue: skipped — missing Lua API fn");
+        return;
+    }
+    g_real_lua_getfield(L, LUA_GLOBALSINDEX, "ACCBEPlanetVkQueue");
+    if (g_real_lua_type(L, -1) != LUA_TTABLE) {
+        g_real_lua_settop(L, g_real_lua_gettop(L) - 1);
+        g_real_luaL_register(L, "ACCBEPlanetVkQueue", g_accbe_planet_vk_empty);
+        log_write("[proxy] inject_accbe_pvqueue: registered empty ACCBEPlanetVkQueue");
+    } else {
+        g_real_lua_settop(L, g_real_lua_gettop(L) - 1);
+    }
+}
+
+#undef LUA_TTABLE
+
+/* ── Log-monitor thread: tails My Games\\Logs\\*.log — ACCESSIBILITY speech (Lua.log)
+ *  + mirrors error/traceback-style lines into proxy_debug.log */
+#define ACC_MARKER     "ACCESSIBILITY: "
+#define GWATCH_CAP     9
+#define GW_LINE_MAX    2048
+#define GW_READ_MAX    3584
+
+typedef struct {
+    const char *file_name;
+    HANDLE      hf;
+    char       *linebuf;
+    DWORD       linepos;
+    BYTE        wants_acc_speech;
+    BYTE        mirror_diag;
+} GWatch;
+
+static volatile LONG g_monitor_running = 0;
+static HANDLE        g_monitor_thread  = NULL;
+
+static int ascii_ci_eq(char a, char b) {
+    char la = (a >= 'A' && a <= 'Z') ? (char)(a + 32) : a;
+    char lb = (b >= 'A' && b <= 'Z') ? (char)(b + 32) : b;
+    return la == lb;
+}
+
+/* Return 1 if hay contains needle (ASCII case-insensitive). */
+static int substr_ci(const char *hay, const char *needle) {
+    int hi, ni, nlen;
+    if (!hay || !needle || !needle[0]) return 0;
+    for (nlen = 0; needle[nlen]; nlen++) {}
+    for (hi = 0; hay[hi]; hi++) {
+        for (ni = 0; ni < nlen && hay[hi + ni]; ni++) {
+            if (!ascii_ci_eq(hay[hi + ni], needle[ni])) break;
+        }
+        if (ni == nlen) return 1;
+    }
+    return 0;
+}
+
+/* True for lines we want copied into proxy_debug.log for post-mortems. */
+static int line_signals_game_diagnostic(const char *line) {
+    if (!line || !line[0]) return 0;
+    /* Benign CivBE Lua chatter */
+    if (substr_ci(line, "Filtering out") && substr_ci(line, ".lua")) return 0;
+
+    if (substr_ci(line, "stack traceback")) return 1;
+    if (substr_ci(line, "stack trace")) return 1;
+    /* Firaxis / Havok Lua uses "Runtime Error:" prefix on the first error line */
+    if (substr_ci(line, "runtime error")) return 1;
+    if (substr_ci(line, "[error]")) return 1;
+    if (substr_ci(line, "lua error")) return 1;
+    if (substr_ci(line, "script error")) return 1;
+    if (substr_ci(line, "scripterror")) return 1;
+    if (substr_ci(line, "assertion fa")) return 1; /* failed */
+    if (substr_ci(line, "failed assertion")) return 1;
+    if (substr_ci(line, "fatal")) return 1;
+    if (substr_ci(line, "unhandled exception")) return 1;
+    if (substr_ci(line, "accessibility: error")) return 1;
+    if (substr_ci(line, "attempt to ")) return 1; /* index/call/arith on nil etc. */
+    if (substr_ci(line, "syntax error")) return 1;
+    /* Typical Havok chunk identification lines */
+    if (substr_ci(line, "[string \"")) return 1;
+    if (substr_ci(line, "in main chunk")) return 1;
+    if (substr_ci(line, ": error")) return 1;
+    if (substr_ci(line, "warning") && substr_ci(line, "fail")) return 1;
+    if (substr_ci(line, "traceback")) return 1;
+    if (substr_ci(line, "error")) return 1;
+    return 0;
+}
+
+static void gwatch_build_path(char *out, DWORD outsz, const char *fname) {
+    DWORD n = GetEnvironmentVariableA("USERPROFILE", out, outsz);
+    if (n == 0 || n >= outsz - 160) {
+        out[0] = '\0';
+        return;
+    }
+    lstrcatA(out, "\\Documents\\My Games\\Sid Meier's Civilization Beyond Earth\\Logs\\");
+    lstrcatA(out, fname);
+}
+
+static void log_game_diagnostic_line(const char *logFileName, const char *line) {
+    char buf[2304];
+    DWORD bl, li, maxappend;
+    /* Distinct tag so players can grep proxy_debug.log for mirrored Firaxis/Lua lines */
+    lstrcpyA(buf, "[proxy] LUA-MIRROR ");
+    lstrcatA(buf, logFileName);
+    lstrcatA(buf, ": ");
+    bl = (DWORD)lstrlenA(buf);
+    maxappend = sizeof(buf) - 2 - bl;
+    for (li = 0; line[li] && li < maxappend; li++)
+        buf[bl + li] = line[li];
+    buf[bl + li] = '\0';
+    log_write(buf);
+}
+
+/* Substring search — accessibility marker must match exact case */
+static const char *find_acc_marker(const char *line) {
+    const char *p = line;
+    while (*p) {
+        if (*p == 'A') {
+            const char *q = p, *m = ACC_MARKER;
+            while (*m && *q == *m) { q++; m++; }
+            if (!*m) return q;
+        }
+        p++;
+    }
+    return NULL;
+}
+
+static void gwatch_dispatch_line(GWatch *gw, char *line) {
+    const char *text;
+
+    /* DLC Lua echoes: NDJSON instrumentation + readable keyboard/setup traces. */
+    if (gw->file_name && lstrcmpiA(gw->file_name, "Lua.log") == 0) {
+        mirror_lua_ndjson_line(line);
+        mirror_lua_kb_trace_line(line);
+    }
+
+    if (gw->mirror_diag && line_signals_game_diagnostic(line))
+        log_game_diagnostic_line(gw->file_name, line);
+
+    if (!gw->wants_acc_speech) return;
+
+    text = find_acc_marker(line);
+    if (text && *text) {
+        log_write("[proxy] monitor: speaking");
+        log_write(text);
+        if (g_Tolk_Speak && g_Tolk_IsLoaded && g_Tolk_IsLoaded()) {
+            wchar_t *w = proxy_utf8_to_wide(text);
+            if (w) {
+                g_Tolk_Speak(w, 1 /* interrupt */);
+                HeapFree(GetProcessHeap(), 0, w);
+            }
+        } else {
+            log_write("[proxy] monitor: Tolk not ready, skipping speak");
+        }
+    }
+}
+
+static void gwatch_process_chunk(GWatch *gw, char *readbuf, DWORD nread) {
+    DWORD i;
+    DWORD lp;
+
+    readbuf[nread] = '\0';
+    lp = gw->linepos;
+    for (i = 0; i < nread; i++) {
+        char c = readbuf[i];
+        if (c == '\r') continue;
+        if (c == '\n') {
+            if (lp > 0) {
+                gw->linebuf[lp] = '\0';
+                lp = 0;
+                gwatch_dispatch_line(gw, gw->linebuf);
+            }
+        } else if (lp < GW_LINE_MAX - 1) {
+            gw->linebuf[lp++] = (char)c;
+        } else {
+            gw->linebuf[lp] = '\0';
+            lp = 0;
+        }
+    }
+    gw->linepos = lp;
+}
+
+static DWORD WINAPI MonitorThread(LPVOID param) {
+    static GWatch gw[GWATCH_CAP];
+    char   *readbuf = NULL;
+    char    path[MAX_PATH];
+    char    tailbuf[352];
+    int     w, nw;
+    int    wi;
+
+    static const struct {
+        const char *name;
+        BYTE        speech;
+        BYTE        diag;
+    } kWatchSpec[GWATCH_CAP] = {
+        { "Lua.log",           1, 1 },
+        { "Database.log",      0, 1 },
+        { "APP.log",           0, 1 },
+        { "xml.log",           0, 1 },
+        { "UserInterface.log", 0, 1 },
+        { "modding.log",       0, 1 },
+        { "Localization.log",  0, 1 },
+        { "init_host.log",     0, 1 },
+        { "system_init.log",   0, 1 },
+    };
+
+    (void)param;
+    nw = GWATCH_CAP;
+    readbuf = (char *)HeapAlloc(GetProcessHeap(), 0, GW_READ_MAX + 1);
+    if (!readbuf) {
+        log_write("[proxy] monitor: fail — HeapAlloc(readbuf)");
+        return 0;
+    }
+    for (wi = 0; wi < nw; wi++) {
+        gw[wi].hf = INVALID_HANDLE_VALUE;
+        gw[wi].linebuf = NULL;
+    }
+    for (wi = 0; wi < nw; wi++) {
+        gw[wi].file_name     = kWatchSpec[wi].name;
+        gw[wi].hf            = INVALID_HANDLE_VALUE;
+        gw[wi].linebuf       =
+            (char *)HeapAlloc(GetProcessHeap(), 0, GW_LINE_MAX);
+        gw[wi].linepos       = 0;
+        gw[wi].wants_acc_speech = kWatchSpec[wi].speech;
+        gw[wi].mirror_diag = kWatchSpec[wi].diag;
+        if (!gw[wi].linebuf) goto cleanup_bufs;
+    }
+
+    log_write("[proxy] monitor: watching Lua.log");
+    log_write("[proxy] monitor: My Games Logs — Lua.log accessibility + diagnostic mirror");
+
+    /* Tolk on this thread so log-tail speech and tolk.* share the same COM owner */
+    if (g_Tolk_TrySAPI)    g_Tolk_TrySAPI(1);
+    if (g_Tolk_PreferSAPI) g_Tolk_PreferSAPI(0);
+    if (g_Tolk_Load)       g_Tolk_Load();
+    InterlockedExchange(&g_tolkLoaded, 1);
+    log_write(g_Tolk_IsLoaded && g_Tolk_IsLoaded()
+              ? "[proxy] monitor: Tolk ready"
+              : "[proxy] monitor: Tolk NOT ready (no SR detected)");
+
+    if (!GetEnvironmentVariableA("USERPROFILE", path, MAX_PATH))
+        goto cleanup_bufs;
+
+    while (InterlockedCompareExchange(&g_monitor_running, 1, 1)) {
+        for (w = 0; w < nw; w++) {
+            DWORD curPos, fileSize;
+
+            if (gw[w].hf == INVALID_HANDLE_VALUE) {
+                path[0] = '\0';
+                gwatch_build_path(path, MAX_PATH, gw[w].file_name);
+                if (!path[0]) continue;
+                gw[w].hf = CreateFileA(path, GENERIC_READ,
+                    FILE_SHARE_READ | FILE_SHARE_WRITE,
+                    NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+                if (gw[w].hf != INVALID_HANDLE_VALUE) {
+                    SetFilePointer(gw[w].hf, 0, NULL, FILE_END);
+                    gw[w].linepos = 0;
+                    log_write("[proxy] monitor: tailing from end");
+                    wsprintfA(tailbuf,
+                        "[proxy] monitor: tailing \"%s\" from end",
+                        gw[w].file_name);
+                    log_write(tailbuf);
+                }
+                continue;
+            }
+
+            curPos = SetFilePointer(gw[w].hf, 0, NULL, FILE_CURRENT);
+            fileSize = GetFileSize(gw[w].hf, NULL);
+            if (fileSize != INVALID_FILE_SIZE && curPos > fileSize) {
+                SetFilePointer(gw[w].hf, 0, NULL, FILE_BEGIN);
+                gw[w].linepos = 0;
+                log_write2("[proxy] monitor: truncated, reset ",
+                    gw[w].file_name);
+            }
+
+            /* Read pending bytes (often 0 — cheap poll) */
+            {
+                DWORD nread = 0;
+                ReadFile(gw[w].hf, readbuf, GW_READ_MAX, &nread, NULL);
+                if (nread > 0)
+                    gwatch_process_chunk(&gw[w], readbuf, nread);
+            }
+        }
+        Sleep(50);
+    }
+
+    for (w = 0; w < nw; w++) {
+        if (gw[w].hf != INVALID_HANDLE_VALUE) {
+            CloseHandle(gw[w].hf);
+            gw[w].hf = INVALID_HANDLE_VALUE;
+        }
+    }
+
+cleanup_bufs:
+    if (readbuf) {
+        HeapFree(GetProcessHeap(), 0, readbuf);
+        readbuf = NULL;
+    }
+    for (wi = 0; wi < nw; wi++) {
+        if (gw[wi].linebuf) {
+            HeapFree(GetProcessHeap(), 0, gw[wi].linebuf);
+            gw[wi].linebuf = NULL;
+        }
+    }
+    log_write("[proxy] monitor: thread exiting");
+    return 0;
+}
+
+/* ── Our luaL_openlibs — exported via MASM stub in proxy_stubs.asm ─────────── */
+void proxy_luaL_openlibs(lua_State *L) {
+    log_write("[proxy] proxy_luaL_openlibs enter");
+    if (g_real_luaL_openlibs) g_real_luaL_openlibs(L);
+    log_write("[proxy] proxy_luaL_openlibs after real");
+    inject_tolk_global(L);
+    inject_civbeaccess_global(L);
+    inject_shared_accbe_pvqueue(L);
+    log_write("[proxy] proxy_luaL_openlibs done");
+}
+
+/* ── Our luaopen_base — catches FrontEnd states that skip luaL_openlibs ─────── */
+int proxy_luaopen_base(lua_State *L) {
+    int ret = 0;
+    log_write("[proxy] proxy_luaopen_base enter");
+    if (g_real_luaopen_base) ret = g_real_luaopen_base(L);
+    log_write("[proxy] proxy_luaopen_base after real");
+    inject_tolk_global(L);
+    inject_civbeaccess_global(L);
+    inject_shared_accbe_pvqueue(L);
+    log_write("[proxy] proxy_luaopen_base done");
+    return ret;
+}
+
+/* ── Our lua_setfenv — propagates _G.tolk into every sandboxed environment ──── *
+ * When CivBE creates a new script context it calls lua_setfenv(L, idx) with     *
+ * the new env table at the top of the stack.  We copy _G.tolk into it before    *
+ * delegating, so scripts running in the sandbox can see tolk.                   */
+int proxy_lua_setfenv(lua_State *L, int idx) {
+    if (g_real_lua_getfield && g_real_lua_setfield) {
+        /* Copy tolk and CivBEAccess from _G into the sandboxed environment.
+         * Each getfield push is immediately consumed by setfield — stack is balanced. */
+        g_real_lua_getfield(L, LUA_GLOBALSINDEX, "tolk");
+        g_real_lua_setfield(L, -2, "tolk");
+        g_real_lua_getfield(L, LUA_GLOBALSINDEX, "CivBEAccess");
+        g_real_lua_setfield(L, -2, "CivBEAccess");
+        g_real_lua_getfield(L, LUA_GLOBALSINDEX, "ACCBEPlanetVkQueue");
+        g_real_lua_setfield(L, -2, "ACCBEPlanetVkQueue");
+    }
+    return g_real_lua_setfenv ? g_real_lua_setfenv(L, idx) : 0;
+}
+
+/* ── Helpers: find EXE directory ────────────────────────────────────────────── */
+static void get_exe_dir(char *buf, DWORD bufsz) {
+    GetModuleFileNameA(NULL, buf, bufsz);
+    /* find last backslash and truncate */
+    char *p = buf + lstrlenA(buf);
+    while (p > buf && *p != '\\') --p;
+    if (*p == '\\') *(p + 1) = '\0';
+}
+
+/* ── Load Tolk.dll ──────────────────────────────────────────────────────────── */
+static void load_tolk(const char *dir) {
+    char path[MAX_PATH];
+    lstrcpyA(path, dir);
+    lstrcatA(path, "Tolk.dll");
+    g_hTolk = LoadLibraryA(path);
+    if (!g_hTolk) { log_write("[proxy] Tolk.dll not found — speech unavailable"); return; }
+
+    /* Store all pointers globally — Tolk_Load() is called on the monitor thread
+     * so that COM is initialised on the same thread that will call Tolk_Speak. */
+    g_Tolk_Load      = (PFN_Tolk_Load)      GetProcAddress(g_hTolk, "Tolk_Load");
+    g_Tolk_IsLoaded  = (PFN_Tolk_IsLoaded)  GetProcAddress(g_hTolk, "Tolk_IsLoaded");
+    g_Tolk_TrySAPI   = (PFN_Tolk_TrySAPI)   GetProcAddress(g_hTolk, "Tolk_TrySAPI");
+    g_Tolk_PreferSAPI= (PFN_Tolk_PreferSAPI) GetProcAddress(g_hTolk, "Tolk_PreferSAPI");
+    g_Tolk_Speak     = (PFN_Tolk_Speak)     GetProcAddress(g_hTolk, "Tolk_Speak");
+    g_Tolk_Output    = (PFN_Tolk_Output)    GetProcAddress(g_hTolk, "Tolk_Output");
+    g_Tolk_Silence   = (PFN_Tolk_Silence)   GetProcAddress(g_hTolk, "Tolk_Silence");
+
+    log_write("[proxy] Tolk.dll loaded — will initialise on monitor thread");
+    log_ptr("[proxy] Tolk_Load",       (void *)g_Tolk_Load);
+    log_ptr("[proxy] Tolk_Speak",      (void *)g_Tolk_Speak);
+    log_ptr("[proxy] Tolk_TrySAPI",    (void *)g_Tolk_TrySAPI);
+    log_ptr("[proxy] Tolk_PreferSAPI", (void *)g_Tolk_PreferSAPI);
+}
+
+/* ── Load real HavokScript DLL ──────────────────────────────────────────────── */
+static void load_real_dll(const char *dir) {
+    char path[MAX_PATH];
+    lstrcpyA(path, dir);
+    lstrcatA(path, "HavokScript2013.2.0_Win32_FinalRelease_real.dll");
+
+    g_hReal = LoadLibraryA(path);
+    if (!g_hReal) {
+        log_write("[proxy] FATAL: cannot load real DLL");
+        return;
+    }
+    log_write("[proxy] real DLL loaded");
+
+    g_real_luaL_openlibs = (PFN_luaL_openlibs)GetProcAddress(g_hReal,
+        "?luaL_openlibs@@YAXPAUlua_State@@@Z");
+    g_real_luaopen_base   = (PFN_luaopen_base)GetProcAddress(g_hReal,
+        "?luaopen_base@@YAHPAUlua_State@@@Z");
+    g_real_luaL_register  = (PFN_luaL_register)GetProcAddress(g_hReal,
+        "?luaL_register@@YAXPAUlua_State@@PBDPBUluaL_Reg@@@Z");
+    g_real_lua_tolstring  = (PFN_lua_tolstring)GetProcAddress(g_hReal,
+        "?lua_tolstring@@YAPBDPAUlua_State@@HPAI@Z");
+    g_real_lua_toboolean  = (PFN_lua_toboolean)GetProcAddress(g_hReal,
+        "?lua_toboolean@@YA_NPAUlua_State@@H@Z");
+    g_real_lua_gettop     = (PFN_lua_gettop)GetProcAddress(g_hReal,
+        "?lua_gettop@@YAHPAUlua_State@@@Z");
+    g_real_lua_setfenv  = (PFN_lua_setfenv) GetProcAddress(g_hReal,
+        "?lua_setfenv@@YAHPAUlua_State@@H@Z");
+    g_real_lua_getfield = (PFN_lua_getfield)GetProcAddress(g_hReal,
+        "?lua_getfield@@YAXPAUlua_State@@HPBD@Z");
+    g_real_lua_setfield = (PFN_lua_setfield)GetProcAddress(g_hReal,
+        "?lua_setfield@@YAXPAUlua_State@@HPBD@Z");
+    g_real_lua_pushnumber  = (PFN_lua_pushnumber)GetProcAddress(g_hReal,
+        "?lua_pushnumber@@YAXPAUlua_State@@N@Z");
+    g_real_lua_pushfstring = (PFN_lua_pushfstring)GetProcAddress(g_hReal,
+        "?lua_pushfstring@@YAPBDPAUlua_State@@PBDZZ");
+    g_real_lua_tonumber    = (PFN_lua_tonumber)GetProcAddress(g_hReal,
+        "?lua_tonumber@@YANPAUlua_State@@H@Z");
+    g_real_lua_type       = (PFN_lua_type)GetProcAddress(g_hReal,
+        "?lua_type@@YAHPAUlua_State@@H@Z");
+    g_real_lua_settop     = (PFN_lua_settop)GetProcAddress(g_hReal,
+        "?lua_settop@@YAXPAUlua_State@@H@Z");
+
+    log_ptr("[proxy] openlibs",     (void *)g_real_luaL_openlibs);
+    log_ptr("[proxy] luaopen_base", (void *)g_real_luaopen_base);
+    log_ptr("[proxy] register",     (void *)g_real_luaL_register);
+    log_ptr("[proxy] lua_setfenv",  (void *)g_real_lua_setfenv);
+    log_ptr("[proxy] lua_getfield", (void *)g_real_lua_getfield);
+    log_ptr("[proxy] lua_setfield", (void *)g_real_lua_setfield);
+    log_ptr("[proxy] lua_tonumber",   (void *)g_real_lua_tonumber);
+    log_ptr("[proxy] lua_pushnumber", (void *)g_real_lua_pushnumber);
+    log_ptr("[proxy] pushfstring",    (void *)g_real_lua_pushfstring);
+    log_ptr("[proxy] lua_type",       (void *)g_real_lua_type);
+    log_ptr("[proxy] lua_settop",     (void *)g_real_lua_settop);
+}
+
+/* Proxy intercept functions — referenced by proxy_stubs.asm */
+void proxy_luaL_openlibs(lua_State *L);
+int  proxy_luaopen_base(lua_State *L);
+int  proxy_lua_setfenv(lua_State *L, int idx);
+
+/* Initialises the stub function-pointer table — defined in proxy_stubs.c */
+void proxy_init_stubs(void);
+
+/* ── DllMain ─────────────────────────────────────────────────────────────────── */
+BOOL WINAPI DllMain(HINSTANCE hDll, DWORD reason, LPVOID reserved) {
+    (void)reserved;
+    if (reason == DLL_PROCESS_ATTACH) {
+        char dir[MAX_PATH];
+        DisableThreadLibraryCalls(hDll);
+        get_exe_dir(dir, MAX_PATH);
+        log_open();
+        if (g_log_mirror_access != INVALID_HANDLE_VALUE)
+            log_write("[proxy] session mirror OK (truncated): ...\\CivBEAccess_debug\\proxy_console.log");
+        else
+            log_write("[proxy] WARN: MyGames mirror failed (mkdir/env); trying exe-folder mirror only.");
+        if (g_log_exe_mirror != INVALID_HANDLE_VALUE)
+            log_write("[proxy] session mirror OK (exe, truncated): CivBEAccess_debug\\proxy_console_exe.log");
+        else
+            log_write("[proxy] WARN: exe-folder mirror failed (ACL or path)");
+        log_write("[proxy] DLL_PROCESS_ATTACH");
+        load_real_dll(dir);
+        if (g_hReal) proxy_init_stubs();
+        load_tolk(dir);
+        log_write("[proxy] init complete");
+        log_write("[proxy] Lua.log session mirrors reset: lua_ndjson_mirror.ndjson + civbeaccess_keyboard_trace "
+                  "(ACCESSIBILITY: + CIVBEACCESS_TRACE: lines)");
+        InterlockedExchange(&g_monitor_running, 1);
+        g_monitor_thread = CreateThread(NULL, 0, MonitorThread, NULL, 0, NULL);
+        if (g_monitor_thread) {
+            log_write("[proxy] monitor thread started");
+        } else {
+            log_write("[proxy] monitor thread failed to start");
+            if (g_Tolk_TrySAPI)    g_Tolk_TrySAPI(1);
+            if (g_Tolk_PreferSAPI) g_Tolk_PreferSAPI(0);
+            if (g_Tolk_Load)       g_Tolk_Load();
+            InterlockedExchange(&g_tolkLoaded, 1);
+            log_write("[proxy] Tolk_Load on loader thread (monitor unavailable)");
+        }
+    } else if (reason == DLL_PROCESS_DETACH) {
+        InterlockedExchange(&g_monitor_running, 0);
+        /* Do not WaitForSingleObject here — threads are frozen during detach */
+        if (g_monitor_thread) { CloseHandle(g_monitor_thread); g_monitor_thread = NULL; }
+        log_write("[proxy] DLL_PROCESS_DETACH");
+        if (g_log_exe_mirror != INVALID_HANDLE_VALUE) {
+            CloseHandle(g_log_exe_mirror); g_log_exe_mirror = INVALID_HANDLE_VALUE;
+        }
+        if (g_lua_kb_trace_mirror != INVALID_HANDLE_VALUE) {
+            CloseHandle(g_lua_kb_trace_mirror); g_lua_kb_trace_mirror = INVALID_HANDLE_VALUE;
+        }
+        if (g_lua_ndjson_mirror != INVALID_HANDLE_VALUE) {
+            CloseHandle(g_lua_ndjson_mirror); g_lua_ndjson_mirror = INVALID_HANDLE_VALUE;
+        }
+        if (g_log_mirror_access != INVALID_HANDLE_VALUE) {
+            CloseHandle(g_log_mirror_access); g_log_mirror_access = INVALID_HANDLE_VALUE;
+        }
+        if (g_log != INVALID_HANDLE_VALUE) { CloseHandle(g_log); g_log = INVALID_HANDLE_VALUE; }
+    }
+    return TRUE;
+}

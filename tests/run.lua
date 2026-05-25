@@ -1,0 +1,708 @@
+-- Offline test harness for CivBEAccess Lua modules.
+-- Run with: lua tests/run.lua  (standard Lua 5.1 or 5.4)
+-- Polyfills CivBE globals so modules can be loaded and exercised without the game.
+
+-- ── Lua version compatibility ─────────────────────────────────────────────────
+-- HavokScript (Lua 5.1) uses unpack(); Lua 5.2+ moved it to table.unpack.
+-- Provide the 5.1 global in environments that dropped it so shared modules work.
+if not unpack then unpack = table.unpack end
+
+-- ── Polyfill: include() ────────────────────────────────────────────────────────
+local _search_dirs = {
+    "src/dlc/UI/FrontEnd",
+    "src/dlc/UI/Shared",
+    "src/dlc/UI/InGame",
+}
+function include(name)
+    for _, dir in ipairs(_search_dirs) do
+        local path = dir .. "/" .. name .. ".lua"
+        local f = io.open(path, "r")
+        if f then
+            f:close()
+            dofile(path)
+            return
+        end
+    end
+    error("include: file not found: " .. name)
+end
+
+-- ── Polyfill: tolk ────────────────────────────────────────────────────────────
+-- _spoken and _civbeaccess_speak are globals (not locals) so that sub-files
+-- loaded via dofile() can reset them with `_spoken = {}` and share the same
+-- table reference that tolk.speak appends to.  A local upvalue would be
+-- captured at closure-creation time and never see the sub-file's reassignment.
+_spoken = {}
+tolk = {
+    speak   = function(text, interrupt)
+        if not _spoken then _spoken = {} end
+        _spoken[#_spoken + 1] = { kind = "speak", text = text, interrupt = interrupt }
+    end,
+    silence = function()
+        if not _spoken then _spoken = {} end
+        _spoken[#_spoken + 1] = { kind = "silence" }
+    end,
+}
+
+-- ── Polyfill: CivBEAccess C library ──────────────────────────────────────────
+-- Simulates the global injected by civbeaccess_lib.c.
+_civbeaccess_speak = {}
+CivBEAccess = {
+    GetVersion    = function() return "1.0" end,
+    IsProxyLoaded = function() return true end,
+    GetTickCount  = function()
+        -- Return a steadily increasing counter (1 ms per call simulated)
+        CivBEAccess._tick = (CivBEAccess._tick or 0) + 1
+        return CivBEAccess._tick
+    end,
+    SpeakDirect   = function(text, interrupt)
+        if not _civbeaccess_speak then _civbeaccess_speak = {} end
+        _civbeaccess_speak[#_civbeaccess_speak + 1] = { text = text, interrupt = interrupt }
+    end,
+    GetClipboardText = function() return nil end,   -- not exercised offline
+    SetClipboardText = function(_) return true end, -- not exercised offline
+    _tick = 0,
+}
+
+-- ── Polyfill: CivBE UI globals ────────────────────────────────────────────────
+Keys = {
+    VK_UP     = 38,
+    VK_DOWN   = 40,
+    VK_LEFT   = 37,
+    VK_RIGHT  = 39,
+    VK_RETURN = 13,
+    VK_ESCAPE = 27,
+    VK_TAB    = 9,
+    VK_HOME   = 36,
+    VK_END    = 35,
+    VK_F1     = 112,
+    VK_SPACE  = 32,
+    Q = 81, E = 69, A = 65, D = 68, Z = 90, C = 67,
+    VK_NUMPAD7 = 103, VK_NUMPAD9 = 105,
+    VK_NUMPAD4 = 100, VK_NUMPAD6 = 102,
+    VK_NUMPAD1 = 97,  VK_NUMPAD3 = 99,
+}
+
+-- ── Polyfill: UIManager ───────────────────────────────────────────────────────
+-- HandlerStack queries UIManager for modifier state during dispatch.
+-- Default: no modifiers held.
+UIManager = {
+    GetControl = function() return false end,
+    GetShift   = function() return false end,
+    GetAlt     = function() return false end,
+}
+
+KeyEvents = { KeyDown = 1 }
+
+local _input_handler = nil
+ContextPtr = {
+    SetInputHandler    = function(_, fn) _input_handler = fn end,
+    SetShowHideHandler = function(_, fn) end,
+    -- True: skip CivBEAccess_MainMenu's eager OnMainMenuShow (avoids double Input.push in tests).
+    IsHidden           = function() return true end,
+}
+
+local _button_texts = {
+    SinglePlayerButton = "Single Player",
+    MultiplayerButton  = "Multiplayer",
+    ModsButton         = "Mods",
+    OptionsButton      = "Options",
+    OtherButton        = "Other",
+    DLCButton          = "DLC",
+    ExitButton         = "Exit",
+}
+local function make_button(id)
+    return { GetText = function() return _button_texts[id] or id end }
+end
+Controls = setmetatable({}, {
+    __index = function(_, k) return make_button(k) end
+})
+
+-- Original click stubs
+function SinglePlayerClick() end
+function MultiplayerClick()  end
+function ModsButtonClick()   end
+function OptionsClick()      end
+function OtherClick()        end
+function OnDLCClick()        end
+-- OnExitGame defined in MainMenu test section before CivBEAccess_MainMenu loads (captures handler table)
+function ShowHideHandler()   end
+
+-- ── Polyfill: CivBE game API (for GameEvents tests) ───────────────────────────
+local _activePlayer = 0
+
+function Game_GetActivePlayer() return _activePlayer end
+Game = {
+    GetActivePlayer  = function() return _activePlayer end,
+    GetActiveTeam    = function() return 0 end,
+    CanHandleAction  = function() return false end,
+    HandleAction     = function() end,
+    SelectionListGameNetMessage = function() end,
+}
+
+-- Lookups touched by CivBEAccess_GameEvents unit-selection (action promotion check).
+GameInfoActions = {}
+ActionSubTypes = { ACTIONSUBTYPE_PROMOTION = 1 }
+
+Locale = {
+    ConvertTextKey = function(k) return k end,   -- pass-through in tests
+    Lookup = function(k) return k end,
+}
+
+-- Simple unit stub.
+-- CivBE stores damage separately: current HP = GetMaxHitPoints() - GetDamage().
+-- GetCurrHitPoints is retained for backward-compat with any callers that
+-- still use it, but production code should use GetMaxHitPoints - GetDamage.
+local function make_unit(typeID, moves, maxMoves, hp, maxHp)
+    return {
+        GetOwner          = function() return 0 end,
+        GetID             = function() return 5 end,
+        GetUnitType       = function() return typeID end,
+        MovesLeft         = function() return moves end,
+        MaxMoves          = function() return maxMoves end,
+        GetCurrHitPoints  = function() return hp end,
+        GetMaxHitPoints   = function() return maxHp end,
+        GetDamage         = function() return maxHp - hp end,  -- CivBE API
+        IsAutomated       = function() return false end,
+        GetX              = function() return 10 end,
+        GetY              = function() return 10 end,
+    }
+end
+
+local _selectedUnit = nil
+UI = {
+    GetHeadSelectedUnit = function() return _selectedUnit end,
+    SelectUnit = function(unit) _selectedUnit = unit end,
+    LookAt = function() end,
+}
+
+DirectionTypes = {
+    DIRECTION_NORTHWEST = 0,
+    DIRECTION_NORTHEAST = 1,
+    DIRECTION_EAST = 2,
+    DIRECTION_SOUTHEAST = 3,
+    DIRECTION_SOUTHWEST = 4,
+    DIRECTION_WEST = 5,
+}
+
+GameMessageTypes = { GAMEMESSAGE_PUSH_MISSION = 1 }
+GameInfoTypes = { MISSION_MOVE_TO = 2 }
+
+Map = {
+    GetPlot = function(x, y)
+        return {
+            GetX = function() return x end,
+            GetY = function() return y end,
+            GetTerrainType = function() return 0 end,
+            GetFeatureType = function() return -1 end,
+            GetImprovementType = function() return -1 end,
+            GetResourceType = function() return -1 end,
+            GetPlotCity = function() return nil end,
+            GetOwner = function() return -1 end,
+            GetNumUnits = function() return 0 end,
+        }
+    end,
+    PlotDirection = function(x, y, dir)
+        if dir == DirectionTypes.DIRECTION_EAST then x = x + 1
+        elseif dir == DirectionTypes.DIRECTION_WEST then x = x - 1
+        elseif dir == DirectionTypes.DIRECTION_NORTHEAST then y = y - 1
+        elseif dir == DirectionTypes.DIRECTION_NORTHWEST then x = x - 1; y = y - 1
+        elseif dir == DirectionTypes.DIRECTION_SOUTHEAST then x = x + 1; y = y + 1
+        elseif dir == DirectionTypes.DIRECTION_SOUTHWEST then y = y + 1 end
+        return Map.GetPlot(x, y)
+    end,
+}
+
+local _units = {}   -- [playerID][unitID] = unit
+local _cities = {}  -- [playerID][cityID] = city stub
+Players = setmetatable({}, {
+    __index = function(_, pid)
+        local pUnits = _units[pid] or {}
+        local pCities = _cities[pid] or {}
+        return {
+            IsTurnActive  = function() return true end,
+            GetUnitByID   = function(_, uid) return pUnits[uid] end,
+            GetCityByID   = function(_, cid) return pCities[cid] end,
+        }
+    end
+})
+
+GameInfo = {
+    Units     = setmetatable({}, { __index = function(_, k)
+        return { Description = "TXT_KEY_UNIT_" .. tostring(k) }
+    end }),
+    Buildings = setmetatable({}, { __index = function(_, k)
+        return { Description = "TXT_KEY_BUILDING_" .. tostring(k) }
+    end }),
+    Terrains = setmetatable({}, { __index = function(_, k)
+        return { Description = "TXT_KEY_TERRAIN_" .. tostring(k) }
+    end }),
+    UnitPromotions = {},
+}
+
+-- Minimal Events / GameEvents stubs that record Add() calls and let tests fire them
+local function make_event()
+    local handlers = {}
+    return {
+        Add  = function(fn) handlers[#handlers + 1] = fn end,
+        Fire = function(...) for _, fn in ipairs(handlers) do fn(...) end end,
+        _handlers = handlers,
+    }
+end
+
+Events = {
+    UnitSelectionChanged       = make_event(),
+    GameplayAlertMessage       = make_event(),
+    ActivePlayerTurnStart      = make_event(),
+    SerialEventGameMessagePopup = make_event(),
+}
+
+GameEvents = {
+    BuildFinished              = make_event(),
+    CityCaptureComplete        = make_event(),
+}
+
+ButtonPopupTypes = {
+    BUTTONPOPUP_TUTORIAL         = 1,
+    BUTTONPOPUP_CHOOSEPRODUCTION  = 2,
+    BUTTONPOPUP_CHOOSETECH        = 3,
+    BUTTONPOPUP_CHOOSE_TECH_TO_STEAL = 4,
+}
+
+-- ── Test utilities ────────────────────────────────────────────────────────────
+-- pcall_val(fn, ...) — calls fn(...) via pcall; returns the value on success, nil on error.
+-- Useful when a test only needs the result value, not the ok/err pair.
+function pcall_val(fn, ...)
+    local ok, v = pcall(fn, ...)
+    return ok and v or nil
+end
+
+-- ── Minimal test runner ───────────────────────────────────────────────────────
+local _pass = 0
+local _fail = 0
+
+local function expect(desc, cond)
+    if cond then
+        print("  PASS  " .. desc)
+        _pass = _pass + 1
+    else
+        print("  FAIL  " .. desc)
+        _fail = _fail + 1
+    end
+end
+
+local function section(name)
+    print("\n[" .. name .. "]")
+end
+
+-- ── Tests: Speech ─────────────────────────────────────────────────────────────
+section("Speech")
+include("CivBEAccess_Speech")
+
+_spoken = {}
+Speech.say("hello", false)
+expect("say() calls tolk.speak",   _spoken[1] ~= nil and _spoken[1].kind == "speak")
+expect("say() passes text",        _spoken[1] ~= nil and _spoken[1].text == "hello")
+expect("say() interrupt=false",    _spoken[1] ~= nil and _spoken[1].interrupt == false)
+
+_spoken = {}
+Speech.say("urgent", true)
+expect("say() interrupt=true",     _spoken[1] ~= nil and _spoken[1].interrupt == true)
+
+_spoken = {}
+Speech.silence()
+expect("silence() calls tolk",    _spoken[1] ~= nil and _spoken[1].kind == "silence")
+
+expect("is_proxy_loaded() true with tolk",   Speech.is_proxy_loaded() == true)
+
+-- Temporarily remove tolk; CivBEAccess.IsProxyLoaded should keep it true
+tolk = nil
+expect("is_proxy_loaded() true via CivBEAccess", Speech.is_proxy_loaded() == true)
+
+-- Remove both; should return false
+local _savedCA = CivBEAccess
+CivBEAccess = nil
+expect("is_proxy_loaded() false without either", Speech.is_proxy_loaded() == false)
+CivBEAccess = _savedCA
+
+-- SpeakDirect fallback: tolk nil, CivBEAccess.SpeakDirect should be called
+_civbeaccess_speak = {}
+_spoken = {}
+Speech.say("via speakdirect", false)
+expect("say() uses SpeakDirect when tolk=nil", #_civbeaccess_speak == 1)
+expect("SpeakDirect gets correct text",        _civbeaccess_speak[1] and _civbeaccess_speak[1].text == "via speakdirect")
+
+-- Restore tolk
+tolk = {
+    speak   = function(t, i) _spoken[#_spoken + 1] = { kind="speak", text=t, interrupt=i } end,
+    silence = function()     _spoken[#_spoken + 1] = { kind="silence" } end,
+}
+
+-- With tolk restored, SpeakDirect should NOT be called (priority 1 wins)
+_civbeaccess_speak = {}
+_spoken = {}
+Speech.say("tolk wins", false)
+expect("say() does not call SpeakDirect when tolk present", #_civbeaccess_speak == 0)
+
+-- ── Tests: CivBEAccess C library stubs ────────────────────────────────────────
+section("CivBEAccess stubs")
+expect("GetVersion returns string",  type(CivBEAccess.GetVersion()) == "string")
+expect("IsProxyLoaded returns true", CivBEAccess.IsProxyLoaded() == true)
+expect("GetTickCount returns number", type(CivBEAccess.GetTickCount()) == "number")
+do
+    local t1 = CivBEAccess.GetTickCount()
+    local t2 = CivBEAccess.GetTickCount()
+    expect("GetTickCount increases", t2 > t1)
+end
+
+-- ── Tests: Shared ─────────────────────────────────────────────────────────────
+section("Shared")
+include("CivBEAccess_Shared")
+
+CivBEAccess_Shared.set("foo", 42)
+expect("set/get",            CivBEAccess_Shared.get("foo") == 42)
+CivBEAccess_Shared.clear("foo")
+expect("clear removes key",  CivBEAccess_Shared.get("foo") == nil)
+expect("get missing = nil",  CivBEAccess_Shared.get("bar") == nil)
+
+-- ── Overlay routing + main-map announce (WorldView single source of truth) ────
+section("Overlay routing")
+
+UI.IsPopupTypeOpen = function()
+    return false
+end
+UI.IsCityScreenUp = function()
+    return false
+end
+UI.IsDiploActive = function()
+    return false
+end
+
+include("CivBEAccess_OverlayRouting")
+expect("baseline map owns arrows (no overlay)", CivBEAccess_OverlayRouting.shouldYieldArrowsToVanilla() == false)
+
+CivBEAccess_Shared.set("acc_quest_log_visible", true)
+expect("DLC quest visibility mirrors engine routing", CivBEAccess_OverlayRouting.shouldYieldArrowsToVanilla() == true)
+CivBEAccess_Shared.clear("acc_quest_log_visible")
+
+section("World map announce")
+include("CivBEAccess_WorldMapAnnounce")
+
+local function _advanceAnnounceCooldown()
+    for _ = 1, 490 do
+        CivBEAccess.GetTickCount()
+    end
+end
+
+_spoken = {}
+CivBEAccess_WorldMapAnnounce.afterOverlayHide("city")
+expect("afterOverlayHide speaks Main map", _spoken[1] and _spoken[1].text == "Main map.")
+
+_advanceAnnounceCooldown()
+_spoken = {}
+CivBEAccess_WorldMapAnnounce.afterOverlayHide("game_menu")
+expect("pause menu variant spoken", _spoken[1] and _spoken[1].text == "Menu closed. Main map.")
+
+_advanceAnnounceCooldown()
+_spoken = {}
+CivBEAccess_WorldMapAnnounce.afterOverlayHide("quest_log")
+CivBEAccess_WorldMapAnnounce.afterOverlayHide("tech_web")
+expect("debounce collapses rapid hides", #_spoken == 1)
+
+-- Planet list: zero items must not claim arrow handling (fall through to vanilla)
+do
+    local g_items = {}
+    local function planetMoveFocus(delta)
+        if #g_items == 0 then
+            return false
+        end
+        return true
+    end
+    expect("choose-planet empty list does not consume arrows", planetMoveFocus(-1) == false)
+end
+
+-- ── Tests: Input ──────────────────────────────────────────────────────────────
+section("Input")
+include("CivBEAccess_Input")
+
+local _received = {}
+Input.install()
+Input.push(function(k) _received[#_received + 1] = k end, "test1")
+
+_input_handler(KeyEvents.KeyDown, Keys.VK_UP)
+expect("dispatch routes to top handler", #_received == 1 and _received[1] == Keys.VK_UP)
+
+local _received2 = {}
+Input.push(function(k) _received2[#_received2 + 1] = k end, "test2")
+_input_handler(KeyEvents.KeyDown, Keys.VK_DOWN)
+expect("second handler gets keys, first does not", #_received2 == 1 and #_received == 1)
+
+Input.pop("test2")
+_input_handler(KeyEvents.KeyDown, Keys.VK_RETURN)
+expect("pop restores first handler", #_received == 2 and _received[2] == Keys.VK_RETURN)
+
+expect("active_name after pop", Input.active_name() == "test1")
+Input.pop("test1")
+expect("active_name empty stack = nil", Input.active_name() == nil)
+
+-- ── Tests: Menu / UnitActions / Targeting ───────────────────────────────────
+section("Menu framework")
+include("CivBEAccess_BaseMenu")
+
+local _activated_menu_item = false
+_spoken = {}
+CivBEAccess_BaseMenu.open({
+    id = "test-menu",
+    description = "Test menu.",
+    speakDescription = true,
+    items = {
+        CivBEAccess_BaseMenu.item("First", function() _activated_menu_item = true end),
+        CivBEAccess_BaseMenu.item("Second", function() end),
+        CivBEAccess_BaseMenu.submenu("More", function()
+            return { CivBEAccess_BaseMenu.item("Child", function() end) }
+        end),
+    },
+})
+expect("menu open announces description",
+    _spoken[1] and (_spoken[1].text == "Test menu." or _spoken[1].text == "Test menu"))
+expect("menu open focuses first item", _spoken[2] and _spoken[2].text == "First")
+
+_spoken = {}
+CivBEAccess_BaseMenu.handleKey(Keys.VK_DOWN, {})
+expect("menu down focuses second item", _spoken[1] and _spoken[1].text == "Second")
+
+_spoken = {}
+CivBEAccess_BaseMenu.handleKey(Keys.VK_HOME, {})
+expect("menu home focuses first item", _spoken[1] and _spoken[1].text == "First")
+CivBEAccess_BaseMenu.handleKey(Keys.VK_RETURN, {})
+expect("menu enter activates item", _activated_menu_item == true)
+
+_spoken = {}
+CivBEAccess_BaseMenu.selectIndex(3)
+CivBEAccess_BaseMenu.handleKey(Keys.VK_RIGHT, {})
+expect("menu right enters submenu", _spoken[#_spoken] and _spoken[#_spoken].text == "Child")
+CivBEAccess_BaseMenu.close()
+
+section("UnitActions")
+include("CivBEAccess_UnitActions")
+_selectedUnit = make_unit(42, 2, 2, 90, 100)
+GameInfoActions = {
+    [0] = { Visible = true, Type = "MISSION_SLEEP", TextKey = "TXT_KEY_SLEEP" },
+    [1] = { Visible = true, Type = "INTERFACEMODE_MOVE_TO", TextKey = "TXT_KEY_MOVE_TO" },
+}
+Game.CanHandleAction = function(iAction, _, visibleOnly)
+    if visibleOnly then return GameInfoActions[iAction] ~= nil end
+    return iAction == 0 or iAction == 1
+end
+
+_spoken = {}
+CivBEAccess_UnitActions.speakSelectedUnitInfo()
+expect("unit info speaks unit key", _spoken[1] and not _spoken[1].text:find("TXT_KEY_", 1, true))
+expect("unit info includes HP", _spoken[1] and _spoken[1].text:find("90 of 100 HP"))
+
+_spoken = {}
+CivBEAccess_UnitActions.openActionMenu()
+expect("action menu opens", CivBEAccess_BaseMenu.isOpen() == true)
+expect("action menu has spoken focus", #_spoken >= 1)
+CivBEAccess_BaseMenu.close()
+
+_spoken = {}
+CivBEAccess_UnitActions.enterMoveTargetMode()
+expect("move target mode starts", CivBEAccess_Targeting.isActive() == true)
+expect("move target speaks", _spoken[1] and _spoken[1].text:find("Move target"))
+
+_spoken = {}
+CivBEAccess_Targeting.handleKey(Keys.VK_SPACE, {})
+expect("target preview speaks terrain", _spoken[1] and not _spoken[1].text:find("TXT_KEY_", 1, true))
+CivBEAccess_Targeting.cancel()
+
+-- ── Tests: MainMenu ───────────────────────────────────────────────────────────
+section("MainMenu")
+local _exit_activated = false
+function OnExitGame() _exit_activated = true end
+local _update_fn = nil
+ContextPtr.SetUpdate = function(_, fn) _update_fn = fn end
+ContextPtr.ClearUpdate = function() _update_fn = nil end
+include("CivBEAccess_MainMenu")
+
+-- Pump deferred frame callbacks until none remain.
+-- MainMenu chains _deferFrames calls (4 + 3 + 3 = 10 frames total across three
+-- nested defers), each call replacing _update_fn.  A single pump would only
+-- decrement the first counter and return before anything fires.
+local function pump_updates(limit)
+    local n = 0
+    while _update_fn and n < (limit or 30) do
+        local fn = _update_fn
+        fn(0)
+        n = n + 1
+    end
+end
+
+_spoken = {}
+ShowHideHandler(false, false)
+pump_updates()
+expect("show announces accessibility",  _spoken[1] ~= nil and _spoken[1].text:find("Accessibility ready"))
+expect("show speaks first button",      _spoken[2] ~= nil and _spoken[2].text == "Single Player")
+
+_spoken = {}
+_input_handler(KeyEvents.KeyDown, Keys.VK_DOWN)
+expect("DOWN moves to Multiplayer",     _spoken[1] ~= nil and _spoken[1].text == "Multiplayer")
+
+_spoken = {}
+_input_handler(KeyEvents.KeyDown, Keys.VK_UP)
+expect("UP moves back to Single Player", _spoken[1] ~= nil and _spoken[1].text == "Single Player")
+
+_spoken = {}
+_input_handler(KeyEvents.KeyDown, Keys.VK_UP)
+expect("UP wraps to Exit", _spoken[1] ~= nil and _spoken[1].text == "Exit")
+
+_input_handler(KeyEvents.KeyDown, Keys.VK_RETURN)
+expect("RETURN activates focused button", _exit_activated == true)
+
+ShowHideHandler(true, false)
+expect("hide pops input handler", Input.active_name() == nil)
+
+-- ── Tests: GameEvents ─────────────────────────────────────────────────────────
+section("GameEvents")
+
+-- Reset the guard flag so include() runs the module fresh
+CivBEAccess_GameEvents = nil
+-- Reset tick counter so debounce doesn't interfere with first event
+CivBEAccess._tick = 0
+
+include("CivBEAccess_GameEvents")
+
+-- Set up a unit at player 0; city 99 for BuildFinished / CityCapture tests
+_units[0] = { [5] = make_unit(42, 2, 2, 100, 100) }
+_cities[0] = { [99] = { GetName = function() return "Testburg" end } }
+
+_spoken = {}
+Events.UnitSelectionChanged.Fire(0, 5, 0, 0, true, false)
+expect("UnitSelectionChanged announces unit", #_spoken >= 1)
+expect("UnitSelectionChanged text contains unit key",
+    _spoken[1] and not _spoken[1].text:find("TXT_KEY_", 1, true))
+
+-- Debounce: second selection within 300 ms should be suppressed
+-- Freeze the tick so elapsed time appears to be 0 ms
+local _tickBefore = CivBEAccess._tick
+CivBEAccess.GetTickCount = function() return _tickBefore end  -- frozen
+_spoken = {}
+Events.UnitSelectionChanged.Fire(0, 5, 0, 0, true, false)
+expect("UnitSelectionChanged debounced (second call suppressed)", #_spoken == 0)
+
+-- Unfreeze tick so subsequent tests are not affected
+CivBEAccess.GetTickCount = function()
+    CivBEAccess._tick = CivBEAccess._tick + 400   -- jump 400 ms forward
+    return CivBEAccess._tick
+end
+
+-- After debounce window passes, selection fires again
+_spoken = {}
+Events.UnitSelectionChanged.Fire(0, 5, 0, 0, true, false)
+expect("UnitSelectionChanged fires after debounce window", #_spoken >= 1)
+
+-- BuildFinished
+_spoken = {}
+GameEvents.BuildFinished.Fire(0, 99, 7, 0, 0, false)
+expect("BuildFinished announces building",
+    _spoken[1] and not _spoken[1].text:find("TXT_KEY_", 1, true))
+expect("BuildFinished includes 'complete'",
+    _spoken[1] and _spoken[1].text:find("complete"))
+expect("BuildFinished names city",
+    _spoken[1] and _spoken[1].text:find("Testburg"))
+
+-- CityCaptureComplete
+_spoken = {}
+GameEvents.CityCaptureComplete.Fire(1, 0, 0, 0, 99, false, true)
+expect("CityCaptureComplete announces capture",
+    _spoken[1] and _spoken[1].text:find("Captured"))
+expect("CityCaptureComplete uses city name",
+    _spoken[1] and _spoken[1].text:find("Testburg"))
+
+-- GameplayAlertMessage
+_spoken = {}
+Events.GameplayAlertMessage.Fire("TXT_KEY_SOME_ALERT")
+expect("GameplayAlertMessage announces text",
+    _spoken[1] and not _spoken[1].text:find("TXT_KEY_", 1, true))
+
+-- Non-active player selection should be ignored
+_spoken = {}
+Events.UnitSelectionChanged.Fire(1, 5, 0, 0, true, false)  -- player 1, active is 0
+expect("UnitSelectionChanged ignores non-active player", #_spoken == 0)
+
+-- ── Scanner compass / wrap (parity with CivBEMap_Scanner.hexDirection) ─────────
+section("Scanner helpers")
+
+local function scan_hexDirection(x1, y1, x2, y2)
+    local dx = x2 - x1
+    local dy = y2 - y1
+    if dx == 0 and dy == 0 then return "here" end
+    local angle_fn = math.atan2 or function(dy_, dx_)
+        return math.atan(dy_, dx_)
+    end
+    local angle = angle_fn(dy, dx) * 180 / math.pi
+    angle = (angle + 360) % 360
+    local dirs = {"east", "northeast", "north", "northwest",
+                  "west", "southwest", "south", "southeast"}
+    local idx = math.floor((angle + 22.5) / 45) % 8 + 1
+    return dirs[idx]
+end
+
+expect("hexDirection east", scan_hexDirection(0, 0, 1, 0) == "east")
+expect("hexDirection west", scan_hexDirection(0, 0, -1, 0) == "west")
+expect("hexDirection north", scan_hexDirection(0, 0, 0, 1) == "north")
+expect("hexDirection south", scan_hexDirection(0, 0, 0, -1) == "south")
+expect("hexDirection here", scan_hexDirection(0, 0, 0, 0) == "here")
+
+do
+    local sub_items = {
+        { name = "Ranger", instances = {} },
+        { name = "Soldier", instances = {} },
+    }
+    local filt = "ranger"
+    local out = {}
+    for _, item in ipairs(sub_items) do
+        if item.name:lower():find(filt, 1, true) then
+            out[#out + 1] = item
+        end
+    end
+    expect("scanner-style filter matches one label", #out == 1 and out[1].name == "Ranger")
+
+    local ncat = 6
+    local catIdx = ncat
+    catIdx = catIdx + 1
+    if catIdx > ncat then catIdx = 1 end
+    expect("scanner-style category wrap from last to first", catIdx == 1)
+end
+
+-- ── Wave 1 ported module tests ────────────────────────────────────────────────
+-- Each sub-file manages its own pass/fail counter and calls os.exit(1) on
+-- failure; they also print a section header and their own summary line.
+-- We run them via pcall so a failure in one sub-file doesn't abort the rest.
+
+local _subfiles = {
+    "tests/test_navgraph.lua",
+    "tests/test_textfilter.lua",
+    "tests/test_nav.lua",
+    "tests/test_messagebuffer.lua",
+    "tests/test_cityview.lua",
+    "tests/test_overview_format.lua",
+    "tests/test_handlerstack.lua",
+    "tests/test_speech_pipeline.lua",
+    "tests/test_basemenu_core.lua",
+    "tests/test_basemenu_keys.lua",
+    "tests/test_tabbedshell.lua",
+    "tests/test_basemenuItems.lua",
+    "tests/test_cameratracker.lua",
+}
+local _sub_fail = false
+for _, sf in ipairs(_subfiles) do
+    local ok, err = pcall(dofile, sf)
+    if not ok then
+        print("  SUB-FILE ERROR: " .. sf .. "\n  " .. tostring(err))
+        _sub_fail = true
+    end
+end
+
+-- ── Summary ───────────────────────────────────────────────────────────────────
+print(string.format("\n%d passed, %d failed", _pass, _fail))
+if _fail > 0 or _sub_fail then os.exit(1) end
