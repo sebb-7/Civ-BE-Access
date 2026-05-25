@@ -75,7 +75,7 @@ end
 
 local function _announceItem()
     if #_items == 0 then
-        Speech.say("No production items available.", true)
+        Speech.speakInterrupt("No production items available.")
         return
     end
     local item = _items[_cursor]
