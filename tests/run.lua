@@ -74,6 +74,16 @@ Keys = {
     VK_NUMPAD4 = 100, VK_NUMPAD6 = 102,
     VK_NUMPAD1 = 97,  VK_NUMPAD3 = 99,
 }
+
+-- ── Polyfill: UIManager ───────────────────────────────────────────────────────
+-- HandlerStack queries UIManager for modifier state during dispatch.
+-- Default: no modifiers held.
+UIManager = {
+    GetControl = function() return false end,
+    GetShift   = function() return false end,
+    GetAlt     = function() return false end,
+}
+
 KeyEvents = { KeyDown = 1 }
 
 local _input_handler = nil
@@ -656,6 +666,8 @@ local _subfiles = {
     "tests/test_messagebuffer.lua",
     "tests/test_cityview.lua",
     "tests/test_overview_format.lua",
+    "tests/test_handlerstack.lua",
+    "tests/test_speech_pipeline.lua",
 }
 local _sub_fail = false
 for _, sf in ipairs(_subfiles) do
