@@ -92,7 +92,7 @@ local function _preview()
     if not _state then return false end
     local plot = _targetPlot()
     if not plot then
-        Speech.say("Target unavailable.", true)
+        Speech.speakInterrupt("Target unavailable.")
         return true
     end
     local unit = _resolveUnit(_state.unit)
@@ -104,9 +104,9 @@ local function _preview()
     end)
     if not ok then
         _log("ERROR preview " .. tostring(msg))
-        Speech.say("Preview unavailable.", true)
+        Speech.speakInterrupt("Preview unavailable.")
     else
-        Speech.say((msg and msg ~= "") and msg or _describePlot(plot), true)
+        Speech.speakInterrupt((msg and msg ~= "") and msg or _describePlot(plot))
     end
     _log("preview " .. tostring(_state.kind) .. " xy=" .. tostring(_state.x) .. "," .. tostring(_state.y))
     return true
@@ -119,12 +119,12 @@ local function _commit(queue)
     local plot = _targetPlot()
     _state = nil
     if not unit then
-        Speech.say("Source unit unavailable.", true)
+        Speech.speakInterrupt("Source unit unavailable.")
         _log("commit refused no-source")
         return true
     end
     if not plot then
-        Speech.say("Target unavailable.", true)
+        Speech.speakInterrupt("Target unavailable.")
         _log("commit refused no-target")
         return true
     end
@@ -170,7 +170,7 @@ local function _commit(queue)
     end)
     if not ok then
         _log("ERROR commit " .. tostring(err))
-        Speech.say("Could not commit target.", true)
+        Speech.speakInterrupt("Could not commit target.")
         return true
     end
     local line = state.commitSpeech or state.label or "Ordered"
@@ -179,7 +179,7 @@ local function _commit(queue)
     elseif state.kind == "ranged" and (not state.commitSpeech or state.commitSpeech == "") then
         line = "Attack ordered"
     end
-    Speech.say(line .. ".", true)
+    Speech.speakInterrupt(line .. ".")
     _log("commit " .. tostring(state.kind) .. " queue=" .. tostring(queue == true))
     return true
 end
@@ -191,17 +191,17 @@ function Targeting.enter(config)
     end
     local unit = config.unit or _selectedUnit()
     if not unit then
-        Speech.say("No unit selected.", true)
+        Speech.speakInterrupt("No unit selected.")
         return true
     end
     local identity = _unitIdentity(unit)
     if not identity then
-        Speech.say("Selected unit cannot be targeted.", true)
+        Speech.speakInterrupt("Selected unit cannot be targeted.")
         return true
     end
     local plot = config.plot or _unitPlot(unit)
     if not plot then
-        Speech.say("Source tile unavailable.", true)
+        Speech.speakInterrupt("Source tile unavailable.")
         return true
     end
     _state = {
@@ -222,7 +222,7 @@ function Targeting.enter(config)
     if CivBEAccess_Menu and CivBEAccess_Menu.playSound then
         CivBEAccess_Menu.playSound("target")
     end
-    Speech.say((_state.label or "Targeting") .. ".", true)
+    Speech.speakInterrupt((_state.label or "Targeting") .. ".")
     _log("enter " .. tostring(_state.kind)
         .. " source=" .. tostring(identity.owner) .. ":" .. tostring(identity.id))
     return true
@@ -234,11 +234,11 @@ function Targeting.cancel()
     _log("cancel " .. tostring(kind))
     _state = nil
     if kind == "move" then
-        Speech.say("Move cancelled.", true)
+        Speech.speakInterrupt("Move cancelled.")
     elseif kind == "ranged" then
-        Speech.say("Attack cancelled.", true)
+        Speech.speakInterrupt("Attack cancelled.")
     else
-        Speech.say("Targeting cancelled.", true)
+        Speech.speakInterrupt("Targeting cancelled.")
     end
     return true
 end
@@ -255,17 +255,17 @@ local function _moveCursor(dir)
     if not _state then return false end
     local plot = _targetPlot()
     if not plot then
-        Speech.say("Target unavailable.", true)
+        Speech.speakInterrupt("Target unavailable.")
         return true
     end
     local nextPlot = Map.PlotDirection(plot:GetX(), plot:GetY(), dir)
     if not nextPlot then
-        Speech.say("Edge of map.", true)
+        Speech.speakInterrupt("Edge of map.")
         return true
     end
     _state.x, _state.y = nextPlot:GetX(), nextPlot:GetY()
     _enterCursor(nextPlot)
-    Speech.say(_describePlot(nextPlot), true)
+    Speech.speakInterrupt(_describePlot(nextPlot))
     _log("cursor " .. tostring(_state.kind) .. " xy=" .. tostring(_state.x) .. "," .. tostring(_state.y))
     return true
 end

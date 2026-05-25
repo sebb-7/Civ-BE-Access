@@ -9,9 +9,10 @@ if CivBEAccess_AdvisorInfoAccess then return end
 CivBEAccess_AdvisorInfoAccess = true
 
 include("CivBEAccess_Speech")
+include("CivBEAccess_HandlerStack")
+include("CivBEAccess_Shared")
 
 local _orig_sh   = ShowHideHandler
-local _orig_inp  = InputHandler
 
 local _nav = 1
 
@@ -100,10 +101,10 @@ local function _speak_main()
     -- #endregion
     local adv, title, body = _article_speech_parts()
     if not title or title == "" then
-        Speech.say("Article.", false)
+        Speech.speakQueued("Article.")
         return
     end
-    Speech.say("Article. " .. adv .. ". " .. title .. ". " .. (body or ""), false)
+    Speech.speakQueued("Article. " .. adv .. ". " .. title .. ". " .. (body or ""))
 end
 
 local function _speak_slot(idx)
@@ -118,36 +119,36 @@ local function _speak_slot(idx)
         local key = g_strConceptList[li]
         if key and GameInfo.Concepts[key] then
             local lab = Locale.ConvertTextKey(GameInfo.Concepts[key].Description)
-            Speech.say("Related " .. tostring(li + 1) .. " of " .. tostring(rc)
-                .. ". " .. lab .. ". Enter to open.", false)
+            Speech.speakQueued("Related " .. tostring(li + 1) .. " of " .. tostring(rc)
+                .. ". " .. lab .. ". Enter to open.")
         else
-            Speech.say("Related concept.", false)
+            Speech.speakQueued("Related concept.")
         end
         return
     end
     base = 2 + rc
     if Controls.Civilopedia_List and not Controls.Civilopedia_List:IsHidden() then
         if idx == base then
-            Speech.say("Civilopedia link. Enter to open.", false)
+            Speech.speakQueued("Civilopedia link. Enter to open.")
             return
         end
         base = base + 1
     end
     if Controls.Back and not Controls.Back:IsHidden() then
         if idx == base then
-            Speech.say("Back. Enter to go back in history.", false)
+            Speech.speakQueued("Back. Enter to go back in history.")
             return
         end
         base = base + 1
     end
     if Controls.Forward and not Controls.Forward:IsHidden() then
         if idx == base then
-            Speech.say("Forward. Enter to go forward in history.", false)
+            Speech.speakQueued("Forward. Enter to go forward in history.")
             return
         end
         base = base + 1
     end
-    Speech.say("Close. Enter or Escape to dismiss.", false)
+    Speech.speakQueued("Close. Enter or Escape to dismiss.")
 end
 
 local function _activate_slot(idx)
@@ -197,9 +198,42 @@ local function _announce_all_related()
         end
     end
     if #parts > 0 then
-        Speech.say("Related topics: " .. table.concat(parts, ". "), false)
+        Speech.speakQueued("Related topics: " .. table.concat(parts, ". "))
     end
 end
+
+local _handler = {
+    name = "AdvisorInfo",
+    capturesAllInput = true,
+    passthroughKeys = { [27] = true },
+    handleKey = function(self, nk, ctrl, shift, alt)
+        -- Escape: passthrough (handled by passthroughKeys)
+
+        -- Up / Left: previous
+        if nk == Keys.VK_UP or nk == Keys.VK_LEFT then
+            _nav = _nav - 1
+            _clamp()
+            _speak_slot(_nav)
+            return true
+        end
+
+        -- Down / Right: next
+        if nk == Keys.VK_DOWN or nk == Keys.VK_RIGHT then
+            _nav = _nav + 1
+            _clamp()
+            _speak_slot(_nav)
+            return true
+        end
+
+        -- Enter
+        if nk == 13 or nk == 102 or nk == Keys.VK_RETURN then
+            _activate_slot(_nav)
+            return true
+        end
+
+        return true  -- capturesAllInput: swallow unrecognized keys
+    end,
+}
 
 function ShowHideHandler(bIsHide, bInitState)
     local ok, err = pcall(_orig_sh, bIsHide, bInitState)
@@ -212,49 +246,11 @@ function ShowHideHandler(bIsHide, bInitState)
             _speak_main()
             _announce_all_related()
         end)
+        HandlerStack.push(_handler)
+    elseif bIsHide then
+        HandlerStack.pop("AdvisorInfo")
     end
 end
 ContextPtr:SetShowHideHandler(ShowHideHandler)
-
-function InputHandler(uiMsg, wParam, lParam)
-    if uiMsg ~= KeyEvents.KeyDown then
-        if _orig_inp then return _orig_inp(uiMsg, wParam, lParam) end
-        return false
-    end
-
-    local nk = tonumber(wParam) or -1
-
-    -- Escape: delegate
-    if wParam == Keys.VK_ESCAPE then
-        if _orig_inp then return _orig_inp(uiMsg, wParam, lParam) end
-        return false
-    end
-
-    -- Up / Left: previous
-    if wParam == Keys.VK_UP or wParam == Keys.VK_LEFT then
-        _nav = _nav - 1
-        _clamp()
-        _speak_slot(_nav)
-        return true
-    end
-
-    -- Down / Right: next
-    if wParam == Keys.VK_DOWN or wParam == Keys.VK_RIGHT then
-        _nav = _nav + 1
-        _clamp()
-        _speak_slot(_nav)
-        return true
-    end
-
-    -- Enter
-    if nk == 13 or nk == 102 or wParam == Keys.VK_RETURN then
-        _activate_slot(_nav)
-        return true
-    end
-
-    if _orig_inp then return _orig_inp(uiMsg, wParam, lParam) end
-    return true
-end
-ContextPtr:SetInputHandler(InputHandler)
 
 print("ACCESSIBILITY: AdvisorInfoAccess loaded.")

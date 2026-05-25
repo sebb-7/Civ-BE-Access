@@ -83,7 +83,7 @@ end
 
 local function _announcePlot()
     if #g_plots == 0 then
-        Speech.say("No valid landing sites.", false)
+        Speech.speakQueued("No valid landing sites.")
         return
     end
     local p    = g_plots[g_cursor]
@@ -116,12 +116,12 @@ local function _announcePlot()
     end)
     local position = tostring(g_cursor) .. " of " .. tostring(#g_plots)
     if ok then
-        Speech.say(position .. ". " .. result .. ".", true)
+        Speech.speakInterrupt(position .. ". " .. result .. ".")
     else
         if Speech and Speech.logDev then
             Speech.logDev("ERROR PlanetfallNav terrain lookup: " .. tostring(result))
         end
-        Speech.say(position .. ".", true)
+        Speech.speakInterrupt(position .. ".")
     end
     pcall(function() UI.LookAt(plot, 0) end)
 end
@@ -202,21 +202,21 @@ local function _land()
                 "LAND_DISPATCH_OK x=%s y=%s",
                 tostring(p.x),
                 tostring(p.y)))
-            Speech.say("Landing site confirmed.", false)
+            Speech.speakQueued("Landing site confirmed.")
         else
             _pfTrace(string.format(
                 "LAND_BLOCKED SendPlanetfall_or_mode_failed err=%s x=%s y=%s",
                 tostring(errOps),
                 tostring(p.x),
                 tostring(p.y)))
-            Speech.say("Landing failed.", true)
+            Speech.speakInterrupt("Landing failed.")
         end
     else
         _pfTrace(string.format(
             "LAND_BLOCKED CanPlanetfallFound_false x=%s y=%s",
             tostring(p.x),
             tostring(p.y)))
-        Speech.say("Cannot land here.", true)
+        Speech.speakInterrupt("Cannot land here.")
     end
 end
 
@@ -229,14 +229,13 @@ local function _onModeChanged(oldMode, newMode)
         end
     end
     if #g_plots == 0 then
-        Speech.say("Select landing site. No valid plots found.", false)
+        Speech.speakQueued("Select landing site. No valid plots found.")
         return
     end
-    Speech.say(
+    Speech.speakQueued(
         "Select landing site. "
             .. tostring(#g_plots)
-            .. " valid locations. Arrow keys, Page Up or Page Down, or numpad 4, 8, 6, 2, also 7 and 9, then Enter to land.",
-        false
+            .. " valid locations. Arrow keys, Page Up or Page Down, or numpad 4, 8, 6, 2, also 7 and 9, then Enter to land."
     )
     _announcePlot()
 end

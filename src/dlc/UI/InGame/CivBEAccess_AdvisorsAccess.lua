@@ -9,8 +9,8 @@ if CivBEAccess_AdvisorsAccess then return end
 CivBEAccess_AdvisorsAccess = true
 
 include("CivBEAccess_Speech")
-
-local _acc_advisor_orig_input = InputHandler
+include("CivBEAccess_HandlerStack")
+include("CivBEAccess_Shared")
 
 local _nav_idx = 1
 local _slots = {}
@@ -95,7 +95,7 @@ local function _rebuild_slots()
         local h, b = _ev_header_body(_acc_advisor_last_event)
         local msg = "Advisor. " .. h .. ". " .. b
         if h == "" and b == "" then msg = "Advisor message." end
-        Speech.say(msg, false)
+        Speech.speakQueued(msg)
     end)
 
     if not Controls.Question1String:IsHidden() then
@@ -168,7 +168,7 @@ local function _speak_idx()
     if #_slots == 0 then return end
     local s = _slots[_nav_idx]
     if s and s.speak then
-        Speech.say(s.speak(), false)
+        Speech.speakQueued(s.speak())
     end
 end
 
@@ -190,44 +190,35 @@ local function _activate()
     s.act()
 end
 
-function InputHandler(uiMsg, wParam, lParam)
-    if not IsAdvisorDisplayOpen() or uiMsg ~= KeyEvents.KeyDown then
-        return _acc_advisor_orig_input(uiMsg, wParam, lParam)
-    end
+local _handler = {
+    name = "Advisors",
+    capturesAllInput = true,
+    passthroughKeys = { [27] = true },
+    handleKey = function(self, nk, ctrl, shift, alt)
+        if not IsAdvisorDisplayOpen() then return false end
 
-    local nk = tonumber(wParam) or -1
+        -- Escape: passthrough (handled by passthroughKeys)
+        -- Up / Left: previous
+        if nk == Keys.VK_UP or nk == Keys.VK_LEFT then
+            _move(-1)
+            return true
+        end
 
-    -- Escape: delegate
-    if wParam == Keys.VK_ESCAPE then
-        return _acc_advisor_orig_input(uiMsg, wParam, lParam)
-    end
+        -- Down / Right: next
+        if nk == Keys.VK_DOWN or nk == Keys.VK_RIGHT then
+            _move(1)
+            return true
+        end
 
-    -- Up / Left: previous
-    if wParam == Keys.VK_UP or wParam == Keys.VK_LEFT then
-        _move(-1)
-        return true
-    end
+        -- Enter (13 = VK_RETURN, 102 = numpad6/alt-enter in some CivBE builds)
+        if nk == 13 or nk == 102 or nk == Keys.VK_RETURN then
+            _activate()
+            return true
+        end
 
-    -- Down / Right: next
-    if wParam == Keys.VK_DOWN or wParam == Keys.VK_RIGHT then
-        _move(1)
-        return true
-    end
-
-    -- Enter
-    if nk == 13 or nk == 102 or wParam == Keys.VK_RETURN then
-        _activate()
-        return true
-    end
-
-    return _acc_advisor_orig_input(uiMsg, wParam, lParam)
-end
-
-if ContextPtr and ContextPtr.SetInputHandler then
-    ContextPtr:SetInputHandler(InputHandler)
-else
-    print("ACCESSIBILITY: ERROR AdvisorsAccess: ContextPtr not ready; keyboard nav not hooked.")
-end
+        return false
+    end,
+}
 
 local _acc_open = AdvisorOpen
 function AdvisorOpen()
@@ -250,6 +241,12 @@ function AdvisorOpen()
     -- #endregion
     _rebuild_slots()
     _speak_idx()
+    HandlerStack.push(_handler)
 end
+
+-- Pop handler when the advisor panel hides.
+Events.AdvisorDisplayHide.Add(function()
+    HandlerStack.pop("Advisors")
+end)
 
 print("ACCESSIBILITY: AdvisorsAccess loaded.")

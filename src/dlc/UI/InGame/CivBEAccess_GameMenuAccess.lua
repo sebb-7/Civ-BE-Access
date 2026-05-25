@@ -7,6 +7,7 @@ CivBEAccess_GameMenuAccess = true
 
 include("CivBEAccess_Speech")
 include("CivBEAccess_Keys")
+include("CivBEAccess_HandlerStack")
 
 local g_focus = 0
 local g_items = {}
@@ -22,10 +23,10 @@ local function _speechNextFrame(msg)
 			if done then return end
 			done = true
 			ContextPtr:ClearUpdate()
-			pcall(function() Speech.say(msg, false) end)
+			pcall(function() Speech.speakQueued(msg) end)
 		end)
 	else
-		pcall(function() Speech.say(msg, false) end)
+		pcall(function() Speech.speakQueued(msg) end)
 	end
 end
 
@@ -124,22 +125,22 @@ end
 
 local function speakFocus(reason)
 	if not normalizeFocus(reason) then
-		Speech.say("Game menu, no selectable items.", true)
+		Speech.speakInterrupt("Game menu, no selectable items.")
 		return
 	end
 	local it = g_items[g_focus]
 	local lbl = (it and it.label) or ("Item " .. tostring(g_focus))
-	Speech.say(lbl, true)
+	Speech.speakInterrupt(lbl)
 end
 
 local function speakCachedFocus(fallback)
 	local it = g_items[g_focus]
-	Speech.say((it and it.label) or fallback or "Resume", true)
+	Speech.speakInterrupt((it and it.label) or fallback or "Resume")
 end
 
 local function moveFocus(delta)
 	if not normalizeFocus("move_prep") then
-		Speech.say("Game menu, no selectable items.", true)
+		Speech.speakInterrupt("Game menu, no selectable items.")
 		return
 	end
 	local n = #g_items
@@ -149,12 +150,12 @@ end
 
 local function activateFocus()
 	if not normalizeFocus("activate_prep") then
-		Speech.say("Nothing to activate.", true)
+		Speech.speakInterrupt("Nothing to activate.")
 		return
 	end
 	local it = g_items[g_focus]
 	if not it or not it.fn then
-		Speech.say("Nothing to activate.", true)
+		Speech.speakInterrupt("Nothing to activate.")
 		return
 	end
 
@@ -167,84 +168,96 @@ local function activateFocus()
 	elseif it.field == "ModsButton" then
 		_speechNextFrame("Mods list. Escape or Enter returns to the menu.")
 	elseif it.label then
-		Speech.say(it.label .. ".", false)
+		Speech.speakQueued(it.label .. ".")
 	end
 
 	rebuildMenuItems()
 end
 
-function CivBEAccess_GameMenuTryKey(uiMsg, wParam, lParam)
-	if uiMsg ~= KeyEvents.KeyDown then
-		return false
-	end
-
-	local ecOk, ecShowing = pcall(function()
-		local ec = Controls.ExitConfirm
-		return ec ~= nil and not ec:IsHidden()
-	end)
-	if ecOk and ecShowing then
-		return false
-	end
-
-	local mainHiddenOk, mainHidden = pcall(function()
-		return Controls.MainContainer:IsHidden()
-	end)
-	if mainHiddenOk and mainHidden then
-		local nkNumSub = KeyNorm(wParam)
-		local modsOpenOk, modsOpen = pcall(function()
-			return not Controls.ModsPanel:IsHidden()
+local _handler = {
+	name = "GameMenu",
+	capturesAllInput = true,
+	handleKey = function(self, nk, ctrl, shift, alt)
+		local ecOk, ecShowing = pcall(function()
+			local ec = Controls.ExitConfirm
+			return ec ~= nil and not ec:IsHidden()
 		end)
-		local detOpenOk, detOpen = pcall(function()
-			return not Controls.DetailsPanel:IsHidden()
-		end)
-		local subPanelOpen =
-			(modsOpenOk and modsOpen)
-			or (detOpenOk and detOpen)
-
-		local isEsc = (nkNumSub == 27) or (wParam == Keys.VK_ESCAPE)
-		local isRet = (nkNumSub == 13)
-			or KeyIsEnter(nkNumSub)
-			or (Keys and wParam == Keys.VK_RETURN)
-
-		if isEsc or isRet then
-			if modsOpenOk and modsOpen then
-				pcall(OnGameMods)
-			elseif detOpenOk and detOpen then
-				pcall(OnGameDetails)
-			end
-			g_focus = indexOfReturnFocus()
-			if g_focus < 1 then g_focus = 1 end
-			speakCachedFocus("Resume")
-			return true
-		end
-
-		if subPanelOpen then
+		if ecOk and ecShowing then
 			return false
 		end
 
-		return true
-	end
+		local mainHiddenOk, mainHidden = pcall(function()
+			return Controls.MainContainer:IsHidden()
+		end)
+		if mainHiddenOk and mainHidden then
+			local modsOpenOk, modsOpen = pcall(function()
+				return not Controls.ModsPanel:IsHidden()
+			end)
+			local detOpenOk, detOpen = pcall(function()
+				return not Controls.DetailsPanel:IsHidden()
+			end)
+			local subPanelOpen =
+				(modsOpenOk and modsOpen)
+				or (detOpenOk and detOpen)
 
-	local nkNum = KeyNorm(wParam)
-	local isUp = KeyIsUp(nkNum)
-		or nkNum == 38
-		or (Keys and wParam == Keys.VK_UP)
-	local isDown = KeyIsDown(nkNum)
-		or nkNum == 40
-		or (Keys and wParam == Keys.VK_DOWN)
-	local isReturn = (nkNum == 13)
-		or KeyIsEnter(nkNum)
-		or (Keys and wParam == Keys.VK_RETURN)
-	if isUp then
-		moveFocus(-1)
-		return true
-	elseif isDown then
-		moveFocus(1)
-		return true
-	elseif isReturn then
-		activateFocus()
-		return true
-	end
+			local isEsc = (nk == 27) or (Keys and nk == Keys.VK_ESCAPE)
+			local isRet = (nk == 13)
+				or KeyIsEnter(nk)
+				or (Keys and nk == Keys.VK_RETURN)
 
+			if isEsc or isRet then
+				if modsOpenOk and modsOpen then
+					pcall(OnGameMods)
+				elseif detOpenOk and detOpen then
+					pcall(OnGameDetails)
+				end
+				g_focus = indexOfReturnFocus()
+				if g_focus < 1 then g_focus = 1 end
+				speakCachedFocus("Resume")
+				return true
+			end
+
+			if subPanelOpen then
+				return false
+			end
+
+			return true
+		end
+
+		local isUp = KeyIsUp(nk)
+			or nk == 38
+			or (Keys and nk == Keys.VK_UP)
+		local isDown = KeyIsDown(nk)
+			or nk == 40
+			or (Keys and nk == Keys.VK_DOWN)
+		local isReturn = (nk == 13)
+			or KeyIsEnter(nk)
+			or (Keys and nk == Keys.VK_RETURN)
+		if isUp then
+			moveFocus(-1)
+			return true
+		elseif isDown then
+			moveFocus(1)
+			return true
+		elseif isReturn then
+			activateFocus()
+			return true
+		end
+
+		return false
+	end,
+}
+
+-- GameMenu popup loads when opened — push immediately at include time.
+HandlerStack.install()
+HandlerStack.push(_handler)
+
+-- Backward-compat shim: kept so old injector dispatch wrappers still compile
+-- if they reference CivBEAccess_GameMenuTryKey, but HandlerStack.install() now
+-- owns the ContextPtr — this function is no longer called by the engine.
+function CivBEAccess_GameMenuTryKey(uiMsg, wParam, lParam)
+	if HandlerStack._stackDispatch then
+		return HandlerStack._stackDispatch(uiMsg, wParam, lParam)
+	end
 	return false
 end

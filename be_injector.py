@@ -574,7 +574,6 @@ FILES_TO_PATCH = [
             "  end\n"
             "  return _acc_gm_in(uiMsg, wParam, lParam)\n"
             "end\n"
-            "ContextPtr:SetInputHandler(CivBEAccess_GameMenu_InputDispatch)\n"
             "end\n"
         ),
     },
@@ -593,7 +592,6 @@ FILES_TO_PATCH = [
             "  end\n"
             "  return _acc_gm_in(uiMsg, wParam, lParam)\n"
             "end\n"
-            "ContextPtr:SetInputHandler(CivBEAccess_GameMenu_InputDispatch)\n"
             "end\n"
         ),
     },
