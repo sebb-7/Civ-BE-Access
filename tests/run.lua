@@ -446,19 +446,19 @@ expect("active_name empty stack = nil", Input.active_name() == nil)
 
 -- ── Tests: Menu / UnitActions / Targeting ───────────────────────────────────
 section("Menu framework")
-include("CivBEAccess_Menu")
+include("CivBEAccess_BaseMenu")
 
 local _activated_menu_item = false
 _spoken = {}
-CivBEAccess_Menu.open({
+CivBEAccess_BaseMenu.open({
     id = "test-menu",
     description = "Test menu.",
     speakDescription = true,
     items = {
-        CivBEAccess_Menu.item("First", function() _activated_menu_item = true end),
-        CivBEAccess_Menu.item("Second", function() end),
-        CivBEAccess_Menu.submenu("More", function()
-            return { CivBEAccess_Menu.item("Child", function() end) }
+        CivBEAccess_BaseMenu.item("First", function() _activated_menu_item = true end),
+        CivBEAccess_BaseMenu.item("Second", function() end),
+        CivBEAccess_BaseMenu.submenu("More", function()
+            return { CivBEAccess_BaseMenu.item("Child", function() end) }
         end),
     },
 })
@@ -467,20 +467,20 @@ expect("menu open announces description",
 expect("menu open focuses first item", _spoken[2] and _spoken[2].text == "First")
 
 _spoken = {}
-CivBEAccess_Menu.handleKey(Keys.VK_DOWN, {})
+CivBEAccess_BaseMenu.handleKey(Keys.VK_DOWN, {})
 expect("menu down focuses second item", _spoken[1] and _spoken[1].text == "Second")
 
 _spoken = {}
-CivBEAccess_Menu.handleKey(Keys.VK_HOME, {})
+CivBEAccess_BaseMenu.handleKey(Keys.VK_HOME, {})
 expect("menu home focuses first item", _spoken[1] and _spoken[1].text == "First")
-CivBEAccess_Menu.handleKey(Keys.VK_RETURN, {})
+CivBEAccess_BaseMenu.handleKey(Keys.VK_RETURN, {})
 expect("menu enter activates item", _activated_menu_item == true)
 
 _spoken = {}
-CivBEAccess_Menu.selectIndex(3)
-CivBEAccess_Menu.handleKey(Keys.VK_RIGHT, {})
+CivBEAccess_BaseMenu.selectIndex(3)
+CivBEAccess_BaseMenu.handleKey(Keys.VK_RIGHT, {})
 expect("menu right enters submenu", _spoken[#_spoken] and _spoken[#_spoken].text == "Child")
-CivBEAccess_Menu.close()
+CivBEAccess_BaseMenu.close()
 
 section("UnitActions")
 include("CivBEAccess_UnitActions")
@@ -501,9 +501,9 @@ expect("unit info includes HP", _spoken[1] and _spoken[1].text:find("90 of 100 H
 
 _spoken = {}
 CivBEAccess_UnitActions.openActionMenu()
-expect("action menu opens", CivBEAccess_Menu.isOpen() == true)
+expect("action menu opens", CivBEAccess_BaseMenu.isOpen() == true)
 expect("action menu has spoken focus", #_spoken >= 1)
-CivBEAccess_Menu.close()
+CivBEAccess_BaseMenu.close()
 
 _spoken = {}
 CivBEAccess_UnitActions.enterMoveTargetMode()

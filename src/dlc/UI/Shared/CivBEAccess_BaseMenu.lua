@@ -1,11 +1,13 @@
 -- CivBEAccess_BaseMenu.lua
 -- Core LIFO menu container. Stack-based navigation with focus cursor,
 -- item visibility, key dispatch, and lifecycle callbacks.
--- Dependency: CivBEAccess_HandlerStack, Speech module
+-- Dependency: CivBEAccess_BaseMenuItems, Speech module
 if CivBEAccess_BaseMenu then return end
 CivBEAccess_BaseMenu = {}
 
 include("CivBEAccess_Speech")
+include("CivBEAccess_BaseMenuItems")
+local Items = CivBEAccess_BaseMenuItems
 
 local Menu = CivBEAccess_BaseMenu
 
@@ -44,54 +46,12 @@ local function _playSound(kind)
     if not ok then _log("ERROR sound " .. tostring(kind) .. ": " .. tostring(err)) end
 end
 
-local function _copyOptions(target, opts)
-    if not opts then return target end
-    target.id = opts.id
-    target.description = opts.description
-    target.disabled = opts.disabled
-    target.disabledReason = opts.disabledReason
-    target.meta = opts.meta
-    target.onFocus = opts.onFocus
-    target.hotkey = opts.hotkey
-    target.largeStep = opts.largeStep
-    target.step = opts.step
-    return target
-end
-
-function Menu.item(label, activate, opts)
-    return _copyOptions({
-        kind = "item",
-        label = label,
-        activate = activate,
-    }, opts)
-end
-
-function Menu.slider(label, getValue, setValue, opts)
-    return _copyOptions({
-        kind = "slider",
-        label = label,
-        getValue = getValue,
-        setValue = setValue,
-    }, opts)
-end
-
-function Menu.submenu(label, build, opts)
-    return _copyOptions({
-        kind = "submenu",
-        label = label,
-        build = build,
-    }, opts)
-end
-
-function Menu.tabContainer(id, tabs, opts)
-    local m = {
-        id = id,
-        label = (opts and opts.label) or id,
-        description = opts and opts.description,
-        tabs = tabs or {},
-    }
-    return m
-end
+-- Item factories are exported from CivBEAccess_BaseMenuItems
+-- Re-export them on the Menu object for backward compatibility
+Menu.item = Items.button
+Menu.slider = Items.slider
+Menu.submenu = Items.submenu
+Menu.tabContainer = Items.tabContainer
 
 local function _frameId(frame)
     if not frame then return nil end
@@ -136,41 +96,6 @@ local function _currentItem(frame)
     return its[frame.focus]
 end
 
-local function _isDisabled(item)
-    if not item then return true, "No item." end
-    if type(item.disabled) == "function" then
-        local ok, disabled = pcall(item.disabled)
-        if not ok then
-            _log("ERROR disabled " .. tostring(item.label) .. ": " .. tostring(disabled))
-            return true, "Unavailable."
-        end
-        if disabled then return true, item.disabledReason or "Unavailable." end
-    elseif item.disabled then
-        return true, item.disabledReason or "Unavailable."
-    end
-    return false, nil
-end
-
-local function _itemValueText(item)
-    if not item or item.kind ~= "slider" or not item.getValue then return "" end
-    local ok, value = pcall(item.getValue)
-    if not ok then
-        _log("ERROR slider value " .. tostring(item.label) .. ": " .. tostring(value))
-        return ""
-    end
-    return ". " .. tostring(value)
-end
-
-local function _itemSpeech(item)
-    if not item then return "No items." end
-    local disabled, reason = _isDisabled(item)
-    local label = item.label or "Item"
-    if disabled then
-        local r = reason or "Unavailable."
-        return label .. ". " .. r .. _itemValueText(item)
-    end
-    return label .. _itemValueText(item)
-end
 
 local function _announceFocus(force)
     local frame = _currentFrame()
@@ -190,7 +115,7 @@ local function _announceFocus(force)
         end
     end
     _log("focus " .. tostring(_frameId(frame)) .. " " .. tostring(frame.focus))
-    _speak(_itemSpeech(item), true, force)
+    _speak(Items.announce(item), true, force)
     return true
 end
 
@@ -355,7 +280,7 @@ local function _activate()
         _speak("No item.", true, true)
         return true
     end
-    local disabled, reason = _isDisabled(item)
+    local disabled, reason = Items.isDisabled(item)
     if disabled then
         _playSound("invalid")
         _speak((item.label or "Item") .. ". " .. (reason or "Unavailable."), true, true)
@@ -398,7 +323,7 @@ local function _adjustSlider(delta)
     if not frame then return false end
     local item = _currentItem(frame)
     if not item or item.kind ~= "slider" then return false end
-    local disabled, reason = _isDisabled(item)
+    local disabled, reason = Items.isDisabled(item)
     if disabled then
         _playSound("invalid")
         _speak((item.label or "Slider") .. ". " .. (reason or "Unavailable."), true, true)
