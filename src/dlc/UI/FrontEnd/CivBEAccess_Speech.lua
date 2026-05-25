@@ -61,6 +61,35 @@ function Speech.say(text, interrupt)
     return SpeakAccessible(text, { interrupt = interrupt == true }) ~= false
 end
 
+-- ── Mute support ──────────────────────────────────────────────────────────────
+local _muted = false
+
+--- Silence all speech output without affecting queue/interrupt semantics.
+--- Both speakInterrupt and speakQueued are no-ops when muted.
+function Speech.setMuted(bool)
+    _muted = (bool == true)
+end
+
+function Speech.isMuted()
+    return _muted
+end
+
+-- ── Named speech API (replaces Speech.say boolean) ────────────────────────────
+
+--- Interrupt-mode speech. Cuts off prior speech immediately.
+--- Use for: navigation moves, focus changes, mode announcements.
+function Speech.speakInterrupt(text)
+    if _muted then return end
+    SpeakAccessible(text, { interrupt = true })
+end
+
+--- Queued speech. Appends after prior speech.
+--- Use for: supplementary detail, turn counts, secondary stats.
+function Speech.speakQueued(text)
+    if _muted then return end
+    SpeakAccessible(text, { interrupt = false })
+end
+
 function Speech.silence()
     local ok, err = pcall(function()
         if tolk then tolk.silence() end
