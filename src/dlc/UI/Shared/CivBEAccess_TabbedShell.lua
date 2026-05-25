@@ -1,7 +1,19 @@
 -- CivBEAccess_TabbedShell.lua
 -- Lightweight LIFO tab container. Manages a collection of tabs, each with
 -- display name, preamble, and item list. Integrates with HandlerStack.
--- Dependency: CivBEAccess_BaseMenu, CivBEAccess_HandlerStack, Speech
+--
+-- Dependencies: CivBEAccess_BaseMenu, CivBEAccess_HandlerStack, Speech
+-- Exports: TabbedShell.create(name, displayName, preamble, tabs, opts) → shell
+--
+-- Shell object methods: :install(), :uninstall()
+-- Per-tab lifecycle: tab.onTabActivated(shell), tab.onTabDeactivated(shell)
+-- Tab cycling: Tab/Shift+Tab to cycle; Escape to close
+--
+-- Usage:
+--   local shell = TabbedShell.create("myShell", "Multi-Panel UI", "Choose tab",
+--     { { displayName = "Settings", menu = menu1 },
+--       { displayName = "About", menu = menu2 } })
+--   shell:install()
 
 if CivBEAccess_TabbedShell then return end
 CivBEAccess_TabbedShell = {}

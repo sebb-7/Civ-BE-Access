@@ -38,7 +38,7 @@ include("CivBEMap_Scanner")
 include("CivBEAccess_OverlayRouting")
 include("CivBEAccess_Speech")
 include("CivBEAccess_AccessibilityTextService")
-include("CivBEAccess_Menu")
+include("CivBEAccess_BaseMenu")
 include("CivBEAccess_Targeting")
 include("CivBEAccess_UnitActions")
 _acc_unit_actions     = _acc_unit_actions or {}
@@ -200,12 +200,12 @@ local _unitMenuHandler = {
     end,
 
     handleKey = function(self, nk, ctrl, shift, alt)
-        if not (CivBEAccess_Menu and CivBEAccess_Menu.isOpen and CivBEAccess_Menu.isOpen()) then
+        if not (CivBEAccess_BaseMenu and CivBEAccess_BaseMenu.isOpen and CivBEAccess_BaseMenu.isOpen()) then
             HandlerStack.pop("UnitActionMenu")
             return false
         end
         local mods = { ctrl = ctrl, shift = shift, alt = alt }
-        if CivBEAccess_Menu.handleKey(nk, mods) then return true end
+        if CivBEAccess_BaseMenu.handleKey(nk, mods) then return true end
         return false
     end,
 }
@@ -581,8 +581,8 @@ local _baselineHandler = {
                 n = nk - 96   -- numpad 1-9
             end
             if n then
-                if CivBEAccess_Menu and CivBEAccess_Menu.isOpen and CivBEAccess_Menu.isOpen() then
-                    CivBEAccess_Menu.selectIndex(n)
+                if CivBEAccess_BaseMenu and CivBEAccess_BaseMenu.isOpen and CivBEAccess_BaseMenu.isOpen() then
+                    CivBEAccess_BaseMenu.selectIndex(n)
                     return true
                 end
                 -- City tiers: 1-4 on regular number keys only (not numpad, to avoid

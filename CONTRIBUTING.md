@@ -7,7 +7,7 @@ Thank you for your interest in improving CivBE-Access. This document explains th
 1. **Read CLAUDE.md first** — it contains critical architectural constraints that you must follow
 2. **Understand the dual-context model** — FrontEnd and InGame are separate Lua states
 3. **Never use `_G`** — it is nil in CivBE's HavokScript
-4. **Always test with Rising Tide** — base game support is secondary
+4. **Always test with Rising Tide** — base game support is not tested
 5. **Follow both base and Expansion1 patching** when modifying files that exist in both paths
 
 ## Core Architecture

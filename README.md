@@ -2,7 +2,7 @@
 
 A full keyboard and screen reader accessibility layer for **Sid Meier's Civilization: Beyond Earth** (base game and Rising Tide). Every screen — menus, world map, city view, research, production, diplomacy, and more — is navigable without a mouse, and every important game state is announced to your screen reader.
 
-**Requires:** a SAPI-compatible screen reader (NVDA, JAWS, Windows Narrator, or any other Tolk-compatible reader). Works with or without Rising Tide; Rising Tide is tested daily.
+**Requires:** a SAPI-compatible screen reader (NVDA, JAWS, Windows Narrator, or any other Tolk-compatible reader). Works with Rising Tide only.
 
 ---
 

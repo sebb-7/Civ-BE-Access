@@ -4,6 +4,29 @@ All notable changes to CivBE-Access are documented here.
 
 ## [Unreleased]
 
+### Menu Stabilization (Phases 1-6)
+
+- **Renamed** `CivBEAccess_Menu.lua` → `CivBEAccess_BaseMenu.lua` for clarity
+- **Extracted** polymorphic item factories to `CivBEAccess_BaseMenuItems.lua`
+  - Factories: `button()`, `slider()`, `group()`, `checkbox()`, `custom()`
+  - Utilities: `isDisabled()`, `getValueText()`, `announce()`
+- **Added** `CivBEAccess_TabbedShell.lua`: lightweight LIFO tab container with per-tab lifecycle
+  - Tab cycling via Tab/Shift+Tab; Escape to close
+  - Per-tab callbacks: `onTabActivated()`, `onTabDeactivated()`
+  - Integrates with HandlerStack for input dispatch
+- **Added** `CivBEAccess_CameraTracker.lua`: world camera position recovery via view matrix inversion
+  - `getCameraFocus()`: recover camera position in world space
+  - `raycastToGround()`: cast viewport coordinate to Z=0 ground plane
+  - Enables spatial UI (future tech-tree radial grids, unit positions, etc.)
+- **Expanded** test coverage from 67 to 122 assertions across 5 new test modules
+  - `test_basemenu_core.lua`: menu lifecycle, focus cycling
+  - `test_basemenu_keys.lua`: key dispatch (Up/Down/Home/End/Return/Escape)
+  - `test_tabbedshell.lua`: tab container lifecycle
+  - `test_basemenuItems.lua`: factory functions and utilities
+  - `test_cameratracker.lua`: module initialization and nil-safety
+
+**Result**: Stable, modular menu foundation ready for future screen accessibility work (tech-tree 2D navigation, LeaderHeadRoot, CovertOpsOverview, etc.)
+
 ### New Features and improvements:
 
 - **HandlerStack input dispatcher** (`CivBEAccess_HandlerStack.lua`): replaces per-overlay `ContextPtr:SetInputHandler` calls with a single LIFO dispatch stack. Each overlay pushes a named handler on show and pops it on hide. `capturesAllInput` and `passthroughKeys` replace ad-hoc visibility-flag checks. `Input.lua` becomes a 2-line backward-compat shim.

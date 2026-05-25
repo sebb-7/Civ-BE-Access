@@ -22,3 +22,11 @@ Thumbs.db
 
 # Secrets
 .env
+# Session/agent recovery scratch (repo root)
+_recover_*
+_rev*
+_orig_*
+_speech_tolk.lua
+_patch_old_*.txt
+_*_monitor_new.txt
+debug-*.log

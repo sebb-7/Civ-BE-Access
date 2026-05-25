@@ -1,7 +1,15 @@
 -- CivBEAccess_BaseMenu.lua
 -- Core LIFO menu container. Stack-based navigation with focus cursor,
 -- item visibility, key dispatch, and lifecycle callbacks.
--- Dependency: CivBEAccess_BaseMenuItems, Speech module
+--
+-- Dependencies: CivBEAccess_BaseMenuItems, CivBEAccess_HandlerStack, Speech module
+-- Exports: BaseMenu.create(name) → table with push/pop/addItem/move/handleKey methods
+--
+-- Usage:
+--   local menu = BaseMenu.create("myMenu")
+--   menu:push()
+--   menu:addItem({ label = "Option 1", on_click = function() ... end })
+--   menu:addItem({ label = "Option 2", on_click = function() ... end })
 if CivBEAccess_BaseMenu then return end
 CivBEAccess_BaseMenu = {}
 

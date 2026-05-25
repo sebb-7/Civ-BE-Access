@@ -1,7 +1,17 @@
 -- CivBEAccess_CameraTracker.lua
 -- Recovers world camera position by view matrix inversion + ray-plane casting.
 -- Enables announcements of real-world map coordinates for spatial UI.
--- Dependency: none (pure math)
+--
+-- Dependencies: none (pure math, subscribed to Events.CameraViewChanged)
+-- Exports: CameraTracker.getCameraFocus() → { x, y } world coords or nil
+--          CameraTracker.raycastToGround(viewportX, viewportY) → { x, y } or nil
+--
+-- Matrix math: 4x4 inversion via cofactor expansion; ray-plane casting
+-- Edge cases: Handles singular matrices, parallel rays, behind-camera intersections
+--
+-- Usage:
+--   local focus = CameraTracker.getCameraFocus()  -- current camera center
+--   local ground = CameraTracker.raycastToGround(0.5, 0.5)  -- cast to Z=0
 
 CivBEAccess_CameraTracker = CivBEAccess_CameraTracker or {}
 local CameraTracker = CivBEAccess_CameraTracker

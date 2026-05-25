@@ -1,7 +1,15 @@
 -- CivBEAccess_BaseMenuItems.lua
--- Menu item factories and utilities for BaseMenu.
--- Exports: button(), slider(), submenu(), tabContainer(), isDisabled(), getValueText(), announce()
--- Each factory returns a plain Lua table accepted by BaseMenu.open/push.
+-- Polymorphic menu item factories: button, slider, group, checkbox, custom.
+-- Each factory returns a plain Lua table with shape accepted by BaseMenu.
+--
+-- Dependencies: Speech module (for announcements)
+-- Exports: Items.button, Items.slider, Items.group, Items.checkbox, Items.custom
+-- Utilities: Items.isDisabled, Items.getValueText, Items.announce
+--
+-- Usage:
+--   local btn = Items.button("Click me", on_click_fn)
+--   local sld = Items.slider("Volume", on_change_fn, value_text_fn, opts)
+--   local grp = Items.group("Settings", { btn, sld }, opts)
 
 CivBEAccess_BaseMenuItems = CivBEAccess_BaseMenuItems or {}
 local Items = CivBEAccess_BaseMenuItems

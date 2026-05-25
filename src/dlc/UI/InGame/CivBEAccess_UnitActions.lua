@@ -4,12 +4,12 @@ if CivBEAccess_UnitActions then return end
 CivBEAccess_UnitActions = {}
 
 include("CivBEAccess_Speech")
-include("CivBEAccess_Menu")
+include("CivBEAccess_BaseMenu")
 include("CivBEAccess_MapCursor")
 include("CivBEAccess_Targeting")
 
 local UnitActions = CivBEAccess_UnitActions
-local Menu = CivBEAccess_Menu
+local Menu = CivBEAccess_BaseMenu
 local Targeting = CivBEAccess_Targeting
 
 local _pendingMove = nil
