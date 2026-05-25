@@ -4,6 +4,13 @@ All notable changes to CivBE-Access are documented here.
 
 ## [Unreleased]
 
+### New Features and improvements:
+
+- **HandlerStack input dispatcher** (`CivBEAccess_HandlerStack.lua`): replaces per-overlay `ContextPtr:SetInputHandler` calls with a single LIFO dispatch stack. Each overlay pushes a named handler on show and pops it on hide. `capturesAllInput` and `passthroughKeys` replace ad-hoc visibility-flag checks. `Input.lua` becomes a 2-line backward-compat shim.
+- **Explicit Speech API**: added `Speech.speakInterrupt(text)` and `Speech.speakQueued(text)` alongside the permanent `Speech.say(text, bool)` shim. All 25 InGame overlay modules now use the explicit form, making interrupt vs. queued intent auditable at a glance.
+- **All 25 InGame overlay modules** migrated to `HandlerStack.push/pop` pattern (EconomicOverview, MilitaryOverview, TechTree, QuestLog, CityView, CovertOps, DiplomacyState, DiplomacySummary, Artifacts, TradeRouteOverview, TradeRoute, ProductionPopup, VirtuesPopup, UnitUpgrade, TechPopup, GameMenu, Advisors, AdvisorInfo, Targeting, PlanetfallNav, InterfaceModeSpeech, GameEvents, EventPopupService, TutorialAccess, TutorialWrap). Arrow-key bleed between the world map and overlays is now prevented by stack position rather than visibility flags.
+- **WorldView restructured** into three named handler objects: `WorldViewBaseline` (always on bottom, passthrough), `UnitActionMenu` (modal, pushed on Tab), `TargetSelector` (modal, pushed on move/attack targeting). Stack position replaces the old `_unitMenuOpen`/`_targetingActive` flag checks.
+
 ### Bug fixes:
 - Restored last-stable speech stack: proxy monitor speaks `ACCESSIBILITY:` from `Lua.log`, `be_listener.py` and `compile_bridge.py` back in tree, `Speech.say` uses `tolk.speak` plus log markers again.
 
