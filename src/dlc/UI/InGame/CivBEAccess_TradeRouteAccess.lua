@@ -13,6 +13,7 @@ if CivBEAccess_TradeRouteAccess then return end
 CivBEAccess_TradeRouteAccess = true
 
 include("CivBEAccess_Speech")
+include("CivBEAccess_HandlerStack")
 
 local _routes  = {}   -- flat list of g_Model entries (populated on show)
 local _cursor  = 1
@@ -44,13 +45,78 @@ end
 
 local function _announceRoute()
     if #_routes == 0 then
-        Speech.say("No trade routes available.", true)
+        Speech.speakInterrupt("No trade routes available.")
         return
     end
     local r   = _routes[_cursor]
     local pos = tostring(_cursor) .. " of " .. tostring(#_routes)
-    Speech.say(pos .. ". " .. _routeLabel(r), true)
+    Speech.speakInterrupt(pos .. ". " .. _routeLabel(r))
 end
+
+-- ── Handler ───────────────────────────────────────────────────────────────────
+local _handler = {
+    name             = "TradeRoute",
+    capturesAllInput = true,
+    handleKey        = function(self, nk, ctrl, shift, alt)
+        -- If the confirm sub-panel is visible, Enter confirms, Escape hides it.
+        if not Controls.ChooseConfirm:IsHidden() then
+            if nk == 13 or nk == Keys.VK_RETURN then
+                local ok, err = pcall(OnConfirmYes)
+                if not ok then
+                    print("ACCESSIBILITY: ERROR TradeRoute OnConfirmYes: " .. tostring(err))
+                end
+                _pending = nil
+                return true
+            elseif nk == Keys.VK_ESCAPE then
+                _pending = nil
+                pcall(OnConfirmNo)
+                return true
+            end
+            return true   -- swallow other keys while confirm is up
+        end
+
+        -- Up / Left: previous
+        if nk == Keys.VK_UP or nk == Keys.VK_LEFT then
+            if #_routes > 0 then
+                _cursor = ((_cursor - 2) % #_routes) + 1
+                _announceRoute()
+            end
+            return true
+        end
+
+        -- Down / Right: next
+        if nk == Keys.VK_DOWN or nk == Keys.VK_RIGHT then
+            if #_routes > 0 then
+                _cursor = (_cursor % #_routes) + 1
+                _announceRoute()
+            end
+            return true
+        end
+
+        -- Enter: select
+        if nk == 13 or nk == Keys.VK_RETURN then
+            if #_routes > 0 then
+                local r = _routes[_cursor]
+                _pending = r
+                local ok, err = pcall(SelectTradeDestinationChoice,
+                                      r.PlotX, r.PlotY, r.TradeConnectionType)
+                if not ok then
+                    print("ACCESSIBILITY: ERROR TradeRoute SelectDest: " .. tostring(err))
+                end
+                Speech.speakInterrupt("Confirm " .. _routeLabel(r) .. ". Press Enter to confirm.")
+            end
+            return true
+        end
+
+        -- Escape: let through (passthroughKeys handles closing)
+        if nk == Keys.VK_ESCAPE then
+            return false
+        end
+
+        return false
+    end,
+    passthroughKeys  = { [27] = true },   -- VK_ESCAPE passes through to engine close
+}
 
 -- ── Wrap ShowHideHandler ──────────────────────────────────────────────────────
 -- The original ShowHideHandler fires SerialEventGameMessagePopupShown first,
@@ -60,100 +126,27 @@ end
 local _origSHH = ShowHideHandler
 function ShowHideHandler(bIsHide, bInitState)
     _origSHH(bIsHide, bInitState)
-    if not bIsHide and not bInitState then
+    if bIsHide then
+        HandlerStack.pop("TradeRoute")
+    elseif not bInitState then
         local ok, err = pcall(function()
             _buildRoutes()
             local count = #_routes
             if count == 0 then
-                Speech.say("Choose trade route. No routes available.", false)
+                Speech.speakQueued("Choose trade route. No routes available.")
                 return
             end
-            Speech.say(
-                "Choose trade route. " .. tostring(count) .. " available.",
-                false)
+            Speech.speakQueued(
+                "Choose trade route. " .. tostring(count) .. " available.")
             _announceRoute()
         end)
         if not ok then
             print("ACCESSIBILITY: ERROR TradeRoute show: " .. tostring(err))
         end
+        HandlerStack.push(_handler)
     end
 end
 ContextPtr:SetShowHideHandler(ShowHideHandler)
-
--- ── Replace InputHandler with navigation-aware version ────────────────────────
-local _origInput = InputHandler
-local function _onInput(uiMsg, wParam, lParam)
-    if uiMsg ~= KeyEvents.KeyDown then
-        if _origInput then return _origInput(uiMsg, wParam, lParam) end
-        return false
-    end
-
-    local nk = tonumber(wParam) or -1
-
-    -- If the confirm sub-panel is visible, Enter confirms, Escape hides it.
-    if not Controls.ChooseConfirm:IsHidden() then
-        if nk == 13 or nk == 102 or wParam == Keys.VK_RETURN then
-            local ok, err = pcall(OnConfirmYes)
-            if not ok then
-                print("ACCESSIBILITY: ERROR TradeRoute OnConfirmYes: " .. tostring(err))
-            end
-            _pending = nil
-            return true
-        elseif wParam == Keys.VK_ESCAPE then
-            _pending = nil
-            pcall(OnConfirmNo)
-            return true
-        end
-        return true   -- swallow other keys while confirm is up
-    end
-
-    -- Normal list navigation
-    -- Up / Left: previous
-    if wParam == Keys.VK_UP or wParam == Keys.VK_LEFT then
-        if #_routes > 0 then
-            _cursor = ((_cursor - 2) % #_routes) + 1
-            _announceRoute()
-        end
-        return true
-    end
-
-    -- Down / Right: next
-    if wParam == Keys.VK_DOWN or wParam == Keys.VK_RIGHT then
-        if #_routes > 0 then
-            _cursor = (_cursor % #_routes) + 1
-            _announceRoute()
-        end
-        return true
-    end
-
-    -- Enter: select
-    if nk == 13 or nk == 102 or wParam == Keys.VK_RETURN then
-        if #_routes > 0 then
-            local r = _routes[_cursor]
-            _pending = r
-            local ok, err = pcall(SelectTradeDestinationChoice,
-                                  r.PlotX, r.PlotY, r.TradeConnectionType)
-            if not ok then
-                print("ACCESSIBILITY: ERROR TradeRoute SelectDest: " .. tostring(err))
-            end
-            Speech.say("Confirm " .. _routeLabel(r) .. ". Press Enter to confirm.", true)
-        end
-        return true
-    end
-
-    -- Escape: close
-    if wParam == Keys.VK_ESCAPE then
-        if _origInput then return _origInput(uiMsg, wParam, lParam) end
-        return false
-    end
-
-    if _origInput then return _origInput(uiMsg, wParam, lParam) end
-    return true
-end
-
-function InputHandler(uiMsg, wParam, lParam)
-    return _onInput(uiMsg, wParam, lParam)
-end
-ContextPtr:SetInputHandler(InputHandler)
+HandlerStack.install()
 
 print("ACCESSIBILITY: TradeRouteAccess loaded.")

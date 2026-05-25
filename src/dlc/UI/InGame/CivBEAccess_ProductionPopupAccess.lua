@@ -9,15 +9,10 @@ if CivBEAccess_ProductionPopupAccess then return end
 CivBEAccess_ProductionPopupAccess = true
 
 include("CivBEAccess_Speech")
+include("CivBEAccess_HandlerStack")
 pcall(function() include("CivBEAccess_AccessibilityTextService") end)
 
--- ── Capture the original InputHandler ────────────────────────────────────────
--- InputHandler is a global defined at line 1405 of ProductionPopup.lua,
--- registered via ContextPtr:SetInputHandler at line 1421. We replace it below.
-local _origInput = InputHandler
-
 -- ── Navigation state ──────────────────────────────────────────────────────────
-local _popupOpen = false
 local _items     = {}    -- { name, orderType, id, disabled }
 local _cursor    = 1
 
@@ -134,70 +129,64 @@ local function _announceItem()
         end
     end
 
-    Speech.say(detail, true)
+    Speech.speakInterrupt(detail)
 end
 
--- ── Keyboard handler ──────────────────────────────────────────────────────────
-local function _accInputHandler(uiMsg, wParam, lParam)
-    -- In move-city interface mode the original handler manages mouse + escape.
-    if UI and UI.GetInterfaceMode
-       and InterfaceModeTypes
-       and UI.GetInterfaceMode() == InterfaceModeTypes.INTERFACEMODE_MOVE_CITY then
-        return _origInput(uiMsg, wParam, lParam)
-    end
-
-    -- Non-key events and events outside the popup go to the original.
-    if uiMsg ~= KeyEvents.KeyDown then
-        return _origInput(uiMsg, wParam, lParam)
-    end
-    if not _popupOpen then
-        return _origInput(uiMsg, wParam, lParam)
-    end
-
-    if wParam == Keys.VK_UP then
-        if #_items > 0 then
-            _cursor = (_cursor - 2) % #_items + 1
-            _announceItem()
+-- ── Handler ───────────────────────────────────────────────────────────────────
+local _handler = {
+    name             = "ProductionPopup",
+    capturesAllInput = true,
+    passthroughKeys  = { [27] = true },   -- VK_ESCAPE passes through to engine OnClose
+    handleKey        = function(self, nk, ctrl, shift, alt)
+        -- In move-city interface mode, let engine handle input.
+        if UI and UI.GetInterfaceMode
+           and InterfaceModeTypes
+           and UI.GetInterfaceMode() == InterfaceModeTypes.INTERFACEMODE_MOVE_CITY then
+            return false
         end
-        return true
-    elseif wParam == Keys.VK_DOWN then
-        if #_items > 0 then
-            _cursor = _cursor % #_items + 1
-            _announceItem()
-        end
-        return true
-    elseif wParam == Keys.VK_RETURN then
-        if #_items > 0 and not _items[_cursor].disabled then
-            local city = GetCurrentCity()
-            local item = _items[_cursor]
-            if city then
-                local okPush = pcall(function()
-                    Game.CityPushOrder(city, item.orderType, item.id, false, true, true)
-                end)
-                local cname = ""
-                pcall(function() cname = city:GetName() or "" end)
-                if okPush then
-                    Speech.say(
-                        "Queued " .. item.name .. (cname ~= "" and (" in " .. cname) or "") .. ".",
-                        true
-                    )
-                else
-                    Speech.say("Could not queue that production item.", true)
+
+        if nk == Keys.VK_UP then
+            if #_items > 0 then
+                _cursor = (_cursor - 2) % #_items + 1
+                _announceItem()
+            end
+            return true
+        elseif nk == Keys.VK_DOWN then
+            if #_items > 0 then
+                _cursor = _cursor % #_items + 1
+                _announceItem()
+            end
+            return true
+        elseif nk == Keys.VK_RETURN then
+            if #_items > 0 and not _items[_cursor].disabled then
+                local city = GetCurrentCity()
+                local item = _items[_cursor]
+                if city then
+                    local okPush = pcall(function()
+                        Game.CityPushOrder(city, item.orderType, item.id, false, true, true)
+                    end)
+                    local cname = ""
+                    pcall(function() cname = city:GetName() or "" end)
+                    if okPush then
+                        Speech.speakInterrupt(
+                            "Queued " .. item.name .. (cname ~= "" and (" in " .. cname) or "") .. "."
+                        )
+                    else
+                        Speech.speakInterrupt("Could not queue that production item.")
+                    end
                 end
             end
+            HandlerStack.pop("ProductionPopup")
+            pcall(OnClose)
+            return true
+        elseif nk == Keys.VK_ESCAPE then
+            HandlerStack.pop("ProductionPopup")
+            return false   -- pass through so engine OnClose fires
         end
-        _popupOpen = false
-        pcall(OnClose)
-        return true
-    elseif wParam == Keys.VK_ESCAPE then
-        _popupOpen = false
-        return _origInput(uiMsg, wParam, lParam)   -- original calls OnClose()
-    end
 
-    return false
-end
-
-ContextPtr:SetInputHandler(_accInputHandler)
+        return false
+    end,
+}
 
 -- ── Popup-open detector ───────────────────────────────────────────────────────
 -- SerialEventGameMessagePopup fires after OnPopup() sets g_currentCityOwnerID/
@@ -222,15 +211,15 @@ local function _onProductionPopup(popupInfo)
         local ok, result = pcall(_buildItems, city)
         if ok and result then _items = result end
     end
-    _popupOpen = true
-
     -- Announce popup context, item count, and name of first item.
     local msg = "Choose production"
     if cityName ~= "" then msg = msg .. " for " .. cityName end
     msg = msg .. ". " .. tostring(#_items) .. " items."
     if #_items > 0 then msg = msg .. " " .. _items[1].name end
-    Speech.say(msg, false)
+    Speech.speakQueued(msg)
+    HandlerStack.push(_handler)
 end
 Events.SerialEventGameMessagePopup.Add(_onProductionPopup)
+HandlerStack.install()
 
 print("ACCESSIBILITY: ProductionPopupAccess loaded.")

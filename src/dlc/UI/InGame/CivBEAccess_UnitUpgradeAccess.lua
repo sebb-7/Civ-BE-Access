@@ -7,6 +7,7 @@ if CivBEAccess_UnitUpgradeAccess then return end
 CivBEAccess_UnitUpgradeAccess = true
 
 include("CivBEAccess_Speech")
+include("CivBEAccess_HandlerStack")
 
 local _items   = {}   -- { name, upgrade, perk } in UPGRADE mode; { name, unit } in SELECT mode
 local _cursor  = 1
@@ -71,14 +72,14 @@ end
 
 local function _announce()
     if #_items == 0 then
-        Speech.say("No options available.", true)
+        Speech.speakInterrupt("No options available.")
         return
     end
     if _cursor < 1 then _cursor = 1 end
     if _cursor > #_items then _cursor = #_items end
     local e   = _items[_cursor]
     local pos = tostring(_cursor) .. " of " .. tostring(#_items)
-    Speech.say(pos .. ". " .. e.name, true)
+    Speech.speakInterrupt(pos .. ". " .. e.name)
 end
 
 -- ── Transition: select a unit → UPGRADE_UNIT mode ────────────────────────────
@@ -99,9 +100,9 @@ local function _selectUnit(entry)
     local uname = _unitName(unit)
     local count  = #_items
     if count == 0 then
-        Speech.say("Upgrading " .. uname .. ". No perks available.", false)
+        Speech.speakQueued("Upgrading " .. uname .. ". No perks available.")
     else
-        Speech.say("Upgrading " .. uname .. ". " .. tostring(count) .. " perks available.", false)
+        Speech.speakQueued("Upgrading " .. uname .. ". " .. tostring(count) .. " perks available.")
         _announce()
     end
 end
@@ -110,7 +111,7 @@ end
 local function _applyPerk(entry)
     local ok, err = pcall(function()
         _acc_upgrade_do_pick(entry.upgrade, entry.perk)
-        Speech.say("Applying " .. entry.name .. ".", false)
+        Speech.speakQueued("Applying " .. entry.name .. ".")
         OnAcceptPerk()
     end)
     if not ok then
@@ -118,61 +119,62 @@ local function _applyPerk(entry)
     end
 end
 
--- ── Replace OnInput ───────────────────────────────────────────────────────────
-local _origInput = OnInput
-function OnInput(uiMsg, wParam, lParam)
-    if uiMsg ~= KeyEvents.KeyDown then
-        return _origInput(uiMsg, wParam, lParam)
-    end
+-- ── Handler ───────────────────────────────────────────────────────────────────
+local _handler = {
+    name             = "UnitUpgrade",
+    capturesAllInput = true,
+    passthroughKeys  = {},
+    handleKey        = function(self, nk, ctrl, shift, alt)
+        local state = _acc_upgrade_state and _acc_upgrade_state() or STATE_SELECT
 
-    local state = _acc_upgrade_state and _acc_upgrade_state() or STATE_SELECT
-
-    -- Arrow navigation (shared between SELECT and UPGRADE modes)
-    if wParam == Keys.VK_UP or wParam == Keys.VK_LEFT then
-        if #_items > 0 then
-            _cursor = ((_cursor - 2) % #_items) + 1
-            _announce()
-        end
-        return true
-    elseif wParam == Keys.VK_DOWN or wParam == Keys.VK_RIGHT then
-        if #_items > 0 then
-            _cursor = (_cursor % #_items) + 1
-            _announce()
-        end
-        return true
-    end
-
-    if state == STATE_UPGRADE then
-        if wParam == Keys.VK_RETURN then
-            if _cursor >= 1 and _cursor <= #_items then
-                _applyPerk(_items[_cursor])
+        -- Arrow navigation (shared between SELECT and UPGRADE modes)
+        if nk == Keys.VK_UP or nk == Keys.VK_LEFT then
+            if #_items > 0 then
+                _cursor = ((_cursor - 2) % #_items) + 1
+                _announce()
             end
             return true
-        elseif wParam == Keys.VK_ESCAPE then
-            Speech.say("Upgrade skipped.", false)
-            pcall(OnIgnorePerk)
-            return true
-        end
-
-    elseif state == STATE_SELECT then
-        if wParam == Keys.VK_RETURN then
-            if _cursor >= 1 and _cursor <= #_items and _items[_cursor].unit then
-                _selectUnit(_items[_cursor])
+        elseif nk == Keys.VK_DOWN or nk == Keys.VK_RIGHT then
+            if #_items > 0 then
+                _cursor = (_cursor % #_items) + 1
+                _announce()
             end
             return true
-        elseif wParam == Keys.VK_ESCAPE then
-            return _origInput(uiMsg, wParam, lParam)   -- Close()
         end
 
-    elseif state == STATE_VIEW then
-        if wParam == Keys.VK_ESCAPE then
-            return _origInput(uiMsg, wParam, lParam)
-        end
-    end
+        if state == STATE_UPGRADE then
+            if nk == Keys.VK_RETURN then
+                if _cursor >= 1 and _cursor <= #_items then
+                    _applyPerk(_items[_cursor])
+                end
+                return true
+            elseif nk == Keys.VK_ESCAPE then
+                Speech.speakQueued("Upgrade skipped.")
+                pcall(OnIgnorePerk)
+                return true
+            end
 
-    return false
-end
-ContextPtr:SetInputHandler(OnInput)
+        elseif state == STATE_SELECT then
+            if nk == Keys.VK_RETURN then
+                if _cursor >= 1 and _cursor <= #_items and _items[_cursor].unit then
+                    _selectUnit(_items[_cursor])
+                end
+                return true
+            elseif nk == Keys.VK_ESCAPE then
+                HandlerStack.pop("UnitUpgrade")
+                return false   -- pass through so engine Close() fires
+            end
+
+        elseif state == STATE_VIEW then
+            if nk == Keys.VK_ESCAPE then
+                HandlerStack.pop("UnitUpgrade")
+                return false   -- pass through
+            end
+        end
+
+        return false
+    end,
+}
 
 -- ── Announce on popup show ────────────────────────────────────────────────────
 -- SerialEventGameMessagePopup handler fires AFTER OnPopup (because our include
@@ -189,15 +191,16 @@ local function _onUpgradePopup(popupInfo)
         end
         local count = #_items
         if count == 0 then
-            Speech.say("Unit upgrade. No units available.", false)
+            Speech.speakQueued("Unit upgrade. No units available.")
             return
         end
+        HandlerStack.push(_handler)
         -- If exactly one upgradeable unit, auto-select it.
         if count == 1 then
             _selectUnit(_items[1])
             return
         end
-        Speech.say("Unit upgrade. " .. tostring(count) .. " units available.", false)
+        Speech.speakQueued("Unit upgrade. " .. tostring(count) .. " units available.")
         _announce()
     end)
     if not ok then
@@ -205,5 +208,6 @@ local function _onUpgradePopup(popupInfo)
     end
 end
 Events.SerialEventGameMessagePopup.Add(_onUpgradePopup)
+HandlerStack.install()
 
 print("ACCESSIBILITY: UnitUpgradeAccess loaded.")

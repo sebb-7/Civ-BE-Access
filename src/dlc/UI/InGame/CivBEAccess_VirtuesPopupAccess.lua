@@ -7,6 +7,7 @@ if CivBEAccess_VirtuesPopupAccess then return end
 CivBEAccess_VirtuesPopupAccess = true
 
 include("CivBEAccess_Speech")
+include("CivBEAccess_HandlerStack")
 
 local _virtues = {}   -- { id, name, isRegular }
 local _cursor  = 1
@@ -54,96 +55,86 @@ end
 
 local function _announceVirtue()
     if #_virtues == 0 then
-        Speech.say("No virtues available.", true)
+        Speech.speakInterrupt("No virtues available.")
         return
     end
     local v   = _virtues[_cursor]
     local pos = tostring(_cursor) .. " of " .. tostring(#_virtues)
-    Speech.say(pos .. ". " .. v.name, true)
+    Speech.speakInterrupt(pos .. ". " .. v.name)
 end
 
--- ── Replace InputHandler with navigation-aware version ───────────────────────
-local _origInput = InputHandler
-local function _onInput(uiMsg, wParam, lParam)
-    if uiMsg ~= KeyEvents.KeyDown then
-        if _origInput then return _origInput(uiMsg, wParam, lParam) end
-        return false
-    end
-
-    local nk = tonumber(wParam) or -1
-
-    -- If the confirm popup is visible, Enter confirms, Escape cancels it.
-    local confirmVisible = not Controls.ConfirmPopup:IsHidden()
-    if confirmVisible then
-        if nk == 13 or nk == 102 or wParam == Keys.VK_RETURN then
-            if _pending then
-                local ok, err = pcall(function()
-                    Network.SendUpdatePolicies(_pending.id, _pending.isRegular, true)
-                    Events.AudioPlay2DSound("AS2D_INTERFACE_POLICY_CONFIRM")
-                end)
-                if not ok then
-                    print("ACCESSIBILITY: ERROR VirtuesPopup confirm: " .. tostring(err))
+-- ── Handler ───────────────────────────────────────────────────────────────────
+local _handler = {
+    name             = "VirtuesPopup",
+    capturesAllInput = true,
+    passthroughKeys  = { [27] = true },   -- VK_ESCAPE passes through when confirm not visible
+    handleKey        = function(self, nk, ctrl, shift, alt)
+        -- If the confirm popup is visible, Enter confirms, Escape cancels it.
+        local confirmVisible = not Controls.ConfirmPopup:IsHidden()
+        if confirmVisible then
+            if nk == 13 or nk == Keys.VK_RETURN then
+                if _pending then
+                    local ok, err = pcall(function()
+                        Network.SendUpdatePolicies(_pending.id, _pending.isRegular, true)
+                        Events.AudioPlay2DSound("AS2D_INTERFACE_POLICY_CONFIRM")
+                    end)
+                    if not ok then
+                        print("ACCESSIBILITY: ERROR VirtuesPopup confirm: " .. tostring(err))
+                    end
+                    _pending = nil
                 end
+                pcall(HideConfirmInteraction)
+                return true
+            elseif nk == Keys.VK_ESCAPE then
                 _pending = nil
+                pcall(HideConfirmInteraction)
+                return true
             end
-            pcall(HideConfirmInteraction)
-            return true
-        elseif wParam == Keys.VK_ESCAPE then
-            _pending = nil
-            pcall(HideConfirmInteraction)
-            return true
+            return true   -- swallow other keys while confirm is up
         end
-        return true
-    end
 
-    -- Normal navigation
-    -- Up / Left: previous
-    if wParam == Keys.VK_UP or wParam == Keys.VK_LEFT then
-        if #_virtues > 0 then
-            _cursor = ((_cursor - 2) % #_virtues) + 1
-            _announceVirtue()
-        end
-        return true
-    end
-
-    -- Down / Right: next
-    if wParam == Keys.VK_DOWN or wParam == Keys.VK_RIGHT then
-        if #_virtues > 0 then
-            _cursor = (_cursor % #_virtues) + 1
-            _announceVirtue()
-        end
-        return true
-    end
-
-    -- Enter: select
-    if nk == 13 or nk == 102 or wParam == Keys.VK_RETURN then
-        if #_virtues > 0 then
-            local v = _virtues[_cursor]
-            _pending = v
-            Speech.say("Select " .. v.name .. ". Press Enter to confirm.", true)
-            if v.isRegular then
-                pcall(OnVirtueClicked, v.id)
-            else
-                pcall(OnVirtueRootClicked, v.id)
+        -- Up / Left: previous
+        if nk == Keys.VK_UP or nk == Keys.VK_LEFT then
+            if #_virtues > 0 then
+                _cursor = ((_cursor - 2) % #_virtues) + 1
+                _announceVirtue()
             end
+            return true
         end
-        return true
-    end
 
-    -- Escape: close
-    if wParam == Keys.VK_ESCAPE then
-        if _origInput then return _origInput(uiMsg, wParam, lParam) end
+        -- Down / Right: next
+        if nk == Keys.VK_DOWN or nk == Keys.VK_RIGHT then
+            if #_virtues > 0 then
+                _cursor = (_cursor % #_virtues) + 1
+                _announceVirtue()
+            end
+            return true
+        end
+
+        -- Enter: select (triggers confirm popup)
+        if nk == 13 or nk == Keys.VK_RETURN then
+            if #_virtues > 0 then
+                local v = _virtues[_cursor]
+                _pending = v
+                Speech.speakInterrupt("Select " .. v.name .. ". Press Enter to confirm.")
+                if v.isRegular then
+                    pcall(OnVirtueClicked, v.id)
+                else
+                    pcall(OnVirtueRootClicked, v.id)
+                end
+            end
+            return true
+        end
+
+        -- Escape: pass through to engine close
+        if nk == Keys.VK_ESCAPE then
+            HandlerStack.pop("VirtuesPopup")
+            return false
+        end
+
         return false
-    end
-
-    if _origInput then return _origInput(uiMsg, wParam, lParam) end
-    return true
-end
-
-function InputHandler(uiMsg, wParam, lParam)
-    return _onInput(uiMsg, wParam, lParam)
-end
-ContextPtr:SetInputHandler(InputHandler)
+    end,
+}
 
 -- ── Announce on popup show ────────────────────────────────────────────────────
 local function _onVirtuesPopup(popupInfo)
@@ -152,16 +143,18 @@ local function _onVirtuesPopup(popupInfo)
         _buildVirtues()
         local count = #_virtues
         if count == 0 then
-            Speech.say("Choose virtue. Nothing available.", false)
+            Speech.speakQueued("Choose virtue. Nothing available.")
             return
         end
-        Speech.say("Choose virtue. " .. tostring(count) .. " available.", false)
+        Speech.speakQueued("Choose virtue. " .. tostring(count) .. " available.")
         _announceVirtue()
     end)
     if not ok then
         print("ACCESSIBILITY: ERROR VirtuesPopup show: " .. tostring(err))
     end
+    HandlerStack.push(_handler)
 end
 Events.SerialEventGameMessagePopup.Add(_onVirtuesPopup)
+HandlerStack.install()
 
 print("ACCESSIBILITY: VirtuesPopupAccess loaded.")

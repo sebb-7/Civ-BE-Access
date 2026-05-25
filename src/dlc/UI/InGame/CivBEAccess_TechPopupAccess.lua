@@ -12,6 +12,7 @@ if CivBEAccess_TechPopupAccess then return end
 CivBEAccess_TechPopupAccess = true
 
 include("CivBEAccess_Speech")
+include("CivBEAccess_HandlerStack")
 
 local g_techs  = {}   -- { id, name, turns, iValue }
 local g_cursor = 1
@@ -64,7 +65,7 @@ end
 -- ── Announce current tech slot ────────────────────────────────────────────────
 local function _announceTech()
     if #g_techs == 0 then
-        Speech.say("No technologies available.", false)
+        Speech.speakQueued("No technologies available.")
         return
     end
     local t = g_techs[g_cursor]
@@ -73,7 +74,7 @@ local function _announceTech()
     if t.turns and t.turns > 0 then
         info = info .. ". " .. tostring(t.turns) .. " turns"
     end
-    Speech.say(pos .. ". " .. info .. ".", true)
+    Speech.speakInterrupt(pos .. ". " .. info .. ".")
 end
 
 -- ── Select the focused tech ───────────────────────────────────────────────────
@@ -86,56 +87,50 @@ local function _selectCurrent()
     end
 end
 
-local function _vkWp(w)
-    return tonumber(w) or w
-end
+-- ── Handler ───────────────────────────────────────────────────────────────────
+local _handler = {
+    name             = "TechPopup",
+    capturesAllInput = true,
+    passthroughKeys  = { [27] = true },   -- VK_ESCAPE passes through to engine close
+    handleKey        = function(self, nk, ctrl, shift, alt)
+        -- Up / Left: previous
+        local isUp = (nk == Keys.VK_UP)
+        local isLf = (nk == Keys.VK_LEFT)
 
--- ── Override the existing InputHandler (it only handles Escape) ───────────────
-local _origInput = InputHandler
-local function _onInput(uiMsg, wParam, lParam)
-    if uiMsg ~= KeyEvents.KeyDown then
-        if _origInput then return _origInput(uiMsg, wParam, lParam) end
+        -- Down / Right: next
+        local isDn = (nk == Keys.VK_DOWN)
+        local isRt = (nk == Keys.VK_RIGHT)
+
+        -- Enter
+        local isEnter = (nk == 13) or (nk == Keys.VK_RETURN)
+
+        if isUp or isLf then
+            if #g_techs > 0 then
+                g_cursor = ((g_cursor - 2) % #g_techs) + 1
+                _announceTech()
+            end
+            return true
+        elseif isDn or isRt then
+            if #g_techs > 0 then
+                g_cursor = (g_cursor % #g_techs) + 1
+                _announceTech()
+            end
+            return true
+        elseif isEnter then
+            _selectCurrent()
+            HandlerStack.pop("TechPopup")
+            return true
+        end
+
+        -- Escape: pass through (passthroughKeys handles it)
+        if nk == Keys.VK_ESCAPE then
+            HandlerStack.pop("TechPopup")
+            return false
+        end
+
         return false
-    end
-
-    local wp = _vkWp(wParam)
-
-    -- Up / Left: previous
-    local isUp = (wParam == Keys.VK_UP)
-    local isLf = (wParam == Keys.VK_LEFT)
-
-    -- Down / Right: next
-    local isDn = (wParam == Keys.VK_DOWN)
-    local isRt = (wParam == Keys.VK_RIGHT)
-
-    -- Enter
-    local isEnter = (wp == 13) or (wp == 102) or (wParam == Keys.VK_RETURN)
-
-    if isUp or isLf then
-        if #g_techs > 0 then
-            g_cursor = ((g_cursor - 2) % #g_techs) + 1
-            _announceTech()
-        end
-        return true
-    elseif isDn or isRt then
-        if #g_techs > 0 then
-            g_cursor = (g_cursor % #g_techs) + 1
-            _announceTech()
-        end
-        return true
-    elseif isEnter then
-        _selectCurrent()
-        return true
-    end
-
-    if _origInput then return _origInput(uiMsg, wParam, lParam) end
-    return true
-end
-
-function InputHandler(uiMsg, wParam, lParam)
-    return _onInput(uiMsg, wParam, lParam)
-end
-ContextPtr:SetInputHandler(InputHandler)
+    end,
+}
 
 -- ── Hook the same popup event to announce on show ─────────────────────────────
 -- Registers AFTER TechPopup's OnDisplay because the include runs later in the
@@ -151,18 +146,20 @@ local function _onSerialEvent(popupInfo)
         _buildTechList()
         local count = #g_techs
         if count == 0 then
-            Speech.say("Choose research. No technologies available.", false)
+            Speech.speakQueued("Choose research. No technologies available.")
             return
         end
         local mode = (popupInfo.Type == ButtonPopupTypes.BUTTONPOPUP_CHOOSE_TECH_TO_STEAL)
                      and "Steal technology. " or "Choose research. "
-        Speech.say(mode .. tostring(count) .. " options. Arrow keys to browse, Enter to select.", false)
+        Speech.speakQueued(mode .. tostring(count) .. " options. Arrow keys to browse, Enter to select.")
         _announceTech()
     end)
     if not ok then
         print("ACCESSIBILITY: ERROR TechPopup show handler: " .. tostring(err))
     end
+    HandlerStack.push(_handler)
 end
 Events.SerialEventGameMessagePopup.Add(_onSerialEvent)
+HandlerStack.install()
 
 print("ACCESSIBILITY: TechPopup keyboard nav registered.")
