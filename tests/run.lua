@@ -27,19 +27,25 @@ function include(name)
 end
 
 -- ── Polyfill: tolk ────────────────────────────────────────────────────────────
-local _spoken = {}
+-- _spoken and _civbeaccess_speak are globals (not locals) so that sub-files
+-- loaded via dofile() can reset them with `_spoken = {}` and share the same
+-- table reference that tolk.speak appends to.  A local upvalue would be
+-- captured at closure-creation time and never see the sub-file's reassignment.
+_spoken = {}
 tolk = {
     speak   = function(text, interrupt)
+        if not _spoken then _spoken = {} end
         _spoken[#_spoken + 1] = { kind = "speak", text = text, interrupt = interrupt }
     end,
     silence = function()
+        if not _spoken then _spoken = {} end
         _spoken[#_spoken + 1] = { kind = "silence" }
     end,
 }
 
 -- ── Polyfill: CivBEAccess C library ──────────────────────────────────────────
 -- Simulates the global injected by civbeaccess_lib.c.
-local _civbeaccess_speak = {}
+_civbeaccess_speak = {}
 CivBEAccess = {
     GetVersion    = function() return "1.0" end,
     IsProxyLoaded = function() return true end,
@@ -49,6 +55,7 @@ CivBEAccess = {
         return CivBEAccess._tick
     end,
     SpeakDirect   = function(text, interrupt)
+        if not _civbeaccess_speak then _civbeaccess_speak = {} end
         _civbeaccess_speak[#_civbeaccess_speak + 1] = { text = text, interrupt = interrupt }
     end,
     GetClipboardText = function() return nil end,   -- not exercised offline
@@ -517,9 +524,22 @@ ContextPtr.SetUpdate = function(_, fn) _update_fn = fn end
 ContextPtr.ClearUpdate = function() _update_fn = nil end
 include("CivBEAccess_MainMenu")
 
+-- Pump deferred frame callbacks until none remain.
+-- MainMenu chains _deferFrames calls (4 + 3 + 3 = 10 frames total across three
+-- nested defers), each call replacing _update_fn.  A single pump would only
+-- decrement the first counter and return before anything fires.
+local function pump_updates(limit)
+    local n = 0
+    while _update_fn and n < (limit or 30) do
+        local fn = _update_fn
+        fn(0)
+        n = n + 1
+    end
+end
+
 _spoken = {}
 ShowHideHandler(false, false)
-if _update_fn then _update_fn(0) end
+pump_updates()
 expect("show announces accessibility",  _spoken[1] ~= nil and _spoken[1].text:find("Accessibility ready"))
 expect("show speaks first button",      _spoken[2] ~= nil and _spoken[2].text == "Single Player")
 

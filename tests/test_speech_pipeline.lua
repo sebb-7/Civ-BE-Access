@@ -21,6 +21,14 @@ if tolk == nil then
     }
 end
 
+-- Restore Speech.say to the real module implementation.
+-- test_messagebuffer.lua stubs Speech.say then reloads MessageBuffer, leaving
+-- Speech.say as an MB-wrapper that calls the stub (which writes to _say_log,
+-- not _spoken).  The shim tests below need the real routing path.
+Speech.say = function(text, interrupt)
+    return SpeakAccessible(text, { interrupt = interrupt == true }) ~= false
+end
+
 -- Ensure mute is off at start
 Speech.setMuted(false)
 
