@@ -111,7 +111,7 @@ local function _onUnitSelectionChanged(playerID, unitID, hexX, hexY, bSelected, 
             msg = msg .. ". " .. tostring(hp) .. "/" .. tostring(maxHp) .. " HP"
         end
 
-        Speech.say(msg, true)
+        Speech.speakInterrupt(msg)
     end)
     if not ok then
         _logDev("ERROR UnitSelectionChanged: " .. tostring(err))
@@ -134,7 +134,7 @@ local function _onBuildFinished(playerID, cityID, buildingType, plotX, plotY, bG
 
         local msg = builtName .. " complete"
         if cityName ~= "" then msg = msg .. " in " .. cityName end
-        Speech.say(msg, false)
+        Speech.speakQueued(msg)
     end)
     if not ok then
         _logDev("ERROR BuildFinished: " .. tostring(err))
@@ -151,7 +151,7 @@ local function _onCityCaptureComplete(ownerID, plotX, plotY, playerID, cityID, b
         local player   = Players[playerID]
         local city     = player and player:GetCityByID(cityID)
         local cityName = city and city:GetName() or "city"
-        Speech.say("Captured " .. cityName, false)
+        Speech.speakQueued("Captured " .. cityName)
     end)
     if not ok then
         _logDev("ERROR CityCaptureComplete: " .. tostring(err))
@@ -168,7 +168,7 @@ local function _onGameplayAlert(message)
         -- message may be a raw text key or already-localised string
         local text = Locale.ConvertTextKey(message)
         if not text or text == "" then text = message end
-        Speech.say(text, false)
+        Speech.speakQueued(text)
     end)
     if not ok then
         _logDev("ERROR GameplayAlertMessage: " .. tostring(err))

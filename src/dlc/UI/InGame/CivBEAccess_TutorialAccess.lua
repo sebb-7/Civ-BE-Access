@@ -111,7 +111,7 @@ local function _move(delta)
     local hi = _proceed_slot()
     if nav_focus < 1 then nav_focus = hi end
     if nav_focus > hi then nav_focus = 1 end
-    Speech.say(_describe_focus_for_speech(), false)
+    Speech.speakQueued(_describe_focus_for_speech())
 end
 
 local function _activate()
@@ -122,7 +122,7 @@ local function _activate()
         end
         return true
     end
-    Speech.say(_describe_focus_for_speech(), false)
+    Speech.speakQueued(_describe_focus_for_speech())
     return true
 end
 

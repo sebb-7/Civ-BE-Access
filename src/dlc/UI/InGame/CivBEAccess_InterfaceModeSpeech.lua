@@ -9,11 +9,10 @@ pcall(function()
     Events.InterfaceModeChanged.Add(function(_oldMode, newMode)
         if not InterfaceModeTypes or newMode == nil then return end
         if newMode == InterfaceModeTypes.INTERFACEMODE_MOVE_CITY then
-            Speech.say(
+            Speech.speakQueued(
                 "Move aquatic city project. Hover or move the mouse to an adjacent valid coast hex, "
                 .. "click to confirm, or use the game plot controls shown on screen. "
-                .. "Escape cancels.",
-                false
+                .. "Escape cancels."
             )
         end
     end)

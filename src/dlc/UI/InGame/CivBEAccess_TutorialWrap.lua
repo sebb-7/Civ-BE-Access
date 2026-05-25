@@ -27,7 +27,7 @@ local function _announce()
     local step  = _acc_tutorial_step()
     local text  = title
     if step ~= "" then text = text .. ". " .. step end
-    Speech.say(text, false)
+    Speech.speakQueued(text)
 end
 
 -- Wrap ShowWindow: fires when popup first appears.
