@@ -26,6 +26,7 @@ include("CivBEAccess_PluralRules")
 include("CivBEAccess_Nav")
 include("CivBEAccess_Shared")
 include("CivBEAccess_WorldMapAnnounce")
+include("CivBEAccess_HandlerStack")
 TRACE_LOAD("CityView")
 
 -- Locale-aware singular/plural helper using PluralRules.
@@ -258,13 +259,76 @@ local function _speakPanel(announce_panel_name)
     elseif _panel == 5 then
         body = _buildGrowth(c)
     end
-    Speech.say(heading .. body, true)
+    Speech.speakInterrupt(heading .. body)
 end
 
 local function _speakCity()
     _panel = 1
     _speakPanel(false)
 end
+
+-- ── handler table ─────────────────────────────────────────────────────────────
+
+local _handler = {
+    name             = "CityView",
+    capturesAllInput = true,
+
+    onDeactivate = function(self)
+        CivBEAccess_Shared.set("acc_city_screen_visible", false)
+        CivBEAccess_WorldMapAnnounce.afterOverlayHide("city")
+    end,
+
+    handleKey = function(self, nk, ctrl, shift, alt)
+        -- Slash: re-announce current panel
+        if KeyIsSlash(nk) then
+            _speakPanel(true)
+            return true
+        end
+
+        -- Left arrow: previous city
+        if KeyIsLeft(nk) then
+            _panel = 1
+            pcall(function() Game.DoControl(GameInfoTypes.CONTROL_PREVCITY) end)
+            -- OnEnterCityScreen fires automatically when the city changes.
+            return true
+        end
+
+        -- Right arrow: next city
+        if KeyIsRight(nk) then
+            _panel = 1
+            pcall(function() Game.DoControl(GameInfoTypes.CONTROL_NEXTCITY) end)
+            return true
+        end
+
+        -- Up arrow: previous panel (Nav.next wraps with skip support)
+        if KeyIsUp(nk) then
+            local newIdx = Nav.next(_panelItems, _panel, -1, _alwaysNav)
+            if newIdx then _panel = _panelItems[newIdx] end
+            _speakPanel(true)
+            return true
+        end
+
+        -- Down arrow: next panel (Nav.next wraps with skip support)
+        if KeyIsDown(nk) then
+            local newIdx = Nav.next(_panelItems, _panel, 1, _alwaysNav)
+            if newIdx then _panel = _panelItems[newIdx] end
+            _speakPanel(true)
+            return true
+        end
+
+        -- Number keys 1-5: jump directly to panel
+        local numKey = nil
+        if nk >= 49 and nk <= 53 then numKey = nk - 48 end   -- keyboard 1-5
+        if nk >= 97 and nk <= 101 then numKey = nk - 96 end  -- numpad 1-5
+        if numKey and numKey >= 1 and numKey <= PANEL_COUNT then
+            _panel = numKey
+            _speakPanel(true)
+            return true
+        end
+
+        return false  -- capturesAllInput swallows unhandled
+    end,
+}
 
 -- ── Wrap OnEnterCityScreen ────────────────────────────────────────────────────
 local _origEnterCity = OnEnterCityScreen
@@ -277,6 +341,7 @@ function OnEnterCityScreen()
             print("ACCESSIBILITY: ERROR CityView origEnterCity: " .. tostring(err))
         end
     end
+    HandlerStack.push(_handler)
     -- Small defer so the city UI has settled before reading stats.
     local _waited = 0
     ContextPtr:SetUpdate(function(dt)
@@ -288,76 +353,9 @@ function OnEnterCityScreen()
     end)
 end
 
--- ── Wrap InputHandler ─────────────────────────────────────────────────────────
-local _origInput = InputHandler
-local function _onInput(uiMsg, wParam, lParam)
-    if uiMsg ~= KeyEvents.KeyDown then
-        if _origInput then return _origInput(uiMsg, wParam, lParam) end
-        return false
-    end
-
-    local nk = KeyNorm(wParam)
-
-    -- Slash: re-announce current panel
-    if KeyIsSlash(nk) then
-        _speakPanel(true)
-        return true
-    end
-
-    -- Left arrow: previous city
-    if KeyIsLeft(nk) then
-        _panel = 1
-        pcall(function() Game.DoControl(GameInfoTypes.CONTROL_PREVCITY) end)
-        -- OnEnterCityScreen fires automatically when the city changes.
-        return true
-    end
-
-    -- Right arrow: next city
-    if KeyIsRight(nk) then
-        _panel = 1
-        pcall(function() Game.DoControl(GameInfoTypes.CONTROL_NEXTCITY) end)
-        return true
-    end
-
-    -- Up arrow: previous panel (Nav.next wraps with skip support)
-    if KeyIsUp(nk) then
-        local newIdx = Nav.next(_panelItems, _panel, -1, _alwaysNav)
-        if newIdx then _panel = _panelItems[newIdx] end
-        _speakPanel(true)
-        return true
-    end
-
-    -- Down arrow: next panel (Nav.next wraps with skip support)
-    if KeyIsDown(nk) then
-        local newIdx = Nav.next(_panelItems, _panel, 1, _alwaysNav)
-        if newIdx then _panel = _panelItems[newIdx] end
-        _speakPanel(true)
-        return true
-    end
-
-    -- Number keys 1-5: jump directly to panel
-    local numKey = nil
-    if nk >= 49 and nk <= 53 then numKey = nk - 48 end   -- keyboard 1-5
-    if nk >= 97 and nk <= 101 then numKey = nk - 96 end  -- numpad 1-5
-    if numKey and numKey >= 1 and numKey <= PANEL_COUNT then
-        _panel = numKey
-        _speakPanel(true)
-        return true
-    end
-
-    if _origInput then return _origInput(uiMsg, wParam, lParam) end
-    return false
-end
-
-function InputHandler(uiMsg, wParam, lParam)
-    return _onInput(uiMsg, wParam, lParam)
-end
-ContextPtr:SetInputHandler(InputHandler)
-
 if Events and Events.SerialEventExitCityScreen and Events.SerialEventExitCityScreen.Add then
     Events.SerialEventExitCityScreen.Add(function()
-        CivBEAccess_Shared.set("acc_city_screen_visible", false)
-        CivBEAccess_WorldMapAnnounce.afterOverlayHide("city")
+        HandlerStack.pop("CityView")
     end)
 end
 

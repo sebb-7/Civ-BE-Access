@@ -16,6 +16,7 @@ include("CivBEAccess_Shared")
 include("CivBEAccess_Keys")
 include("CivBEAccess_WorldMapAnnounce")
 include("CivBEAccess_OverlayRouting")
+include("CivBEAccess_HandlerStack")
 TRACE_LOAD("TechTree")
 
 -- Key constants now come from CivBEAccess_Keys.lua which has the correct CivBE values
@@ -239,68 +240,14 @@ local _TECH_INTRO_FMT =
         .. "with the keyboard. Use the mouse or on-screen controls for affinity filters or to browse "
         .. "the whole web visually. Up, Down or W moves in this list. Enter researches. Escape closes."
 
-local _origInput = InputHandler
-local function _onInput(uiMsg, wParam, lParam)
-    if uiMsg ~= KeyEvents.KeyDown then
-        if _origInput then return _origInput(uiMsg, wParam, lParam) end
-        return false
-    end
+-- ── handler table ─────────────────────────────────────────────────────────────
 
-    if not _webVisibleForInput() then
-        if _origInput then return _origInput(uiMsg, wParam, lParam) end
-        return false
-    end
+local _handler = {
+    name             = "TechTree",
+    capturesAllInput = true,
 
-    TRACE_KEY("TechTree", wParam)
-
-    -- Use documented API: Keys.VK_* constants, verified against game's own code
-    local isUp    = _arrowUpLike(wParam)
-    local isDown  = _arrowDnLike(wParam)
-    local nk = KeyNorm(wParam)
-    local isEnter = (wParam == Keys.VK_RETURN) or nk == 13 or KeyIsEnter(nk)
-    local isEsc   = (wParam == Keys.VK_ESCAPE)
-
-    if isUp then
-        _move(-1)
-        return true
-    end
-
-    if isDown then
-        _move(1)
-        return true
-    end
-
-    if isEnter then
-        _selectFocused()
-        return true
-    end
-
-    if isEsc then
-        if _origInput then return _origInput(uiMsg, wParam, lParam) end
-        return false
-    end
-
-    -- Swallow all other keys so they don't reach WorldView
-    if _origInput then return _origInput(uiMsg, wParam, lParam) end
-    return true
-end
-
-function InputHandler(uiMsg, wParam, lParam)
-    return _onInput(uiMsg, wParam, lParam)
-end
-
-ContextPtr:SetInputHandler(InputHandler)
-
-local _origTechShowHide = ShowHideHandler
-function ShowHideHandler(bIsHide, bIsInit)
-    if _origTechShowHide then
-        pcall(_origTechShowHide, bIsHide, bIsInit)
-    end
-    if bIsInit then
-        return
-    end
-    CivBEAccess_Shared.set("acc_tech_web_visible", not bIsHide)
-    if not bIsHide then
+    onActivate = function(self)
+        CivBEAccess_Shared.set("acc_tech_web_visible", true)
         if CivBEAccess_OverlayRouting and CivBEAccess_OverlayRouting.closeOtherPopupsExcept then
             pcall(function()
                 CivBEAccess_OverlayRouting.closeOtherPopupsExcept(
@@ -312,19 +259,63 @@ function ShowHideHandler(bIsHide, bIsInit)
         local ok, err = pcall(function()
             _rebuildSelectable()
             if #_acc_techs == 0 then
-                Speech.say(_TECH_INTRO_UNAVAILABLE, false)
+                Speech.speakQueued(_TECH_INTRO_UNAVAILABLE)
             else
-                Speech.say(string.format(_TECH_INTRO_FMT, #_acc_techs), false)
+                Speech.speakQueued(string.format(_TECH_INTRO_FMT, #_acc_techs))
                 _announceFocusedTech()
             end
         end)
         if not ok then
             print("ACCESSIBILITY: ERROR TechTree SHOW speech: " .. tostring(err))
         end
-    else
+    end,
+
+    onDeactivate = function(self)
+        CivBEAccess_Shared.set("acc_tech_web_visible", false)
         TRACE("TechTree", "HIDE", "via ShowHideHandler")
         CivBEAccess_WorldMapAnnounce.afterOverlayHide("tech_web")
+    end,
+
+    handleKey = function(self, nk, ctrl, shift, alt)
+        TRACE_KEY("TechTree", nk)
+
+        -- Use documented API: Keys.VK_* constants, verified against game's own code
+        local isUp    = _arrowUpLike(nk)
+        local isDown  = _arrowDnLike(nk)
+        local isEnter = (nk == Keys.VK_RETURN) or nk == 13 or KeyIsEnter(nk)
+
+        if isUp then
+            _move(-1)
+            return true
+        end
+
+        if isDown then
+            _move(1)
+            return true
+        end
+
+        if isEnter then
+            _selectFocused()
+            return true
+        end
+
+        return false  -- capturesAllInput swallows unhandled; Escape passes through engine
+    end,
+}
+
+-- ── show/hide ─────────────────────────────────────────────────────────────────
+
+local _origTechShowHide = ShowHideHandler
+function ShowHideHandler(bIsHide, bIsInit)
+    if _origTechShowHide then
+        local ok, err = pcall(_origTechShowHide, bIsHide, bIsInit)
+        if not ok then
+            print("ACCESSIBILITY: ERROR TechTree ShowHideHandler: " .. tostring(err))
+        end
     end
+    if bIsInit then return end
+    if not bIsHide then HandlerStack.push(_handler)
+    else                HandlerStack.pop("TechTree") end
 end
 ContextPtr:SetShowHideHandler(ShowHideHandler)
 

@@ -10,6 +10,7 @@ include("CivBEAccess_Speech")
 include("CivBEAccess_Keys")
 include("CivBEAccess_Shared")
 include("CivBEAccess_OverlayRouting")
+include("CivBEAccess_HandlerStack")
 TRACE_LOAD("MilOverview")
 
 local g_units = {}   -- list of cached unit snapshots; rebuilt on show
@@ -121,21 +122,17 @@ local function _cell()
 end
 
 local function _speak()
-    Speech.say(_cell(), true)
+    Speech.speakInterrupt(_cell())
     TRACE("MilOverview", "CELL", "row=%d col=%d", g_row, g_col)
 end
 
--- ── show/hide ─────────────────────────────────────────────────────────────────
+-- ── handler table ─────────────────────────────────────────────────────────────
 
-local _origShow = ShowHideHandler
-function ShowHideHandler(bIsHide, bInitState)
-    if _origShow then
-        local ok, err = pcall(_origShow, bIsHide, bInitState)
-        if not ok then
-            print("ACCESSIBILITY: ERROR MilOverview ShowHideHandler: " .. tostring(err))
-        end
-    end
-    if not bIsHide then
+local _handler = {
+    name             = "MilOverview",
+    capturesAllInput = true,
+
+    onActivate = function(self)
         if CivBEAccess_OverlayRouting and CivBEAccess_OverlayRouting.closeOtherPopupsExcept then
             pcall(function()
                 CivBEAccess_OverlayRouting.closeOtherPopupsExcept(
@@ -148,81 +145,87 @@ function ShowHideHandler(bIsHide, bInitState)
         end
         TRACE("MilOverview", "SHOW", "units=%d", #g_units)
         if #g_units > 0 then
-            Speech.say("Military overview. " .. tostring(#g_units) .. " units."
-                .. " Up and Down for rows. Left and Right for columns. Enter to jump to unit.", false)
+            Speech.speakQueued("Military overview. " .. tostring(#g_units) .. " units."
+                .. " Up and Down for rows. Left and Right for columns. Enter to jump to unit.")
             _speak()
         else
-            Speech.say("Military overview. No units.", false)
+            Speech.speakQueued("Military overview. No units.")
         end
-    else
+    end,
+
+    onDeactivate = function(self)
+        g_units = {}
         TRACE("MilOverview", "HIDE", "ok")
+    end,
+
+    handleKey = function(self, nk, ctrl, shift, alt)
+        TRACE_KEY("MilOverview", nk)
+
+        -- Up: previous row
+        if KeyIsUp(nk) then
+            if #g_units == 0 then return true end
+            g_row = ((g_row - 2) % #g_units) + 1
+            _speak()
+            return true
+        end
+        -- Down: next row
+        if KeyIsDown(nk) then
+            if #g_units == 0 then return true end
+            g_row = (g_row % #g_units) + 1
+            _speak()
+            return true
+        end
+        -- Left: previous column
+        if KeyIsLeft(nk) then
+            g_col = ((g_col - 2) % #COL_DEFS) + 1
+            _speak()
+            return true
+        end
+        -- Right: next column
+        if KeyIsRight(nk) then
+            g_col = (g_col % #COL_DEFS) + 1
+            _speak()
+            return true
+        end
+        -- Slash: re-read current cell
+        if KeyIsSlash(nk) then
+            _speak()
+            return true
+        end
+        -- Enter: jump to unit on world map
+        if KeyIsEnter(nk) then
+            if #g_units > 0 then
+                local u = g_units[g_row]
+                local ok, err = pcall(function()
+                    UI.LookAt(Map.GetPlot(u.x, u.y), 0)
+                    Events.SerialEventUnitFlagSelected(u.owner, u.id)
+                end)
+                if not ok then
+                    print("ACCESSIBILITY: ERROR MilOverview jump: " .. tostring(err))
+                end
+                Speech.speakInterrupt("Jumped to " .. u.name .. ".")
+            end
+            return true
+        end
+
+        return false  -- capturesAllInput swallows unhandled
+    end,
+}
+
+-- ── show/hide ─────────────────────────────────────────────────────────────────
+
+local _origShow = ShowHideHandler
+function ShowHideHandler(bIsHide, bInitState)
+    if _origShow then
+        local ok, err = pcall(_origShow, bIsHide, bInitState)
+        if not ok then
+            print("ACCESSIBILITY: ERROR MilOverview ShowHideHandler: " .. tostring(err))
+        end
     end
+    if bInitState then return end
+    if not bIsHide then HandlerStack.push(_handler)
+    else                HandlerStack.pop("MilOverview") end
 end
 ContextPtr:SetShowHideHandler(ShowHideHandler)
-
--- ── input handler ─────────────────────────────────────────────────────────────
-
-local _origInput = InputHandler
-function InputHandler(uiMsg, wParam, lParam)
-    if uiMsg ~= KeyEvents.KeyDown then
-        if _origInput then return _origInput(uiMsg, wParam, lParam) end
-        return false
-    end
-
-    TRACE_KEY("MilOverview", wParam)
-
-    local nk = KeyNorm(wParam)
-
-    -- Up: previous row
-    if KeyIsUp(nk) then
-        if #g_units == 0 then return true end
-        g_row = ((g_row - 2) % #g_units) + 1
-        _speak()
-        return true
-    end
-    -- Down: next row
-    if KeyIsDown(nk) then
-        if #g_units == 0 then return true end
-        g_row = (g_row % #g_units) + 1
-        _speak()
-        return true
-    end
-    -- Left: previous column
-    if KeyIsLeft(nk) then
-        g_col = ((g_col - 2) % #COL_DEFS) + 1
-        _speak()
-        return true
-    end
-    -- Right: next column
-    if KeyIsRight(nk) then
-        g_col = (g_col % #COL_DEFS) + 1
-        _speak()
-        return true
-    end
-    -- Slash: re-read current cell
-    if KeyIsSlash(nk) then
-        _speak()
-        return true
-    end
-    -- Enter: jump to unit on world map
-    if KeyIsEnter(nk) then
-        if #g_units > 0 then
-            local u = g_units[g_row]
-            local ok, err = pcall(function()
-                UI.LookAt(Map.GetPlot(u.x, u.y), 0)
-                Events.SerialEventUnitFlagSelected(u.owner, u.id)
-            end)
-            if not ok then
-                print("ACCESSIBILITY: ERROR MilOverview jump: " .. tostring(err))
-            end
-            Speech.say("Jumped to " .. u.name .. ".", true)
-        end
-        return true
-    end
-
-    if _origInput then return _origInput(uiMsg, wParam, lParam) end
-    return false
-end
-ContextPtr:SetInputHandler(InputHandler)
 
 TRACE("MilOverview", "INIT", "registered")

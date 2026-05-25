@@ -10,6 +10,7 @@ include("CivBEAccess_Speech")
 include("CivBEAccess_Keys")
 include("CivBEAccess_Shared")
 include("CivBEAccess_OverlayRouting")
+include("CivBEAccess_HandlerStack")
 TRACE_LOAD("EconOverview")
 
 -- City userdata must not be cached: raze/found/turn updates can invalidate handles
@@ -167,21 +168,17 @@ local function _cell()
 end
 
 local function _speak()
-	Speech.say(_cell(), true)
+	Speech.speakInterrupt(_cell())
 	TRACE("EconOverview", "CELL", "row=%d col=%d", g_row, g_col)
 end
 
--- ── show/hide ─────────────────────────────────────────────────────────────────
+-- ── handler table ─────────────────────────────────────────────────────────────
 
-local _origShow = ShowHideHandler
-function ShowHideHandler(bIsHide, bInitState)
-	if _origShow then
-		local ok, err = pcall(_origShow, bIsHide, bInitState)
-		if not ok then
-			print("ACCESSIBILITY: ERROR EconOverview ShowHideHandler: " .. tostring(err))
-		end
-	end
-	if not bIsHide then
+local _handler = {
+	name             = "EconOverview",
+	capturesAllInput = true,
+
+	onActivate = function(self)
 		if CivBEAccess_OverlayRouting and CivBEAccess_OverlayRouting.closeOtherPopupsExcept then
 			pcall(function()
 				CivBEAccess_OverlayRouting.closeOtherPopupsExcept(
@@ -194,92 +191,98 @@ function ShowHideHandler(bIsHide, bInitState)
 		end
 		TRACE("EconOverview", "SHOW", "cities=%d", #g_cityIds)
 		if #g_cityIds > 0 then
-			Speech.say("Economic overview. " .. tostring(#g_cityIds) .. " cities."
-				.. " Up and Down for rows. Left and Right for columns. Enter to jump to city.", false)
+			Speech.speakQueued("Economic overview. " .. tostring(#g_cityIds) .. " cities."
+				.. " Up and Down for rows. Left and Right for columns. Enter to jump to city.")
 			_speak()
 		else
-			Speech.say("Economic overview. No cities.", false)
+			Speech.speakQueued("Economic overview. No cities.")
 		end
-	else
+	end,
+
+	onDeactivate = function(self)
+		g_cityIds = {}
 		TRACE("EconOverview", "HIDE", "ok")
+	end,
+
+	handleKey = function(self, nk, ctrl, shift, alt)
+		TRACE_KEY("EconOverview", nk)
+
+		-- Up: previous row
+		if KeyIsUp(nk) then
+			_syncListAndClamp()
+			local n = #g_cityIds
+			if n == 0 then return true end
+			g_row = ((g_row - 2) % n) + 1
+			_speak()
+			return true
+		end
+		-- Down: next row
+		if KeyIsDown(nk) then
+			_syncListAndClamp()
+			local n = #g_cityIds
+			if n == 0 then return true end
+			g_row = (g_row % n) + 1
+			_speak()
+			return true
+		end
+		-- Left: previous column
+		if KeyIsLeft(nk) then
+			g_col = ((g_col - 2) % #COL_DEFS) + 1
+			_speak()
+			return true
+		end
+		-- Right: next column
+		if KeyIsRight(nk) then
+			g_col = (g_col % #COL_DEFS) + 1
+			_speak()
+			return true
+		end
+		-- Slash: re-read current cell
+		if KeyIsSlash(nk) then
+			_speak()
+			return true
+		end
+		-- Enter: jump to city on world map
+		if KeyIsEnter(nk) then
+			_syncListAndClamp()
+			if #g_cityIds > 0 then
+				local city = _cityAtRow(g_row)
+				if city then
+					local ok, err = pcall(function()
+						UI.LookAt(Map.GetPlot(city:GetX(), city:GetY()), 0)
+					end)
+					if not ok then
+						print("ACCESSIBILITY: ERROR EconOverview jump: " .. tostring(err))
+					end
+					local nm = "city"
+					local okN, nameStr = pcall(function() return COL_DEFS[1].fn(city) end)
+					if okN and nameStr then nm = tostring(nameStr) end
+					Speech.speakInterrupt("Jumped to " .. nm .. ".")
+				else
+					Speech.speakInterrupt("City not found. Reopen the overview.")
+				end
+			end
+			return true
+		end
+
+		return false  -- capturesAllInput swallows unhandled
+	end,
+}
+
+-- ── show/hide ─────────────────────────────────────────────────────────────────
+
+local _origShow = ShowHideHandler
+function ShowHideHandler(bIsHide, bInitState)
+	if _origShow then
+		local ok, err = pcall(_origShow, bIsHide, bInitState)
+		if not ok then
+			print("ACCESSIBILITY: ERROR EconOverview ShowHideHandler: " .. tostring(err))
+		end
 	end
+	if bInitState then return end
+	if not bIsHide then HandlerStack.push(_handler)
+	else                HandlerStack.pop("EconOverview") end
 end
 ContextPtr:SetShowHideHandler(ShowHideHandler)
-
--- ── input handler ─────────────────────────────────────────────────────────────
-
-local _origInput = InputHandler
-function InputHandler(uiMsg, wParam, lParam)
-	if uiMsg ~= KeyEvents.KeyDown then
-		if _origInput then return _origInput(uiMsg, wParam, lParam) end
-		return false
-	end
-
-	TRACE_KEY("EconOverview", wParam)
-
-	local nk = KeyNorm(wParam)
-
-	-- Up: previous row
-	if KeyIsUp(nk) then
-		_syncListAndClamp()
-		local n = #g_cityIds
-		if n == 0 then return true end
-		g_row = ((g_row - 2) % n) + 1
-		_speak()
-		return true
-	end
-	-- Down: next row
-	if KeyIsDown(nk) then
-		_syncListAndClamp()
-		local n = #g_cityIds
-		if n == 0 then return true end
-		g_row = (g_row % n) + 1
-		_speak()
-		return true
-	end
-	-- Left: previous column
-	if KeyIsLeft(nk) then
-		g_col = ((g_col - 2) % #COL_DEFS) + 1
-		_speak()
-		return true
-	end
-	-- Right: next column
-	if KeyIsRight(nk) then
-		g_col = (g_col % #COL_DEFS) + 1
-		_speak()
-		return true
-	end
-	-- Slash: re-read current cell
-	if KeyIsSlash(nk) then
-		_speak()
-		return true
-	end
-	-- Enter: jump to city on world map
-	if KeyIsEnter(nk) then
-		_syncListAndClamp()
-		if #g_cityIds > 0 then
-			local city = _cityAtRow(g_row)
-			if city then
-				local ok, err = pcall(function()
-					UI.LookAt(Map.GetPlot(city:GetX(), city:GetY()), 0)
-				end)
-				if not ok then
-					print("ACCESSIBILITY: ERROR EconOverview jump: " .. tostring(err))
-				end
-				local nm = "city"
-				local okN, nameStr = pcall(function() return COL_DEFS[1].fn(city) end)
-				if okN and nameStr then nm = tostring(nameStr) end
-				Speech.say("Jumped to " .. nm .. ".", true)
-			else
-				Speech.say("City not found. Reopen the overview.", true)
-			end
-		end
-		return true
-	end
-
-	if _origInput then return _origInput(uiMsg, wParam, lParam) end
-	return false
-end
-ContextPtr:SetInputHandler(InputHandler)
 
 TRACE("EconOverview", "INIT", "registered")

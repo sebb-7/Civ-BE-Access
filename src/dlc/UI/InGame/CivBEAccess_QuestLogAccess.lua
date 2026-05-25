@@ -9,6 +9,7 @@ include("CivBEAccess_Speech")
 include("CivBEAccess_Shared")
 include("CivBEAccess_WorldMapAnnounce")
 include("CivBEAccess_OverlayRouting")
+include("CivBEAccess_HandlerStack")
 
 local function _vkNum(wParam)
     return tonumber(wParam) or -1
@@ -128,9 +129,9 @@ local function _clampFocus(quests)
 end
 
 local function _speakFocus(quests)
-    if #quests == 0 then Speech.say("No quests.", true); return end
+    if #quests == 0 then Speech.speakInterrupt("No quests."); return end
     _clampFocus(quests)
-    Speech.say(_questLabel(quests[_focus]), true)
+    Speech.speakInterrupt(_questLabel(quests[_focus]))
 end
 
 local function _speakTab()
@@ -138,9 +139,94 @@ local function _speakTab()
     local quests = _getVisibleQuests()
     local n = #quests
     local suffix = n == 1 and " quest." or " quests."
-    Speech.say(tab.label .. ". " .. tostring(n) .. suffix, true)
+    Speech.speakInterrupt(tab.label .. ". " .. tostring(n) .. suffix)
     _speakFocus(quests)
 end
+
+-- ── handler table ─────────────────────────────────────────────────────────────
+
+local _handler = {
+    name             = "QuestLog",
+    capturesAllInput = true,
+
+    onActivate = function(self)
+        CivBEAccess_Shared.set("acc_quest_log_visible", true)
+        if CivBEAccess_OverlayRouting and CivBEAccess_OverlayRouting.closeOtherPopupsExcept then
+            pcall(function()
+                CivBEAccess_OverlayRouting.closeOtherPopupsExcept(
+                    ButtonPopupTypes and ButtonPopupTypes.BUTTONPOPUP_QUEST_LOG)
+            end)
+        end
+        _focus     = 1
+        _filterIdx = 1
+        _speakTab()
+    end,
+
+    onDeactivate = function(self)
+        CivBEAccess_Shared.set("acc_quest_log_visible", false)
+        CivBEAccess_WorldMapAnnounce.afterOverlayHide("quest_log")
+    end,
+
+    handleKey = function(self, nk, ctrl, shift, alt)
+        -- Up: previous quest
+        if nk == Keys.VK_UP then
+            local quests = _getVisibleQuests()
+            _focus = _focus - 1
+            _speakFocus(quests)
+            return true
+        end
+
+        -- Down: next quest
+        if nk == Keys.VK_DOWN then
+            local quests = _getVisibleQuests()
+            _focus = _focus + 1
+            _speakFocus(quests)
+            return true
+        end
+
+        -- Enter: read current quest with full objective detail
+        if nk == Keys.VK_RETURN or nk == 13 or nk == 102 then
+            local quests = _getVisibleQuests()
+            if #quests == 0 then Speech.speakInterrupt("No quests."); return true end
+            _clampFocus(quests)
+            local q    = quests[_focus]
+            local label = _questLabel(q)
+            local objs  = _questObjectiveText(q)
+            Speech.speakInterrupt(objs ~= "" and (label .. ". " .. objs) or label)
+            return true
+        end
+
+        -- Tab: cycle through filter tabs
+        if nk == Keys.VK_TAB then
+            local t = _tabList()
+            _filterIdx = (_filterIdx % #t) + 1
+            _focus     = 1
+            local tab  = t[_filterIdx]
+            if tab.fn then pcall(tab.fn, nil) end
+            _speakTab()
+            return true
+        end
+
+        -- Slash: re-read current state
+        if nk == Keys.VK_OEM_2 then
+            local quests = _getVisibleQuests()
+            _speakFocus(quests)
+            return true
+        end
+
+        -- Escape: always close explicitly
+        if _escapeLike(nk) then
+            if OnClose then pcall(OnClose) end
+            return true
+        end
+
+        -- F1: let through (do not swallow)
+        local isF1 = (Keys and nk == Keys.VK_F1) or nk == 112
+        if isF1 then return false end
+
+        return false  -- capturesAllInput swallows unhandled
+    end,
+}
 
 -- ── Wrap ShowHideHandler ──────────────────────────────────────────────────────
 local _origShowHide = ShowHideHandler
@@ -151,101 +237,10 @@ function ShowHideHandler(isHide, isInit)
             print("ACCESSIBILITY: ERROR QuestLog ShowHide: " .. tostring(err))
         end
     end
-    if not isInit then
-        CivBEAccess_Shared.set("acc_quest_log_visible", not isHide)
-        if isHide then
-            CivBEAccess_WorldMapAnnounce.afterOverlayHide("quest_log")
-        end
-    end
-    if not isHide and not isInit then
-        if CivBEAccess_OverlayRouting and CivBEAccess_OverlayRouting.closeOtherPopupsExcept then
-            pcall(function()
-                CivBEAccess_OverlayRouting.closeOtherPopupsExcept(
-                    ButtonPopupTypes and ButtonPopupTypes.BUTTONPOPUP_QUEST_LOG)
-            end)
-        end
-        _focus    = 1
-        _filterIdx = 1
-        _speakTab()
-    end
+    if isInit then return end
+    if not isHide then HandlerStack.push(_handler)
+    else                HandlerStack.pop("QuestLog") end
 end
 ContextPtr:SetShowHideHandler(ShowHideHandler)
-
--- ── Wrap InputHandler ─────────────────────────────────────────────────────────
-local _origInput = InputHandler
-local function _onInput(uiMsg, wParam, lParam)
-    if uiMsg ~= KeyEvents.KeyDown then
-        if _origInput then return _origInput(uiMsg, wParam, lParam) end
-        return false
-    end
-
-    -- Up: previous quest
-    if wParam == Keys.VK_UP then
-        local quests = _getVisibleQuests()
-        _focus = _focus - 1
-        _speakFocus(quests)
-        return true
-    end
-
-    -- Down: next quest
-    if wParam == Keys.VK_DOWN then
-        local quests = _getVisibleQuests()
-        _focus = _focus + 1
-        _speakFocus(quests)
-        return true
-    end
-
-    -- Enter: read current quest with full objective detail
-    if wParam == Keys.VK_RETURN or tonumber(wParam) == 13 or tonumber(wParam) == 102 then
-        local quests = _getVisibleQuests()
-        if #quests == 0 then Speech.say("No quests.", true); return true end
-        _clampFocus(quests)
-        local q    = quests[_focus]
-        local label = _questLabel(q)
-        local objs  = _questObjectiveText(q)
-        Speech.say(objs ~= "" and (label .. ". " .. objs) or label, true)
-        return true
-    end
-
-    -- Tab: cycle through filter tabs
-    if wParam == Keys.VK_TAB then
-        local t = _tabList()
-        _filterIdx = (_filterIdx % #t) + 1
-        _focus     = 1
-        local tab  = t[_filterIdx]
-        if tab.fn then pcall(tab.fn, nil) end
-        _speakTab()
-        return true
-    end
-
-    -- Slash: re-read current state
-    if wParam == Keys.VK_OEM_2 then
-        local quests = _getVisibleQuests()
-        _speakFocus(quests)
-        return true
-    end
-
-    -- Escape: always close explicitly (matches vanilla behaviour; avoids stuck panel if escape delivery differs).
-    if _escapeLike(wParam) then
-        if OnClose then pcall(OnClose) end
-        return true
-    end
-
-    -- F1: delegate to original
-    local nkv = tonumber(wParam) or wParam
-    local isF1 = (Keys and wParam == Keys.VK_F1) or nkv == 112
-    if isF1 then
-        if _origInput then return _origInput(uiMsg, wParam, lParam) end
-        return false
-    end
-
-    if _origInput then return _origInput(uiMsg, wParam, lParam) end
-    return true
-end
-
-function InputHandler(uiMsg, wParam, lParam)
-    return _onInput(uiMsg, wParam, lParam)
-end
-ContextPtr:SetInputHandler(InputHandler)
 
 print("ACCESSIBILITY: QuestLogAccess loaded.")
