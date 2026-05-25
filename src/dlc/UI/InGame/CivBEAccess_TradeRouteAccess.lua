@@ -59,7 +59,12 @@ local _handler = {
     capturesAllInput = true,
     handleKey        = function(self, nk, ctrl, shift, alt)
         -- If the confirm sub-panel is visible, Enter confirms, Escape hides it.
-        if not Controls.ChooseConfirm:IsHidden() then
+        local hidden = true
+        if Controls.ChooseConfirm then
+            local ok, v = pcall(function() return Controls.ChooseConfirm:IsHidden() end)
+            if ok then hidden = v end
+        end
+        if not hidden then
             if nk == 13 or nk == Keys.VK_RETURN then
                 local ok, err = pcall(OnConfirmYes)
                 if not ok then
@@ -125,7 +130,12 @@ local _handler = {
 -- logic once the original returns.
 local _origSHH = ShowHideHandler
 function ShowHideHandler(bIsHide, bInitState)
-    _origSHH(bIsHide, bInitState)
+    if _origSHH then
+        local ok, err = pcall(_origSHH, bIsHide, bInitState)
+        if not ok then
+            print("ACCESSIBILITY: ERROR TradeRoute _origSHH: " .. tostring(err))
+        end
+    end
     if bIsHide then
         HandlerStack.pop("TradeRoute")
     elseif not bInitState then

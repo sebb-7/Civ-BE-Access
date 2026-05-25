@@ -14,6 +14,9 @@ CivBEAccess_TechPopupAccess = true
 include("CivBEAccess_Speech")
 include("CivBEAccess_HandlerStack")
 
+local _POPUP_CHOOSETECH = ButtonPopupTypes and ButtonPopupTypes["BUTTONPOPUP_CHOOSETECH"]
+local _POPUP_STEAL      = ButtonPopupTypes and ButtonPopupTypes["BUTTONPOPUP_CHOOSE_TECH_TO_STEAL"]
+
 local g_techs  = {}   -- { id, name, turns, iValue }
 local g_cursor = 1
 
@@ -136,8 +139,9 @@ local _handler = {
 -- Registers AFTER TechPopup's OnDisplay because the include runs later in the
 -- file — so by the time our handler fires, OnDisplay has fully run.
 local function _onSerialEvent(popupInfo)
-    if popupInfo.Type ~= ButtonPopupTypes.BUTTONPOPUP_CHOOSETECH
-    and popupInfo.Type ~= ButtonPopupTypes.BUTTONPOPUP_CHOOSE_TECH_TO_STEAL then
+    local isChooseTech = _POPUP_CHOOSETECH ~= nil and popupInfo.Type == _POPUP_CHOOSETECH
+    local isStealTech  = _POPUP_STEAL ~= nil and popupInfo.Type == _POPUP_STEAL
+    if not isChooseTech and not isStealTech then
         return
     end
     if popupInfo.Data1 ~= Game.GetActivePlayer() then return end
@@ -149,8 +153,7 @@ local function _onSerialEvent(popupInfo)
             Speech.speakQueued("Choose research. No technologies available.")
             return
         end
-        local mode = (popupInfo.Type == ButtonPopupTypes.BUTTONPOPUP_CHOOSE_TECH_TO_STEAL)
-                     and "Steal technology. " or "Choose research. "
+        local mode = isStealTech and "Steal technology. " or "Choose research. "
         Speech.speakQueued(mode .. tostring(count) .. " options. Arrow keys to browse, Enter to select.")
         _announceTech()
     end)

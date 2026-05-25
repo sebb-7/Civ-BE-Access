@@ -9,6 +9,8 @@ CivBEAccess_VirtuesPopupAccess = true
 include("CivBEAccess_Speech")
 include("CivBEAccess_HandlerStack")
 
+local _POPUP_TYPE = ButtonPopupTypes and ButtonPopupTypes["BUTTONPOPUP_CHOOSEPOLICY"]
+
 local _virtues = {}   -- { id, name, isRegular }
 local _cursor  = 1
 local _pending = nil  -- virtue waiting for Enter-confirm
@@ -70,7 +72,12 @@ local _handler = {
     passthroughKeys  = { [27] = true },   -- VK_ESCAPE passes through when confirm not visible
     handleKey        = function(self, nk, ctrl, shift, alt)
         -- If the confirm popup is visible, Enter confirms, Escape cancels it.
-        local confirmVisible = not Controls.ConfirmPopup:IsHidden()
+        local hidden = true
+        if Controls.ConfirmPopup then
+            local ok, v = pcall(function() return Controls.ConfirmPopup:IsHidden() end)
+            if ok then hidden = v end
+        end
+        local confirmVisible = not hidden
         if confirmVisible then
             if nk == 13 or nk == Keys.VK_RETURN then
                 if _pending then
@@ -118,9 +125,11 @@ local _handler = {
                 _pending = v
                 Speech.speakInterrupt("Select " .. v.name .. ". Press Enter to confirm.")
                 if v.isRegular then
-                    pcall(OnVirtueClicked, v.id)
+                    local ok, err = pcall(OnVirtueClicked, v.id)
+                    if not ok then print("ACCESSIBILITY: ERROR VirtuesPopup OnVirtueClicked: " .. tostring(err)) end
                 else
-                    pcall(OnVirtueRootClicked, v.id)
+                    local ok, err = pcall(OnVirtueRootClicked, v.id)
+                    if not ok then print("ACCESSIBILITY: ERROR VirtuesPopup OnVirtueRootClicked: " .. tostring(err)) end
                 end
             end
             return true
@@ -138,7 +147,7 @@ local _handler = {
 
 -- ── Announce on popup show ────────────────────────────────────────────────────
 local function _onVirtuesPopup(popupInfo)
-    if popupInfo.Type ~= ButtonPopupTypes.BUTTONPOPUP_CHOOSEPOLICY then return end
+    if _POPUP_TYPE == nil or popupInfo.Type ~= _POPUP_TYPE then return end
     local ok, err = pcall(function()
         _buildVirtues()
         local count = #_virtues

@@ -9,6 +9,8 @@ CivBEAccess_UnitUpgradeAccess = true
 include("CivBEAccess_Speech")
 include("CivBEAccess_HandlerStack")
 
+local _POPUP_TYPE = ButtonPopupTypes and ButtonPopupTypes["BUTTONPOPUP_UNIT_UPGRADE"]
+
 local _items   = {}   -- { name, upgrade, perk } in UPGRADE mode; { name, unit } in SELECT mode
 local _cursor  = 1
 local _inUpgradeMode = false   -- true once a unit has been selected
@@ -61,7 +63,11 @@ end
 local function _buildUnitList()
     _items  = {}
     _cursor = 1
-    local allUnits = _acc_upgrade_all_units and _acc_upgrade_all_units()
+    local allUnits = nil
+    if _acc_upgrade_all_units then
+        local ok, err = pcall(function() allUnits = _acc_upgrade_all_units() end)
+        if not ok then print("ACCESSIBILITY: ERROR UnitUpgrade _acc_upgrade_all_units: " .. tostring(err)) end
+    end
     if not allUnits then return end
     for _, unit in ipairs(allUnits) do
         if unit.HasPendingUpgrade and not unit.IsIgnored then
@@ -125,7 +131,13 @@ local _handler = {
     capturesAllInput = true,
     passthroughKeys  = {},
     handleKey        = function(self, nk, ctrl, shift, alt)
-        local state = _acc_upgrade_state and _acc_upgrade_state() or STATE_SELECT
+        local _curState = STATE_SELECT
+        if _acc_upgrade_state then
+            local ok, v = pcall(_acc_upgrade_state)
+            if ok then _curState = v or STATE_SELECT
+            else print("ACCESSIBILITY: ERROR UnitUpgrade _acc_upgrade_state: " .. tostring(v)) end
+        end
+        local state = _curState
 
         -- Arrow navigation (shared between SELECT and UPGRADE modes)
         if nk == Keys.VK_UP or nk == Keys.VK_LEFT then
@@ -150,7 +162,8 @@ local _handler = {
                 return true
             elseif nk == Keys.VK_ESCAPE then
                 Speech.speakQueued("Upgrade skipped.")
-                pcall(OnIgnorePerk)
+                local ok, err = pcall(OnIgnorePerk)
+                if not ok then print("ACCESSIBILITY: ERROR UnitUpgrade OnIgnorePerk: " .. tostring(err)) end
                 return true
             end
 
@@ -181,7 +194,7 @@ local _handler = {
 -- runs after Initialize() which is after Events.SerialEventGameMessagePopup.Add(OnPopup)).
 local function _onUpgradePopup(popupInfo)
     if type(popupInfo) ~= "table" then return end
-    if popupInfo.Type ~= ButtonPopupTypes.BUTTONPOPUP_UNIT_UPGRADE then return end
+    if _POPUP_TYPE == nil or popupInfo.Type ~= _POPUP_TYPE then return end
     local ok, err = pcall(function()
         _inUpgradeMode = false
         -- OnPopup → ShowWindow → Reset → Refresh → m_allUnits populated by now.

@@ -12,6 +12,8 @@ include("CivBEAccess_Speech")
 include("CivBEAccess_HandlerStack")
 pcall(function() include("CivBEAccess_AccessibilityTextService") end)
 
+local _POPUP_TYPE = ButtonPopupTypes and ButtonPopupTypes["BUTTONPOPUP_CHOOSEPRODUCTION"]
+
 -- ── Navigation state ──────────────────────────────────────────────────────────
 local _items     = {}    -- { name, orderType, id, disabled }
 local _cursor    = 1
@@ -177,7 +179,8 @@ local _handler = {
                 end
             end
             HandlerStack.pop("ProductionPopup")
-            pcall(OnClose)
+            local ok, err = pcall(OnClose)
+            if not ok then print("ACCESSIBILITY: ERROR ProductionPopup OnClose: " .. tostring(err)) end
             return true
         elseif nk == Keys.VK_ESCAPE then
             HandlerStack.pop("ProductionPopup")
@@ -192,7 +195,7 @@ local _handler = {
 -- SerialEventGameMessagePopup fires after OnPopup() sets g_currentCityOwnerID/
 -- g_currentCityID, so GetCurrentCity() is valid when our handler runs.
 local function _onProductionPopup(popupInfo)
-    if popupInfo.Type ~= ButtonPopupTypes.BUTTONPOPUP_CHOOSEPRODUCTION then return end
+    if _POPUP_TYPE == nil or popupInfo.Type ~= _POPUP_TYPE then return end
 
     local player = Players[Game.GetActivePlayer()]
     if not player or not player:IsTurnActive() then return end
