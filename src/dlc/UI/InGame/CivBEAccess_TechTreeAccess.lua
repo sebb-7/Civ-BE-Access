@@ -148,7 +148,7 @@ end
 
 local function _announceFocusedTech()
     if #_acc_techs == 0 then
-        Speech.say("No researchable techs.", true)
+        Speech.speakInterrupt("No researchable techs.")
         return
     end
     local tech = _acc_techs[_acc_cursorIdx]
@@ -182,14 +182,14 @@ local function _announceFocusedTech()
         extra = extra .. ". Available now."
     end
 
-    Speech.say(name .. extra, true)
+    Speech.speakInterrupt(name .. extra)
 end
 
 local function _move(delta)
     _rebuildSelectable()
     local n = #_acc_techs
     if n == 0 then
-        Speech.say("No research options.", true)
+        Speech.speakInterrupt("No research options.")
         return
     end
     _acc_cursorIdx = ((_acc_cursorIdx - 1 + delta) % n) + 1
@@ -201,7 +201,7 @@ local function _selectFocused()
     _rebuildSelectable()
     local n = #_acc_techs
     if n == 0 then
-        Speech.say("Nothing to select.", true)
+        Speech.speakInterrupt("Nothing to select.")
         return
     end
     local techRow = _acc_techs[_acc_cursorIdx]
