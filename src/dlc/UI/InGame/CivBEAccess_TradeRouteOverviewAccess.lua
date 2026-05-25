@@ -17,10 +17,10 @@ include("CivBEAccess_Keys")
 include("CivBEAccess_PluralRules")
 include("CivBEAccess_Shared")
 include("CivBEAccess_OverlayRouting")
+include("CivBEAccess_HandlerStack")
 TRACE_LOAD("TradeRouteOverview")
 
 local _focus   = 1
-local _visible = false
 
 local TAB_NAMES = { "Your Trade Routes", "Available Trade Routes", "Trade Routes With You" }
 local TAB_KEYS  = { "YourTR", "AvailableTR", "TRWithYou" }
@@ -35,7 +35,7 @@ end
 
 local function _speakRoute(v, idx, total)
     if not v then
-        Speech.say("No routes.", true)
+        Speech.speakInterrupt("No routes.")
         return
     end
     local ok, msg = pcall(function()
@@ -53,7 +53,7 @@ local function _speakRoute(v, idx, total)
         end
         return table.concat(parts, ". ") .. string.format(". Route %d of %d.", idx, total)
     end)
-    Speech.say((ok and msg) or "Route unavailable.", true)
+    Speech.speakInterrupt((ok and msg) or "Route unavailable.")
 end
 
 local function _announceTab()
@@ -61,7 +61,7 @@ local function _announceTab()
     local count = #data
     TRACE("TradeRoute", "ROUTES", "count=%d tab=%d", count, _tabIdx)
     local tabName = TAB_NAMES[_tabIdx] or "Routes"
-    Speech.say(string.format("%s. %d route%s.", tabName, count, count == 1 and "" or "s"), true)
+    Speech.speakInterrupt(string.format("%s. %d route%s.", tabName, count, count == 1 and "" or "s"))
     _focus = 1
     if count > 0 then
         _speakRoute(data[1], 1, count)
@@ -75,7 +75,6 @@ local function _onShow()
                 ButtonPopupTypes and ButtonPopupTypes.BUTTONPOPUP_TRADE_ROUTE_OVERVIEW)
         end)
     end
-    _visible = true
     _focus   = 1
     _tabIdx  = 1
     -- Small settle time
@@ -89,78 +88,79 @@ local function _onShow()
     end)
 end
 
--- Wrap ShowHideHandler
+-- ── Handler table ─────────────────────────────────────────────────────────────
+local _handler = {
+    name             = "TradeRouteOverview",
+    capturesAllInput = true,
+
+    onActivate = function(self)
+        _onShow()
+    end,
+
+    onDeactivate = function(self)
+        _focus  = 1
+        _tabIdx = 1
+        TRACE("TradeRouteOverview", "HIDE", "ok")
+    end,
+
+    handleKey = function(self, nk, ctrl, shift, alt)
+        -- Tab: cycle tabs
+        if nk == VK_TAB then
+            _tabIdx = _tabIdx < #TAB_NAMES and (_tabIdx + 1) or 1
+            -- Switch the actual tab
+            local fn = TAB_FNS[_tabIdx]
+            if fn then pcall(fn) end
+            _announceTab()
+            return true
+        end
+
+        -- Slash: re-read
+        if KeyIsSlash(nk) then
+            local data = _currentData()
+            if #data > 0 then
+                _focus = math.max(1, math.min(_focus, #data))
+                _speakRoute(data[_focus], _focus, #data)
+            else
+                Speech.speakInterrupt("No routes.")
+            end
+            return true
+        end
+
+        -- Up
+        if KeyIsUp(nk) then
+            local data = _currentData()
+            if #data > 0 then
+                _focus = _focus > 1 and (_focus - 1) or #data
+                _speakRoute(data[_focus], _focus, #data)
+            end
+            return true
+        end
+
+        -- Down
+        if KeyIsDown(nk) then
+            local data = _currentData()
+            if #data > 0 then
+                _focus = _focus < #data and (_focus + 1) or 1
+                _speakRoute(data[_focus], _focus, #data)
+            end
+            return true
+        end
+
+        return false
+    end,
+}
+
+-- ── Wrap ShowHideHandler ──────────────────────────────────────────────────────
 local _origSHH = ShowHideHandler
 function ShowHideHandler(bIsHide, bInitState)
     if _origSHH then pcall(_origSHH, bIsHide, bInitState) end
     if bInitState then return end
-    _visible = not bIsHide
-    if not bIsHide then _onShow() end
+    if not bIsHide then
+        HandlerStack.push(_handler)
+    else
+        HandlerStack.pop("TradeRouteOverview")
+    end
 end
 ContextPtr:SetShowHideHandler(ShowHideHandler)
-
--- Wrap InputHandler
-local _origInput = InputHandler
-local function _myInput(uiMsg, wParam, lParam)
-    if uiMsg ~= KeyEvents.KeyDown then
-        if _origInput then return _origInput(uiMsg, wParam, lParam) end
-        return false
-    end
-    if not _visible then
-        if _origInput then return _origInput(uiMsg, wParam, lParam) end
-        return false
-    end
-    local nk = KeyNorm(wParam)
-
-    -- Tab: cycle tabs
-    if nk == VK_TAB then
-        _tabIdx = _tabIdx < #TAB_NAMES and (_tabIdx + 1) or 1
-        -- Switch the actual tab
-        local fn = TAB_FNS[_tabIdx]
-        if fn then pcall(fn) end
-        _announceTab()
-        return true
-    end
-
-    -- Slash: re-read
-    if KeyIsSlash(nk) then
-        local data = _currentData()
-        if #data > 0 then
-            _focus = math.max(1, math.min(_focus, #data))
-            _speakRoute(data[_focus], _focus, #data)
-        else
-            Speech.say("No routes.", true)
-        end
-        return true
-    end
-
-    -- Up
-    if KeyIsUp(nk) then
-        local data = _currentData()
-        if #data > 0 then
-            _focus = _focus > 1 and (_focus - 1) or #data
-            _speakRoute(data[_focus], _focus, #data)
-        end
-        return true
-    end
-
-    -- Down
-    if KeyIsDown(nk) then
-        local data = _currentData()
-        if #data > 0 then
-            _focus = _focus < #data and (_focus + 1) or 1
-            _speakRoute(data[_focus], _focus, #data)
-        end
-        return true
-    end
-
-    if _origInput then return _origInput(uiMsg, wParam, lParam) end
-    return false
-end
-
-function InputHandler(uiMsg, wParam, lParam)
-    return _myInput(uiMsg, wParam, lParam)
-end
-ContextPtr:SetInputHandler(InputHandler)
 
 TRACE("TradeRouteOverview", "LOADED", "ok")

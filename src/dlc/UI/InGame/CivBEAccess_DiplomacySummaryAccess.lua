@@ -10,11 +10,11 @@ CivBEAccess_DiplomacySummaryAccess = true
 include("CivBEAccess_Speech")
 include("CivBEAccess_Keys")
 include("CivBEAccess_Shared")
+include("CivBEAccess_HandlerStack")
 TRACE_LOAD("DiplomacySummary")
 
 local _players = {}   -- ordered list of player objects to show
 local _focus   = 1
-local _visible = false
 
 local function _myPlayer()
     local ok, p = pcall(function() return Players[Game.GetActivePlayer()] end)
@@ -46,7 +46,7 @@ local _relNames = {
 
 local function _speakEntry(p, idx, total)
     if not p then
-        Speech.say("No entries.", true)
+        Speech.speakInterrupt("No entries.")
         return
     end
     local ok, msg = pcall(function()
@@ -79,77 +79,78 @@ local function _speakEntry(p, idx, total)
         end
         return table.concat(parts, ". ") .. string.format(". %d of %d.", idx, total)
     end)
-    Speech.say((ok and msg) or "Entry unavailable.", true)
+    Speech.speakInterrupt((ok and msg) or "Entry unavailable.")
 end
 
 local function _onShow()
-    _visible = true
     _focus   = 1
     _buildList()
     TRACE("DiploSummary", "LEADERS", "count=%d", #_players)
     local count = #_players
     if count == 0 then
-        Speech.say("Diplomacy Summary. No known leaders.", true)
+        Speech.speakInterrupt("Diplomacy Summary. No known leaders.")
         return
     end
-    Speech.say(string.format("Diplomacy Summary. %d leader%s.", count, count == 1 and "" or "s"), true)
+    Speech.speakInterrupt(string.format("Diplomacy Summary. %d leader%s.", count, count == 1 and "" or "s"))
     _speakEntry(_players[1], 1, count)
 end
 
--- Wrap ShowHideHandler
+-- ── Handler table ─────────────────────────────────────────────────────────────
+local _handler = {
+    name             = "DiplomacySummary",
+    capturesAllInput = true,
+
+    onActivate = function(self)
+        _onShow()
+    end,
+
+    onDeactivate = function(self)
+        _players = {}
+        _focus   = 1
+        TRACE("DiplomacySummary", "HIDE", "ok")
+    end,
+
+    handleKey = function(self, nk, ctrl, shift, alt)
+        -- Slash: re-read
+        if KeyIsSlash(nk) then
+            if #_players > 0 then
+                _focus = math.max(1, math.min(_focus, #_players))
+                _speakEntry(_players[_focus], _focus, #_players)
+            end
+            return true
+        end
+        -- Up
+        if KeyIsUp(nk) then
+            if #_players > 0 then
+                _focus = _focus > 1 and (_focus - 1) or #_players
+                _speakEntry(_players[_focus], _focus, #_players)
+            end
+            return true
+        end
+        -- Down
+        if KeyIsDown(nk) then
+            if #_players > 0 then
+                _focus = _focus < #_players and (_focus + 1) or 1
+                _speakEntry(_players[_focus], _focus, #_players)
+            end
+            return true
+        end
+        -- Escape/Enter: pass through
+        return false
+    end,
+}
+
+-- ── Wrap ShowHideHandler ──────────────────────────────────────────────────────
 local _origSHH = ShowHideHandler
-function ShowHideHandler(isHide)
-    if _origSHH then pcall(_origSHH, isHide) end
-    _visible = not isHide
-    if not isHide then _onShow() end
+function ShowHideHandler(isHide, bInitState)
+    if _origSHH then pcall(_origSHH, isHide, bInitState) end
+    if bInitState then return end
+    if not isHide then
+        HandlerStack.push(_handler)
+    else
+        HandlerStack.pop("DiplomacySummary")
+    end
 end
 ContextPtr:SetShowHideHandler(ShowHideHandler)
-
--- Wrap InputHandler
-local _origInput = InputHandler
-local function _myInput(msg, wParam, lParam)
-    if msg ~= KeyEvents.KeyDown then
-        if _origInput then return _origInput(msg, wParam, lParam) end
-        return false
-    end
-    if not _visible then
-        if _origInput then return _origInput(msg, wParam, lParam) end
-        return false
-    end
-    local nk = KeyNorm(wParam)
-
-    -- Slash: re-read
-    if KeyIsSlash(nk) then
-        if #_players > 0 then
-            _focus = math.max(1, math.min(_focus, #_players))
-            _speakEntry(_players[_focus], _focus, #_players)
-        end
-        return true
-    end
-    -- Up
-    if KeyIsUp(nk) then
-        if #_players > 0 then
-            _focus = _focus > 1 and (_focus - 1) or #_players
-            _speakEntry(_players[_focus], _focus, #_players)
-        end
-        return true
-    end
-    -- Down
-    if KeyIsDown(nk) then
-        if #_players > 0 then
-            _focus = _focus < #_players and (_focus + 1) or 1
-            _speakEntry(_players[_focus], _focus, #_players)
-        end
-        return true
-    end
-    -- Escape/Enter: pass through
-    if _origInput then return _origInput(msg, wParam, lParam) end
-    return false
-end
-
-function InputHandler(msg, wParam, lParam)
-    return _myInput(msg, wParam, lParam)
-end
-ContextPtr:SetInputHandler(InputHandler)
 
 TRACE("DiplomacySummary", "LOADED", "ok")

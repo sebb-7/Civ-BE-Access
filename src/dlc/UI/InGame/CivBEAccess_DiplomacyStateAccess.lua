@@ -20,6 +20,7 @@ CivBEAccess_DiplomacyStateAccess = true
 include("CivBEAccess_Speech")
 include("CivBEAccess_Keys")
 include("CivBEAccess_Shared")
+include("CivBEAccess_HandlerStack")
 TRACE_LOAD("DiplomacyState")
 
 -- ── State name lookup ──────────────────────────────────────────────────────────
@@ -57,34 +58,6 @@ function AddAction(actionString, state, enabled)
     }
 end
 
--- ── Wrap ShowHideHandler ──────────────────────────────────────────────────────
-local _origSHH = ShowHideHandler
-function ShowHideHandler(isHide, isInit)
-    if _origSHH then
-        local ok, err = pcall(_origSHH, isHide, isInit)
-        if not ok then
-            print("ACCESSIBILITY: ERROR DiplomacyState ShowHideHandler: " .. tostring(err))
-        end
-    end
-    if isInit then return end
-    _visible = not isHide
-    if not isHide then
-        -- Reset action list (AddAction calls happen after ShowHideHandler in the
-        -- game code — use SetUpdate to read after frame completes).
-        _actions = {}
-        _focus   = 1
-        local _waited = 0
-        ContextPtr:SetUpdate(function(dt)
-            _waited = _waited + dt
-            if _waited >= 0.08 then
-                ContextPtr:ClearUpdate()
-                _announceCurrentState()
-            end
-        end)
-    end
-end
-ContextPtr:SetShowHideHandler(ShowHideHandler)
-
 -- ── State-change listener ─────────────────────────────────────────────────────
 function _announceCurrentState()
     local ok, _ = pcall(function()
@@ -118,10 +91,10 @@ function _announceCurrentState()
             end
         end
 
-        Speech.say(msg, true)
+        Speech.speakInterrupt(msg)
     end)
     if not ok then
-        Speech.say("Diplomacy.", true)
+        Speech.speakInterrupt("Diplomacy.")
     end
 end
 
@@ -136,7 +109,7 @@ local function _onStateChanged(state, selectedPlayer)
         end)
     end
     local prefix = leaderName ~= "" and (leaderName .. ". ") or ""
-    Speech.say(prefix .. stateName .. ".", true)
+    Speech.speakInterrupt(prefix .. stateName .. ".")
     TRACE("DiplomacyState", "STATE", "id=%d name=%s player=%s", state, stateName, tostring(selectedPlayer))
 end
 
@@ -144,10 +117,10 @@ pcall(function()
     LuaEvents.DiplomacyUI_StateChanged.Add(_onStateChanged)
 end)
 
--- ── Input handler ─────────────────────────────────────────────────────────────
+-- ── Input helpers ─────────────────────────────────────────────────────────────
 local function _speakFocused()
     if #_actions == 0 then
-        Speech.say("No actions available.", true)
+        Speech.speakInterrupt("No actions available.")
         return
     end
     _focus = math.max(1, math.min(_focus, #_actions))
@@ -155,14 +128,14 @@ local function _speakFocused()
     local msg = a.text
     if not a.enabled then msg = msg .. " (unavailable)" end
     msg = msg .. string.format(". %d of %d.", _focus, #_actions)
-    Speech.say(msg, true)
+    Speech.speakInterrupt(msg)
 end
 
 local function _activateFocused()
     if #_actions == 0 then return end
     local a = _actions[_focus]
     if not a.enabled then
-        Speech.say(a.text .. " not available.", true)
+        Speech.speakInterrupt(a.text .. " not available.")
         return
     end
     -- Navigate to the selected state using the shared diplomacy API
@@ -173,49 +146,86 @@ local function _activateFocused()
     end)
 end
 
-local _onInput_orig = nil  -- no original InputHandler in Actions state
-local function _onInput(uiMsg, wParam, lParam)
-    if uiMsg ~= KeyEvents.KeyDown then return false end
-    if not _visible then return false end
+-- ── Handler table ─────────────────────────────────────────────────────────────
+local _handler = {
+    name             = "DiplomacyState",
+    capturesAllInput = true,
 
-    local nk = KeyNorm(wParam)
+    onActivate = function(self)
+        _visible = true
+        -- Reset action list (AddAction calls happen after ShowHideHandler in the
+        -- game code — use SetUpdate to read after frame completes).
+        _actions = {}
+        _focus   = 1
+        local _waited = 0
+        ContextPtr:SetUpdate(function(dt)
+            _waited = _waited + dt
+            if _waited >= 0.08 then
+                ContextPtr:ClearUpdate()
+                _announceCurrentState()
+            end
+        end)
+    end,
 
-    -- Slash: re-announce
-    if KeyIsSlash(nk) then
-        _announceCurrentState()
-        return true
-    end
+    onDeactivate = function(self)
+        _visible = false
+        _actions = {}
+        _focus   = 1
+        TRACE("DiplomacyState", "HIDE", "ok")
+    end,
 
-    -- Up: previous action
-    if KeyIsUp(nk) then
-        if #_actions > 0 then
-            _focus = _focus > 1 and (_focus - 1) or #_actions
-            _speakFocused()
+    handleKey = function(self, nk, ctrl, shift, alt)
+        -- Slash: re-announce
+        if KeyIsSlash(nk) then
+            _announceCurrentState()
+            return true
         end
-        return true
-    end
 
-    -- Down: next action
-    if KeyIsDown(nk) then
-        if #_actions > 0 then
-            _focus = _focus < #_actions and (_focus + 1) or 1
-            _speakFocused()
+        -- Up: previous action
+        if KeyIsUp(nk) then
+            if #_actions > 0 then
+                _focus = _focus > 1 and (_focus - 1) or #_actions
+                _speakFocused()
+            end
+            return true
         end
-        return true
+
+        -- Down: next action
+        if KeyIsDown(nk) then
+            if #_actions > 0 then
+                _focus = _focus < #_actions and (_focus + 1) or 1
+                _speakFocused()
+            end
+            return true
+        end
+
+        -- Enter: activate focused action
+        if KeyIsEnter(nk) then
+            _activateFocused()
+            return true
+        end
+
+        -- Escape: pass through (original handler closes/backs out)
+        return false
+    end,
+}
+
+-- ── Wrap ShowHideHandler ──────────────────────────────────────────────────────
+local _origSHH = ShowHideHandler
+function ShowHideHandler(isHide, isInit)
+    if _origSHH then
+        local ok, err = pcall(_origSHH, isHide, isInit)
+        if not ok then
+            print("ACCESSIBILITY: ERROR DiplomacyState ShowHideHandler: " .. tostring(err))
+        end
     end
-
-    -- Enter: activate focused action
-    if KeyIsEnter(nk) then
-        _activateFocused()
-        return true
+    if isInit then return end
+    if not isHide then
+        HandlerStack.push(_handler)
+    else
+        HandlerStack.pop("DiplomacyState")
     end
-
-    -- Escape: pass through (original handler closes/backs out)
-    if KeyIsEsc(nk) then return false end
-
-    return false
 end
-
-ContextPtr:SetInputHandler(_onInput)
+ContextPtr:SetShowHideHandler(ShowHideHandler)
 
 TRACE("DiplomacyState", "LOADED", "ok")

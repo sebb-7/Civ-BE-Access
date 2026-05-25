@@ -21,6 +21,7 @@ include("CivBEAccess_Keys")
 include("CivBEAccess_PluralRules")
 include("CivBEAccess_Nav")
 include("CivBEAccess_Shared")
+include("CivBEAccess_HandlerStack")
 TRACE_LOAD("CovertOps")
 
 local function _alwaysNav(_) return true end
@@ -102,7 +103,7 @@ end
 
 local function _speakAgent(agent, idx, total)
     if not agent then
-        Speech.say("No agents.", true)
+        Speech.speakInterrupt("No agents.")
         return
     end
     local ok, msg = pcall(function()
@@ -111,12 +112,12 @@ local function _speakAgent(agent, idx, total)
         local status = _agentStatus(agent)
         return string.format("%s. %s. %s. Agent %d of %d.", name, rank, status, idx, total)
     end)
-    Speech.say((ok and msg) or "Agent info unavailable.", true)
+    Speech.speakInterrupt((ok and msg) or "Agent info unavailable.")
 end
 
 local function _speakCity(city, idx, total)
     if not city then
-        Speech.say("No cities available.", true)
+        Speech.speakInterrupt("No cities available.")
         return
     end
     local ok, msg = pcall(function()
@@ -136,24 +137,101 @@ local function _speakCity(city, idx, total)
         end
         return table.concat(parts, ". ") .. string.format(". City %d of %d.", idx, total)
     end)
-    Speech.say((ok and msg) or "City info unavailable.", true)
+    Speech.speakInterrupt((ok and msg) or "City info unavailable.")
 end
 
 -- ── On-show summary ───────────────────────────────────────────────────────────
 local function _onShow()
     _agentIdx = 1
     _cityIdx  = 1
+    _visible  = true
     local agents = _getAgents()
     TRACE("CovertOps", "BUILD", "agents=%d", #agents)
     local count = #agents
     if count == 0 then
-        Speech.say("Covert Operations. No agents available.", true)
+        Speech.speakInterrupt("Covert Operations. No agents available.")
         return
     end
-    Speech.say(string.format("Covert Operations. %d agent%s.", count, count == 1 and "" or "s"), true)
+    Speech.speakInterrupt(string.format("Covert Operations. %d agent%s.", count, count == 1 and "" or "s"))
     -- Read first agent after a brief pause (UI has to settle)
     _speakAgent(agents[1], 1, count)
 end
+
+-- ── Handler table ─────────────────────────────────────────────────────────────
+local _handler = {
+    name             = "CovertOps",
+    capturesAllInput = true,
+
+    onActivate = function(self)
+        _onShow()
+    end,
+
+    onDeactivate = function(self)
+        _visible = false
+        _agentIdx = 1
+        _cityIdx  = 1
+        TRACE("CovertOps", "HIDE", "ok")
+    end,
+
+    handleKey = function(self, nk, ctrl, shift, alt)
+        TRACE_KEY("CovertOps", nk)
+
+        -- Slash: re-read current agent
+        if KeyIsSlash(nk) then
+            local agents = _getAgents()
+            if #agents > 0 then
+                _agentIdx = math.max(1, math.min(_agentIdx, #agents))
+                _speakAgent(agents[_agentIdx], _agentIdx, #agents)
+            else
+                Speech.speakInterrupt("No agents.")
+            end
+            return true
+        end
+
+        -- Up/Down: cycle agents (Nav.next for wrap-around with skip support)
+        if KeyIsUp(nk) then
+            local agents = _getAgents()
+            if #agents > 0 then
+                local newIdx = Nav.next(agents, _agentIdx, -1, _alwaysNav)
+                if newIdx then _agentIdx = newIdx end
+                _speakAgent(agents[_agentIdx], _agentIdx, #agents)
+            end
+            return true
+        end
+
+        if KeyIsDown(nk) then
+            local agents = _getAgents()
+            if #agents > 0 then
+                local newIdx = Nav.next(agents, _agentIdx, 1, _alwaysNav)
+                if newIdx then _agentIdx = newIdx end
+                _speakAgent(agents[_agentIdx], _agentIdx, #agents)
+            end
+            return true
+        end
+
+        -- Left/Right: cycle cities
+        if KeyIsLeft(nk) then
+            local cities = _getCities()
+            if #cities > 0 then
+                _cityIdx = _cityIdx > 1 and (_cityIdx - 1) or #cities
+                _speakCity(cities[_cityIdx], _cityIdx, #cities)
+            end
+            return true
+        end
+
+        if KeyIsRight(nk) then
+            local cities = _getCities()
+            if #cities > 0 then
+                _cityIdx = _cityIdx < #cities and (_cityIdx + 1) or 1
+                _speakCity(cities[_cityIdx], _cityIdx, #cities)
+            end
+            return true
+        end
+
+        -- Escape: pass through (CovertOpsPanel handles dismiss)
+        return false
+    end,
+}
 
 -- ── Wrap ShowHideHandler ──────────────────────────────────────────────────────
 local _origSHH = ShowHideHandler
@@ -165,83 +243,12 @@ function ShowHideHandler(isHide, isInit)
         end
     end
     if isInit then return end
-    _visible = not isHide
     if not isHide then
-        _onShow()
+        HandlerStack.push(_handler)
+    else
+        HandlerStack.pop("CovertOps")
     end
 end
 ContextPtr:SetShowHideHandler(ShowHideHandler)
-
--- ── Input handler ─────────────────────────────────────────────────────────────
-local function _onInput(uiMsg, wParam, lParam)
-    if uiMsg ~= KeyEvents.KeyDown then return false end
-    if not _visible then return false end
-
-    TRACE_KEY("CovertOps", wParam)
-
-    local nk = KeyNorm(wParam)
-
-    -- Slash: re-read current agent
-    if KeyIsSlash(nk) then
-        local agents = _getAgents()
-        if #agents > 0 then
-            _agentIdx = math.max(1, math.min(_agentIdx, #agents))
-            _speakAgent(agents[_agentIdx], _agentIdx, #agents)
-        else
-            Speech.say("No agents.", true)
-        end
-        return true
-    end
-
-    -- Up/Down: cycle agents (Nav.next for wrap-around with skip support)
-    if KeyIsUp(nk) then
-        local agents = _getAgents()
-        if #agents > 0 then
-            local newIdx = Nav.next(agents, _agentIdx, -1, _alwaysNav)
-            if newIdx then _agentIdx = newIdx end
-            _speakAgent(agents[_agentIdx], _agentIdx, #agents)
-        end
-        return true
-    end
-
-    if KeyIsDown(nk) then
-        local agents = _getAgents()
-        if #agents > 0 then
-            local newIdx = Nav.next(agents, _agentIdx, 1, _alwaysNav)
-            if newIdx then _agentIdx = newIdx end
-            _speakAgent(agents[_agentIdx], _agentIdx, #agents)
-        end
-        return true
-    end
-
-    -- Left/Right: cycle cities
-    if KeyIsLeft(nk) then
-        local cities = _getCities()
-        if #cities > 0 then
-            _cityIdx = _cityIdx > 1 and (_cityIdx - 1) or #cities
-            _speakCity(cities[_cityIdx], _cityIdx, #cities)
-        end
-        return true
-    end
-
-    if KeyIsRight(nk) then
-        local cities = _getCities()
-        if #cities > 0 then
-            _cityIdx = _cityIdx < #cities and (_cityIdx + 1) or 1
-            _speakCity(cities[_cityIdx], _cityIdx, #cities)
-        end
-        return true
-    end
-
-    -- Escape: pass through (CovertOpsPanel handles dismiss)
-    if KeyIsEsc(nk) then
-        return false
-    end
-
-    return false
-end
-
--- Install fresh InputHandler (CovertOpsPanel has none of its own)
-ContextPtr:SetInputHandler(_onInput)
 
 TRACE("CovertOps", "LOADED", "ok")
