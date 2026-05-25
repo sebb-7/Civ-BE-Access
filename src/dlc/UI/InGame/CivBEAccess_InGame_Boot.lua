@@ -21,6 +21,14 @@ local function safeInclude(name)
 end
 
 safeInclude("CivBEAccess_Shared")
+safeInclude("CivBEAccess_HandlerStack")
+-- HandlerStack.install() registers the single ContextPtr:SetInputHandler dispatch hook.
+-- Must run before WorldViewAccess loads (WorldViewAccess no longer calls SetInputHandler
+-- directly after migration). Install is idempotent — safe to call multiple times.
+if HandlerStack and HandlerStack.install then
+    HandlerStack.install()
+    print("CIVBEACCESS_TRACE: [Boot] HandlerStack installed")
+end
 safeInclude("CivBEAccess_Speech")
 safeInclude("CivBEAccess_PopupAccessibilityService")
 safeInclude("CivBEAccess_EventPopupService")
