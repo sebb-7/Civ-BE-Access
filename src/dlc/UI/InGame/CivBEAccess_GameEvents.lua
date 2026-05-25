@@ -62,8 +62,8 @@ local function _onUnitSelectionChanged(playerID, unitID, hexX, hexY, bSelected, 
         _lastSelKey = selKey
     end
 
-    if CivBEAccess_Menu and CivBEAccess_Menu.dismissWithoutSpeech then
-        CivBEAccess_Menu.dismissWithoutSpeech()
+    if CivBEAccess_BaseMenu and CivBEAccess_BaseMenu.dismissWithoutSpeech then
+        CivBEAccess_BaseMenu.dismissWithoutSpeech()
     end
 
     -- Invalidate legacy globals cleared by CivBEAccess_WorldViewAccess / injector scripts.

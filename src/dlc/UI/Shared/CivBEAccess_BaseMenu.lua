@@ -1,11 +1,13 @@
--- CivBEAccess_Menu.lua
--- Shared accessible menu stack and focus manager.
-if CivBEAccess_Menu then return end
-CivBEAccess_Menu = {}
+-- CivBEAccess_BaseMenu.lua
+-- Core LIFO menu container. Stack-based navigation with focus cursor,
+-- item visibility, key dispatch, and lifecycle callbacks.
+-- Dependency: CivBEAccess_HandlerStack, Speech module
+if CivBEAccess_BaseMenu then return end
+CivBEAccess_BaseMenu = {}
 
 include("CivBEAccess_Speech")
 
-local Menu = CivBEAccess_Menu
+local Menu = CivBEAccess_BaseMenu
 
 local _stack = {}
 local _lastSpeech = nil

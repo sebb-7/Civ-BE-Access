@@ -186,8 +186,8 @@ end
 
 function Targeting.enter(config)
     config = config or {}
-    if CivBEAccess_Menu and CivBEAccess_Menu.dismissWithoutSpeech then
-        CivBEAccess_Menu.dismissWithoutSpeech()
+    if CivBEAccess_BaseMenu and CivBEAccess_BaseMenu.dismissWithoutSpeech then
+        CivBEAccess_BaseMenu.dismissWithoutSpeech()
     end
     local unit = config.unit or _selectedUnit()
     if not unit then
@@ -219,8 +219,8 @@ function Targeting.enter(config)
         pcall(function() Game.HandleAction(config.actionIndex) end)
     end
     _enterCursor(plot)
-    if CivBEAccess_Menu and CivBEAccess_Menu.playSound then
-        CivBEAccess_Menu.playSound("target")
+    if CivBEAccess_BaseMenu and CivBEAccess_BaseMenu.playSound then
+        CivBEAccess_BaseMenu.playSound("target")
     end
     Speech.speakInterrupt((_state.label or "Targeting") .. ".")
     _log("enter " .. tostring(_state.kind)
