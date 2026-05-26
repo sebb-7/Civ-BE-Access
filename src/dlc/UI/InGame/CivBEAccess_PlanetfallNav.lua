@@ -60,25 +60,75 @@ end
 local function _buildPlots()
     g_plots  = {}
     g_cursor = 1
+
+    -- Validate prerequisites with explicit error handling
     local pPlayer = Players[Game.GetActivePlayer()]
-    if not pPlayer then return end
+    if not pPlayer then
+        _pfTrace("_buildPlots: no active player")
+        return
+    end
+
     local pStart = pPlayer:GetStartingPlot()
-    if not pStart then return end
+    if not pStart then
+        _pfTrace("_buildPlots: player has no starting plot")
+        return
+    end
+
     local startX = pStart:GetX()
     local startY = pStart:GetY()
-    local sRange = GameDefines.PLANETFALL_DEFAULT_SIGHT_RANGE
-                   + pPlayer:GetPlanetfallSightChange()
+
+    -- Get sight range with fallback for missing GameDefines
+    local sRange = 4  -- conservative default
+    if GameDefines and GameDefines.PLANETFALL_DEFAULT_SIGHT_RANGE then
+        sRange = GameDefines.PLANETFALL_DEFAULT_SIGHT_RANGE
+    else
+        _pfTrace("_buildPlots: GameDefines.PLANETFALL_DEFAULT_SIGHT_RANGE not found, using default=4")
+    end
+
+    -- Add player-specific sight modifier
+    local sightMod = 0
+    if pPlayer.GetPlanetfallSightChange then
+        local okMod, errMod = pcall(function()
+            sightMod = pPlayer:GetPlanetfallSightChange()
+        end)
+        if not okMod then
+            _pfTrace("_buildPlots: GetPlanetfallSightChange failed: " .. tostring(errMod))
+            sightMod = 0
+        end
+    end
+    sRange = sRange + sightMod
+
+    _pfTrace(string.format("_buildPlots: startX=%s startY=%s range=%s", startX, startY, sRange))
+
+    -- Build list of valid landing plots
+    local plotCount = 0
     for dX = -sRange, sRange do
         for dY = -sRange, sRange do
-            local plot = Map.PlotXYWithRangeCheck(startX, startY, dX, dY, sRange)
-            if plot then
-                local px, py = plot:GetX(), plot:GetY()
-                if pPlayer:CanPlanetfallFound(px, py) then
-                    table.insert(g_plots, { x = px, y = py })
+            local okPlot, plot = pcall(function()
+                return Map.PlotXYWithRangeCheck(startX, startY, dX, dY, sRange)
+            end)
+
+            if okPlot and plot then
+                local okGxy, px, py
+                okGxy, px, py = pcall(function()
+                    return plot:GetX(), plot:GetY()
+                end)
+
+                if okGxy then
+                    local okCanLand, canLand = pcall(function()
+                        return pPlayer:CanPlanetfallFound(px, py)
+                    end)
+
+                    if okCanLand and canLand then
+                        table.insert(g_plots, { x = px, y = py })
+                        plotCount = plotCount + 1
+                    end
                 end
             end
         end
     end
+
+    _pfTrace(string.format("_buildPlots: found %d valid plots", #g_plots))
 end
 
 local function _announcePlot()
@@ -294,26 +344,40 @@ function AccPlanetfallKeyDown(wParam, lParam)
     -- #endregion agent log
 
     if upLike then
-        if #g_plots == 0 then pcall(_buildPlots) end
+        _pfTrace("NAV_UP pressed, nPlots=" .. tostring(#g_plots))
         if #g_plots == 0 then
-            _pfTrace("NAV_UP_BLOCKED zero_plots_after_rebuild")
-            return false
+            local okBuild, errBuild = pcall(_buildPlots)
+            if not okBuild then
+                _pfTrace("NAV_UP _buildPlots FAILED: " .. tostring(errBuild))
+            end
+        end
+        if #g_plots == 0 then
+            _pfTrace("NAV_UP BLOCKED: no valid plots after rebuild attempt")
+            Speech.speakInterrupt("No valid landing sites available.")
+            return true  -- CONSUME key even if we can't navigate
         end
         g_cursor = ((g_cursor - 2) % #g_plots) + 1
         _announcePlot()
         return true
     elseif downLike then
-        if #g_plots == 0 then pcall(_buildPlots) end
+        _pfTrace("NAV_DOWN pressed, nPlots=" .. tostring(#g_plots))
         if #g_plots == 0 then
-            _pfTrace("NAV_DOWN_BLOCKED zero_plots_after_rebuild")
-            return false
+            local okBuild, errBuild = pcall(_buildPlots)
+            if not okBuild then
+                _pfTrace("NAV_DOWN _buildPlots FAILED: " .. tostring(errBuild))
+            end
+        end
+        if #g_plots == 0 then
+            _pfTrace("NAV_DOWN BLOCKED: no valid plots after rebuild attempt")
+            Speech.speakInterrupt("No valid landing sites available.")
+            return true  -- CONSUME key even if we can't navigate
         end
         g_cursor = (g_cursor % #g_plots) + 1
         _announcePlot()
         return true
     elseif entLike then
         _pfTrace(string.format(
-            "KEY_ENTER_ENTER nPlots=%s modePlanetfall=%s",
+            "KEY_ENTER pressed nPlots=%s modePlanetfall=%s",
             tostring(#g_plots),
             tostring(InterfaceModeTypes and UI and UI.GetInterfaceMode
                 and UI.GetInterfaceMode() == InterfaceModeTypes.INTERFACEMODE_PLANETFALL)))
