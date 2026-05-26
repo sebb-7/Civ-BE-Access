@@ -8,6 +8,7 @@ include("CivBEAccess_Shared")
 
 TRACE_LOAD("GameSetup")
 
+-- GameSetupScreen uses OnShowHandler + SetShowHandler, not ShowHideHandler + SetShowHideHandler
 local function _enterLike(wParam)
     if Keys then
         if wParam == Keys.VK_RETURN then return true end
@@ -65,22 +66,18 @@ local function _announceSettings()
 end
 
 local _accepting = false
-local _origShow = ShowHideHandler
+local _origShow = OnShowHandler  -- CRITICAL: Use OnShowHandler, not ShowHideHandler
 local _origInput = InputHandler
 
-function ShowHideHandler(bIsHide, bInitState)
-    if _origShow then pcall(_origShow, bIsHide, bInitState) end
+function OnShowHandler()
+    -- Call original handler if it exists
+    if _origShow then pcall(_origShow) end
 
-    if not bIsHide then
-        _accepting = false
-        TRACE("GameSetup", "SHOW")
-        pcall(_announceSettings)
-    else
-        _accepting = false
-        TRACE("GameSetup", "HIDE")
-    end
+    _accepting = false
+    TRACE("GameSetup", "SHOW")
+    pcall(_announceSettings)
 end
-ContextPtr:SetShowHideHandler(ShowHideHandler)
+ContextPtr:SetShowHandler(OnShowHandler)  -- CRITICAL: Use SetShowHandler, not SetShowHideHandler
 
 -- Add Enter=Accept on top of the existing Escape=Back handler.
 function InputHandler(uiMsg, wParam, lParam)
@@ -104,5 +101,6 @@ function InputHandler(uiMsg, wParam, lParam)
     if _origInput then return _origInput(uiMsg, wParam, lParam) end
     return false
 end
+ContextPtr:SetInputHandler(InputHandler)
 
 print("ACCESSIBILITY: GameSetupAccess loaded.")
