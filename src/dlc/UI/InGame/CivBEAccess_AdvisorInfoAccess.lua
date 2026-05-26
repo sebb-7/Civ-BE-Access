@@ -189,12 +189,32 @@ end
 local _handler = {
     name = "AdvisorInfo",
     capturesAllInput = true,
-    passthroughKeys = { [27] = true },
-    handleKey = function(self, nk, ctrl, shift, alt)
-        -- Escape: passthrough (handled by passthroughKeys)
+    onActivate = function(self)
+        _nav = 1
+        pcall(function()
+            _speak_main()
+            _announce_all_related()
+        end)
+    end,
+    onDeactivate = function(self)
+        -- cleanup on hide
+    end,
+    handleKey = function(uiMsg, wParam, lParam)
+        -- Only handle KeyDown events
+        if uiMsg ~= KeyEvents.KeyDown then
+            return false
+        end
+
+        local vk = tonumber(wParam)
+
+        -- Escape: close popup
+        if vk == 27 or vk == Keys.VK_ESCAPE then
+            Close()
+            return true
+        end
 
         -- Up / Left: previous
-        if nk == Keys.VK_UP or nk == Keys.VK_LEFT then
+        if vk == 38 or vk == Keys.VK_UP or vk == 37 or vk == Keys.VK_LEFT or vk == 65 then  -- Up / Left / A
             _nav = _nav - 1
             _clamp()
             _speak_slot(_nav)
@@ -202,16 +222,22 @@ local _handler = {
         end
 
         -- Down / Right: next
-        if nk == Keys.VK_DOWN or nk == Keys.VK_RIGHT then
+        if vk == 40 or vk == Keys.VK_DOWN or vk == 39 or vk == Keys.VK_RIGHT or vk == 68 then  -- Down / Right / D
             _nav = _nav + 1
             _clamp()
             _speak_slot(_nav)
             return true
         end
 
-        -- Enter
-        if nk == 13 or nk == 102 or nk == Keys.VK_RETURN then
+        -- Enter / Spacebar: activate slot (like clicking button)
+        if vk == 13 or vk == 101 or vk == 102 or vk == 32 or vk == Keys.VK_RETURN or vk == Keys.VK_SPACE then
             _activate_slot(_nav)
+            return true
+        end
+
+        -- Slash: repeat current item
+        if vk == 191 then
+            _speak_slot(_nav)
             return true
         end
 
@@ -222,19 +248,18 @@ local _handler = {
 function ShowHideHandler(bIsHide, bInitState)
     local ok, err = pcall(_orig_sh, bIsHide, bInitState)
     if not ok then
-        print("ACCESSIBILITY: AdvisorInfo ShowHideHandler error: " .. tostring(err))
+        print("ACCESSIBILITY: ERROR AdvisorInfo ShowHideHandler: " .. tostring(err))
     end
-    if not bInitState and not bIsHide then
-        _nav = 1
-        pcall(function()
-            _speak_main()
-            _announce_all_related()
-        end)
+    -- Push/pop only on show/hide (not on init state change)
+    if bIsHide then
+        HandlerStack.pop("AdvisorInfo")
+        TRACE("AdvisorInfo", "HIDE")
+    elseif not bInitState then
+        -- Show event: push handler
         if HandlerStack.active_name() ~= "AdvisorInfo" then
             HandlerStack.push(_handler)
+            TRACE("AdvisorInfo", "SHOW")
         end
-    elseif bIsHide then
-        HandlerStack.pop("AdvisorInfo")
     end
 end
 ContextPtr:SetShowHideHandler(ShowHideHandler)
