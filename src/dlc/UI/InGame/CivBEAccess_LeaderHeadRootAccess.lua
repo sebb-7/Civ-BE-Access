@@ -79,7 +79,11 @@ local function _getTraitsData()
     if not targetPlayer then return _stateItems end
 
     local ok, traits = pcall(function() return targetPlayer:GetPersonalityTraits() end)
-    if not ok or not traits then return _stateItems end
+    if not ok then
+        print("ACCESSIBILITY: ERROR LeaderHeadRoot _getTraitsData: " .. tostring(traits))
+        return _stateItems
+    end
+    if not traits then return _stateItems end
 
     for _, trait in ipairs(traits) do
         pcall(function()
@@ -108,7 +112,7 @@ local function _getAgreementsData()
     if not myPlayer or not targetPlayer then return _stateItems end
 
     -- Iterate all active deals
-    local ok = pcall(function()
+    local ok, err = pcall(function()
         local dealCount = Game.GetDealCount()
         for dealID = 0, dealCount - 1 do
             local deal = Game.GetDealByID(dealID)
@@ -129,6 +133,9 @@ local function _getAgreementsData()
             end
         end
     end)
+    if not ok then
+        print("ACCESSIBILITY: ERROR LeaderHeadRoot _getAgreementsData: " .. tostring(err))
+    end
     return _stateItems
 end
 
@@ -140,7 +147,7 @@ local function _getServicesData()
 
     -- Services include: Open Borders, Research Agreements, Declarations of Friendship, etc.
     -- Query from GameInfo.RelationshipTypes and Game API for active service offers.
-    local ok = pcall(function()
+    local ok, err = pcall(function()
         -- For now, enumerate services from game data; in a full implementation,
         -- this would query the UI state populated by DiplomacyState_Agreements.lua.
         local services = {
@@ -158,6 +165,9 @@ local function _getServicesData()
             }
         end
     end)
+    if not ok then
+        print("ACCESSIBILITY: ERROR LeaderHeadRoot _getServicesData: " .. tostring(err))
+    end
     return _stateItems
 end
 
@@ -168,7 +178,7 @@ local function _getRelationshipData()
     local targetPlayer = _getPlayer(_currentPlayer)
     if not myPlayer or not targetPlayer then return _stateItems end
 
-    local ok = pcall(function()
+    local ok, err = pcall(function()
         -- Diplomatic relationship level
         local relInfo = GameInfo.RelationshipLevels[Game.GetRelationship(targetPlayer:GetID(), myPlayer:GetID())]
         if relInfo then
@@ -208,6 +218,9 @@ local function _getRelationshipData()
             end
         end
     end)
+    if not ok then
+        print("ACCESSIBILITY: ERROR LeaderHeadRoot _getRelationshipData: " .. tostring(err))
+    end
     return _stateItems
 end
 
@@ -225,7 +238,7 @@ local function _getAffinityData()
     local targetPlayer = _getPlayer(_currentPlayer)
     if not targetPlayer then return _stateItems end
 
-    local ok = pcall(function()
+    local ok, err = pcall(function()
         -- Enumerate all affinity types (Harmony, Purity, Supremacy)
         for _, affinityInfo in ipairs(GameInfo.Affinities) do
             local level = targetPlayer:GetAffinityLevel(affinityInfo.ID)
@@ -240,6 +253,9 @@ local function _getAffinityData()
             end
         end
     end)
+    if not ok then
+        print("ACCESSIBILITY: ERROR LeaderHeadRoot _getAffinityData: " .. tostring(err))
+    end
     return _stateItems
 end
 
@@ -250,7 +266,7 @@ local function _getWarData()
     local targetPlayer = _getPlayer(_currentPlayer)
     if not myPlayer or not targetPlayer then return _stateItems end
 
-    local ok = pcall(function()
+    local ok, err = pcall(function()
         local targetTeam = Teams[targetPlayer:GetTeam()]
         local myTeam = Teams[myPlayer:GetTeam()]
 
@@ -277,6 +293,9 @@ local function _getWarData()
             name = "Military units and casualties",
         }
     end)
+    if not ok then
+        print("ACCESSIBILITY: ERROR LeaderHeadRoot _getWarData: " .. tostring(err))
+    end
     return _stateItems
 end
 
@@ -449,9 +468,9 @@ local _handler = {
 
 -- ── Subscribe to DiplomacyUI state-changed event ───────────────────────────────
 -- This fires from DiplomacyUIUtilities.SetDiplomacyUIState / PushDiplomacyUIState.
-pcall(function()
-    if LuaEvents and LuaEvents.DiplomacyUI_StateChanged then
-        LuaEvents.DiplomacyUI_StateChanged.Add(function(state, selectedPlayer)
+if LuaEvents and LuaEvents.DiplomacyUI_StateChanged then
+    LuaEvents.DiplomacyUI_StateChanged.Add(function(state, selectedPlayer)
+        local ok, err = pcall(function()
             if not _visible then return end
             _currentState = state
             _currentPlayer = selectedPlayer
@@ -461,8 +480,11 @@ pcall(function()
                 _announceItem()
             end
         end)
-    end
-end)
+        if not ok then
+            print("ACCESSIBILITY: ERROR LeaderHeadRoot DiplomacyUI_StateChanged event: " .. tostring(err))
+        end
+    end)
+end
 
 -- ── Wrap ShowHideHandler ──────────────────────────────────────────────────────
 -- This will be called from LeaderHeadRoot.lua's ShowHideHandler.
