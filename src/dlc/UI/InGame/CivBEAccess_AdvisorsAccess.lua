@@ -198,14 +198,14 @@ local _handler = {
         if not IsAdvisorDisplayOpen() then return false end
 
         -- Escape: passthrough (handled by passthroughKeys)
-        -- Up / Left: previous
-        if nk == Keys.VK_UP or nk == Keys.VK_LEFT then
+        -- Up / Left: previous (use numeric fallbacks — Keys.VK_* may be nil)
+        if nk == 38 or nk == Keys.VK_UP or nk == 37 or nk == Keys.VK_LEFT then
             _move(-1)
             return true
         end
 
-        -- Down / Right: next
-        if nk == Keys.VK_DOWN or nk == Keys.VK_RIGHT then
+        -- Down / Right: next (use numeric fallbacks)
+        if nk == 40 or nk == Keys.VK_DOWN or nk == 39 or nk == Keys.VK_RIGHT then
             _move(1)
             return true
         end

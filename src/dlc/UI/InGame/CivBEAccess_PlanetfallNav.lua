@@ -1,13 +1,13 @@
 -- CivBEAccess_PlanetfallNav.lua
--- Planetfall landing-site keyboard nav. Wired from InGame.lua's
--- INTERFACEMODE_PLANETFALL KeyDown handler (AccPlanetfallKeyDown).
--- InGame owns InterfaceModeMessageHandler; WorldView's duplicate table never saw keys.
+-- Planetfall landing-site keyboard nav. Uses HandlerStack to push/pop
+-- keyboard handler when entering/exiting INTERFACEMODE_PLANETFALL.
 if CivBEAccess_PlanetfallNav then return end
 CivBEAccess_PlanetfallNav = true
 
 include("CivBEAccess_Speech")
 include("CivBEAccess_DbgNdjson")
 include("CivBEAccess_Keys")
+include("CivBEAccess_HandlerStack")
 
 local function _pfTrace(msg)
     print("CIVBEACCESS_TRACE: [Planetfall] " .. tostring(msg))
@@ -270,29 +270,103 @@ local function _land()
     end
 end
 
+local _pfHandler = {
+    name = "Planetfall",
+    capturesAllInput = true,
+    handleKey = function(self, nk, ctrl, shift, alt)
+        if not InterfaceModeTypes or not UI or not UI.GetInterfaceMode then return false end
+        if UI.GetInterfaceMode() ~= InterfaceModeTypes.INTERFACEMODE_PLANETFALL then
+            HandlerStack.pop("Planetfall")
+            return false
+        end
+
+        local wParam = nk  -- nk is already numeric key code
+        local upLike = (nk == _VK_UP or nk == _VK_LEFT or nk == _VK_PRIOR or
+                        nk == _VK_NUMPAD8 or nk == _VK_NUMPAD4 or nk == _VK_NUMPAD7)
+        local downLike = (nk == _VK_DOWN or nk == _VK_RIGHT or nk == _VK_NEXT or
+                          nk == _VK_NUMPAD2 or nk == _VK_NUMPAD9 or nk == _VK_SEPARATOR or nk == _VK_DECIMAL)
+        local entLike = _enterLike(wParam)
+
+        if upLike then
+            _pfTrace("NAV_UP pressed, nPlots=" .. tostring(#g_plots))
+            if #g_plots == 0 then
+                local okBuild, errBuild = pcall(_buildPlots)
+                if not okBuild then
+                    _pfTrace("NAV_UP _buildPlots FAILED: " .. tostring(errBuild))
+                end
+            end
+            if #g_plots == 0 then
+                _pfTrace("NAV_UP BLOCKED: no valid plots after rebuild attempt")
+                Speech.speakInterrupt("No valid landing sites available.")
+                return true
+            end
+            g_cursor = ((g_cursor - 2) % #g_plots) + 1
+            _announcePlot()
+            return true
+        elseif downLike then
+            _pfTrace("NAV_DOWN pressed, nPlots=" .. tostring(#g_plots))
+            if #g_plots == 0 then
+                local okBuild, errBuild = pcall(_buildPlots)
+                if not okBuild then
+                    _pfTrace("NAV_DOWN _buildPlots FAILED: " .. tostring(errBuild))
+                end
+            end
+            if #g_plots == 0 then
+                _pfTrace("NAV_DOWN BLOCKED: no valid plots after rebuild attempt")
+                Speech.speakInterrupt("No valid landing sites available.")
+                return true
+            end
+            g_cursor = (g_cursor % #g_plots) + 1
+            _announcePlot()
+            return true
+        elseif entLike then
+            _pfTrace(string.format("KEY_ENTER pressed nPlots=%s", tostring(#g_plots)))
+            _land()
+            return true
+        end
+
+        return false
+    end,
+}
+
 local function _onModeChanged(oldMode, newMode)
-    if newMode ~= InterfaceModeTypes.INTERFACEMODE_PLANETFALL then return end
-    local ok, err = pcall(_buildPlots)
-    if not ok then
-        if Speech and Speech.logDev then
-            Speech.logDev("ERROR PlanetfallNav _buildPlots: " .. tostring(err))
+    if newMode == InterfaceModeTypes.INTERFACEMODE_PLANETFALL then
+        -- ENTERING planetfall mode: build plots and push handler
+        local ok, err = pcall(_buildPlots)
+        if not ok then
+            if Speech and Speech.logDev then
+                Speech.logDev("ERROR PlanetfallNav _buildPlots: " .. tostring(err))
+            end
+        end
+        if #g_plots == 0 then
+            Speech.speakQueued("Select landing site. No valid plots found.")
+            return
+        end
+        Speech.speakQueued(
+            "Select landing site. "
+                .. tostring(#g_plots)
+                .. " valid locations. Arrow keys to browse. Press Enter or numpad 5 to confirm landing."
+        )
+        _announcePlot()
+
+        -- PUSH handler onto HandlerStack so keys reach it
+        if HandlerStack then
+            HandlerStack.push(_pfHandler)
+            _pfTrace("HANDLER_PUSH ok")
+        end
+    else
+        -- EXITING planetfall mode: pop handler
+        if HandlerStack then
+            HandlerStack.pop("Planetfall")
+            _pfTrace("HANDLER_POP ok")
         end
     end
-    if #g_plots == 0 then
-        Speech.speakQueued("Select landing site. No valid plots found.")
-        return
-    end
-    Speech.speakQueued(
-        "Select landing site. "
-            .. tostring(#g_plots)
-            .. " valid locations. Arrow keys, Page Up or Page Down, or numpad 4, 8, 6, 2, also 7 and 9, then Enter to land."
-    )
-    _announcePlot()
 end
 Events.InterfaceModeChanged.Add(_onModeChanged)
 
---- Called from InGame.lua planetfall KeyDown after Escape is handled.
-function AccPlanetfallKeyDown(wParam, lParam)
+--- DEPRECATED: AccPlanetfallKeyDown is no longer called. Handler is now pushed via HandlerStack.
+-- Kept for reference only.
+function AccPlanetfallKeyDown_DEPRECATED(wParam, lParam)
 
     if InterfaceModeTypes and UI and UI.GetInterfaceMode
         and UI.GetInterfaceMode() == InterfaceModeTypes.INTERFACEMODE_PLANETFALL

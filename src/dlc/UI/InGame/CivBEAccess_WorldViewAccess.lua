@@ -30,6 +30,7 @@ if CivBEAccess_WorldViewAccess then return end
 CivBEAccess_WorldViewAccess = true
 
 include("CivBEAccess_Shared")
+include("CivBEAccess_HandlerStack")
 include("CivBEAccess_Keys")
 TRACE_LOAD("WorldView")
 include("CivBEAccess_CivVKeyRegistry")
@@ -656,6 +657,10 @@ local _baselineHandler = {
 
 -- ── Boot: push WorldViewBaseline on game load ─────────────────────────────────
 local function _pushBaseline()
+    if not HandlerStack then
+        TRACE("WorldView", "BASELINE_PUSH", "skip: HandlerStack not ready")
+        return
+    end
     HandlerStack.removeByName("WorldViewBaseline")   -- evict stale from prior load
     HandlerStack.push(_baselineHandler)
     TRACE("WorldView", "BASELINE_PUSH", "ok")

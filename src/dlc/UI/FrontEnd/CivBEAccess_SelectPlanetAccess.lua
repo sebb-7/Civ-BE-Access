@@ -19,6 +19,8 @@ local g_items = {}
 local _accepting = false
 -- Cross-VM: PreGameScreen fires LuaEvents.AccPlanetNav* with a serial; duplicates (stale registrations) skip here.
 local _planetNavEvtSerialHandled = nil
+-- Suppress repeated speaks during initial show + rebuild cycle (LuaEvents fire immediately after ShowHideHandler)
+local _suppressSpeak = false
 
 -- Mirrors SelectPlanet.lua (must match game's ICON_INDEX_CUSTOM).
 local ICON_INDEX_CUSTOM = 24
@@ -45,7 +47,10 @@ local function _labelAt(i)
     return name
 end
 
-local function _speakFocus()
+local function _speakFocus(force)
+    -- Skip during initial show + rebuild cycle to avoid duplication from LuaEvents firing immediately after
+    if _suppressSpeak and not force then return end
+
     if #g_items == 0 then
         Speech.say("No items.", true)
         return
@@ -214,16 +219,21 @@ function ShowHideHandler(bIsHide)
     if bIsHide then
         ContextPtr:SetInputHandler(nil)
         _accepting = false
+        _suppressSpeak = false
         TRACE("SelectPlanet", "HIDE", "ok")
     else
         _accepting = false
         _planetNavEvtSerialHandled = nil
+        -- Suppress speaks in LuaEvent handlers that fire immediately after this show
+        _suppressSpeak = true
         _rebuildItems()
         ContextPtr:SetInputHandler(_onInput)
         TRACE("SelectPlanet", "SHOW", "count=%d first=%s", #g_items, _labelAt(1))
         -- Planet section intro is spoken by CivBEAccess_PreGameAccess._announceSection;
         -- avoid duplicating "Choose Planet…" when this popup opens.
-        _speakFocus()
+        _speakFocus(true)  -- force=true to override _suppressSpeak for the initial announcement
+        -- Reset suppress flag so that LuaEvent-triggered moves will announce normally
+        _suppressSpeak = false
     end
 end
 ContextPtr:SetShowHideHandler(ShowHideHandler)

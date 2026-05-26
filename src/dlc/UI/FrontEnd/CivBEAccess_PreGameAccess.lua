@@ -15,6 +15,7 @@
 if CivBEAccess_PreGameAccess then return end
 CivBEAccess_PreGameAccess = true
 
+print("CIVBEACCESS_TRACE: [PreGame] LOAD v=1")
 include("CivBEAccess_Speech")
 include("CivBEAccess_DbgNdjson")
 include("CivBEAccess_PlanetKeyBridge")
@@ -66,8 +67,14 @@ end
 
 local function _safeSection()
     local ok, v = pcall(_acc_current_section)
-    if ok and type(v) == "number" then return v end
-    return -1
+    if ok and type(v) == "number" and v >= 1 and v <= 5 then return v end
+    if not ok then
+        print("CIVBEACCESS_TRACE: [PreGame] SECTION_QUERY_ERROR err=" .. tostring(v))
+    else
+        print("CIVBEACCESS_TRACE: [PreGame] SECTION_QUERY_INVALID v=" .. tostring(v) .. " type=" .. type(v))
+    end
+    -- Fallback: return SPONSOR so handler has a valid section to process
+    return SPONSOR
 end
 
 --- Readable diagnostics in Lua.log; proxy mirrors CIVBEACCESS_TRACE + ACCESSIBILITY lines to
@@ -551,6 +558,11 @@ local function _selectFocus()
     Speech.say(item.label .. " selected.", true)
     -- Advance to next unassigned section; synchronous, updates m_CurrentSection.
     LuaEvents.NextLoadout()
+    -- Reset focus to first item in new section
+    local newSection = _safeSection()
+    if newSection then
+        g_focus[newSection] = 1
+    end
     _announceSection()
 end
 

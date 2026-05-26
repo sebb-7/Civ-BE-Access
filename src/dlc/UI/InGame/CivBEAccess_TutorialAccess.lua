@@ -126,8 +126,15 @@ local function _activate()
     return true
 end
 
-function InputHandler(uiMsg, wParam, lParam)
+-- Store the original InputHandler if it's already been set (shouldn't be at this injection point)
+local _origInputHandler = (ContextPtr and ContextPtr.GetInputHandler and pcall(function() return ContextPtr:GetInputHandler() end)) or nil
+
+function _onInput(uiMsg, wParam, lParam)
     if uiMsg ~= KeyEvents.KeyDown then
+        -- Delegate non-KeyDown to original handler if it exists
+        if type(_origInputHandler) == "function" then
+            return _origInputHandler(uiMsg, wParam, lParam)
+        end
         return false
     end
 
@@ -157,9 +164,18 @@ function InputHandler(uiMsg, wParam, lParam)
         return _activate()
     end
 
+    -- Delegate unhandled keys to original handler
+    if type(_origInputHandler) == "function" then
+        return _origInputHandler(uiMsg, wParam, lParam)
+    end
+
     return false
 end
 
-ContextPtr:SetInputHandler(InputHandler)
+-- Defer SetInputHandler until after TutorialPopup defines its own (which will happen after this injection)
+-- We'll wrap it later in TutorialWrap
+function CivBETutorialNav.install_handler()
+    ContextPtr:SetInputHandler(_onInput)
+end
 
 print("CivBEAccess dev: TutorialAccess loaded.")
