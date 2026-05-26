@@ -381,7 +381,7 @@ local function _enterSpecialistMode(city, buildingID)
     if not city then return false end
     local numSlots = city:GetNumSpecialistsAllowedByBuilding(buildingID)
     if not numSlots or numSlots < 1 then
-        Speech.say("No specialist slots in this building.", true)
+        Speech.speakInterrupt("No specialist slots in this building.")
         return true
     end
 
@@ -398,7 +398,7 @@ local function _exitSpecialistMode()
     _specialistMode = false
     _currentBuildingID = nil
     _currentSlotIndex = 1
-    Speech.say("Exited specialist mode.", true)
+    Speech.speakInterrupt("Exited specialist mode.")
 end
 
 -- ── handler table ─────────────────────────────────────────────────────────────
