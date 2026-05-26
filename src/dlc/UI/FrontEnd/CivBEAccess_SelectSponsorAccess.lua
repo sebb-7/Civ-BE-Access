@@ -86,13 +86,13 @@ end
 
 local function _speakFocus()
     if g_focus == 1 then
-        Speech.say("Random civilization.", true)
+        Speech.speakInterrupt("Random civilization.")
         return
     end
     local sponsors = _acc_sponsors()
     local entry    = sponsors[g_focus - 1]
     if not entry then
-        Speech.say("Unknown.", true)
+        Speech.speakInterrupt("Unknown.")
         return
     end
     local sponsor = entry[2]
@@ -110,7 +110,7 @@ local function _speakFocus()
     if traitTxt ~= "" then parts[#parts + 1] = traitTxt end
     if bonusTxt ~= "" then parts[#parts + 1] = bonusTxt end
 
-    Speech.say(table.concat(parts, ". "), true)
+    Speech.speakInterrupt(table.concat(parts, ". "))
 end
 
 local function _moveFocus(delta)
@@ -155,6 +155,7 @@ end
 
 -- ── ShowHideHandler wrapper ───────────────────────────────────────────────────
 
+local _pushed = false   -- guard: game fires ShowHideHandler multiple times on open
 local _origShowHide = ShowHideHandler
 function ShowHideHandler(bIsHide)
     if _origShowHide then
@@ -164,14 +165,20 @@ function ShowHideHandler(bIsHide)
         end
     end
     if not bIsHide then
-        g_focus = 1
-        Input.install()
-        Input.push(_onKey, "SelectSponsor")
-        -- g_sponsors is populated by UpdateWindow() called from _origShowHide above.
-        local n = _count() - 1   -- exclude Random from count announcement
-        Speech.say("Choose Sponsor. " .. tostring(n) .. " civilizations plus Random. Up and down to browse.", false)
+        if not _pushed then
+            g_focus = 1
+            Input.install()
+            Input.push(_onKey, "SelectSponsor")
+            _pushed = true
+            -- g_sponsors is populated by UpdateWindow() called from _origShowHide above.
+            local n = _count() - 1   -- exclude Random from count announcement
+            Speech.speakQueued("Choose Sponsor. " .. tostring(n) .. " civilizations plus Random. Up and down to browse.")
+        end
     else
-        Input.pop("SelectSponsor")
+        if _pushed then
+            Input.pop("SelectSponsor")
+            _pushed = false
+        end
     end
 end
 ContextPtr:SetShowHideHandler(ShowHideHandler)

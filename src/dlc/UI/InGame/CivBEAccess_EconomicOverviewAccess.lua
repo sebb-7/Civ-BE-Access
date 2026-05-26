@@ -1,8 +1,10 @@
 -- CivBEAccess_EconomicOverviewAccess.lua
 -- Row/column keyboard navigation for the Economic Overview (F2) screen.
 -- TARGET FILE: assets/DLC/Expansion1/UI/InGame/Popups/EconomicOverview.lua
--- ShowHideHandler: ShowHideHandler(bIsHide, bInitState) — line 55
--- InputHandler:    InputHandler(uiMsg, wParam, lParam)   — line 42
+--              assets/UI/InGame/Popups/EconomicOverview.lua
+-- Injected by be_injector.py at the end of each file. Runs in the popup's
+-- own Lua context — never in InGame context.
+-- ShowHideHandler: ShowHideHandler(bIsHide, bInitState)
 if CivBEAccess_EconomicOverviewAccess then return end
 CivBEAccess_EconomicOverviewAccess = true
 
@@ -12,6 +14,9 @@ include("CivBEAccess_Shared")
 include("CivBEAccess_OverlayRouting")
 include("CivBEAccess_HandlerStack")
 TRACE_LOAD("EconOverview")
+
+-- Install input dispatch for this popup's ContextPtr.
+HandlerStack.install()
 
 -- City userdata must not be cached: raze/found/turn updates can invalidate handles
 -- and cause native EXCEPTION_ACCESS_VIOLATION (pcall does not catch). Keep IDs only.
@@ -162,7 +167,6 @@ local function _cell()
 		print("ACCESSIBILITY: ERROR EconOverview cell col=" .. g_col .. ": " .. tostring(val))
 		val = "error"
 	end
-	-- Columns after the first repeat only the cell value (no second copy of the city name).
 	return string.format("%s, row %d of %d, column %d of %d.",
 		tostring(val), g_row, n, g_col, #COL_DEFS)
 end
@@ -176,20 +180,14 @@ end
 
 local _handler = {
 	name             = "EconOverview",
-	capturesAllInput = true,
+	capturesAllInput = false,
 
 	onActivate = function(self)
-		if CivBEAccess_OverlayRouting and CivBEAccess_OverlayRouting.closeOtherPopupsExcept then
-			pcall(function()
-				CivBEAccess_OverlayRouting.closeOtherPopupsExcept(
-					ButtonPopupTypes and ButtonPopupTypes.BUTTONPOPUP_ECONOMIC_OVERVIEW)
-			end)
-		end
 		local ok, err = pcall(_buildCities)
 		if not ok then
 			print("ACCESSIBILITY: ERROR EconOverview buildCities: " .. tostring(err))
 		end
-		TRACE("EconOverview", "SHOW", "cities=%d", #g_cityIds)
+		TRACE("EconOverview", "ACTIVATE", "cities=%d", #g_cityIds)
 		if #g_cityIds > 0 then
 			Speech.speakQueued("Economic overview. " .. tostring(#g_cityIds) .. " cities."
 				.. " Up and Down for rows. Left and Right for columns. Enter to jump to city.")
@@ -201,17 +199,18 @@ local _handler = {
 
 	onDeactivate = function(self)
 		g_cityIds = {}
-		TRACE("EconOverview", "HIDE", "ok")
+		TRACE("EconOverview", "DEACTIVATE", "ok")
 	end,
 
 	handleKey = function(self, nk, ctrl, shift, alt)
 		TRACE_KEY("EconOverview", nk)
-
+		-- Escape: pop handler (panel close is handled by game's own ShowHideHandler).
+		if KeyIsEsc(nk) then HandlerStack.pop("EconOverview"); return true end
 		-- Up: previous row
 		if KeyIsUp(nk) then
 			_syncListAndClamp()
 			local n = #g_cityIds
-			if n == 0 then return true end
+			if n == 0 then return false end
 			g_row = ((g_row - 2) % n) + 1
 			_speak()
 			return true
@@ -220,7 +219,7 @@ local _handler = {
 		if KeyIsDown(nk) then
 			_syncListAndClamp()
 			local n = #g_cityIds
-			if n == 0 then return true end
+			if n == 0 then return false end
 			g_row = (g_row % n) + 1
 			_speak()
 			return true
@@ -265,12 +264,13 @@ local _handler = {
 			return true
 		end
 
-		return false  -- capturesAllInput swallows unhandled
+		return false
 	end,
 }
 
 -- ── show/hide ─────────────────────────────────────────────────────────────────
 
+local _pushed   = false   -- guard: ShowHideHandler fires multiple times on show
 local _origShow = ShowHideHandler
 function ShowHideHandler(bIsHide, bInitState)
 	if _origShow then
@@ -280,8 +280,17 @@ function ShowHideHandler(bIsHide, bInitState)
 		end
 	end
 	if bInitState then return end
-	if not bIsHide then HandlerStack.push(_handler)
-	else                HandlerStack.pop("EconOverview") end
+	if not bIsHide then
+		if not _pushed then
+			HandlerStack.push(_handler)
+			_pushed = true
+		end
+	else
+		if _pushed then
+			HandlerStack.pop("EconOverview")
+			_pushed = false
+		end
+	end
 end
 ContextPtr:SetShowHideHandler(ShowHideHandler)
 

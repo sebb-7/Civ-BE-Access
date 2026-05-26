@@ -12,10 +12,14 @@ if CivBEAccess_TutorialWrap then return end
 CivBEAccess_TutorialWrap = true
 
 include("CivBEAccess_Speech")
-pcall(function() include("CivBEAccess_PlanetfallNav") end)
-
+-- PlanetfallNav lives in WorldView's Lua context (not TutorialPopup's context).
+-- Fire a cross-context LuaEvent instead of calling AccPlanetfallRefreshPlots directly.
 local function _planetfallHeal()
-    if AccPlanetfallRefreshPlots then AccPlanetfallRefreshPlots("tutorial") end
+    pcall(function()
+        if LuaEvents and LuaEvents.AccPlanetfallRefresh then
+            LuaEvents.AccPlanetfallRefresh("tutorial")
+        end
+    end)
 end
 
 -- Announce current title + step.

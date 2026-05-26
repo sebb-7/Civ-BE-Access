@@ -10,8 +10,13 @@ include("CivBEAccess_Speech")
 include("CivBEAccess_HandlerStack")
 include("CivBEAccess_Keys")
 
-local _POPUP_TYPE = ButtonPopupTypes and ButtonPopupTypes["BUTTONPOPUP_CHOOSEPOLICY"]
+-- Lazily resolve popup type so we don't read nil if ButtonPopupTypes isn't
+-- fully populated at DLC load time (same pattern as ProductionPopupAccess).
+local function _getPopupType()
+    return ButtonPopupTypes and ButtonPopupTypes["BUTTONPOPUP_CHOOSEPOLICY"]
+end
 
+local _pushed  = false   -- guard: event may fire more than once
 local _virtues = {}   -- { id, name, isRegular }
 local _cursor  = 1
 local _pending = nil  -- virtue waiting for Enter-confirm
@@ -139,6 +144,7 @@ local _handler = {
         -- Escape: pass through to engine close
         if KeyIsEsc(nk) then
             HandlerStack.pop("VirtuesPopup")
+            _pushed = false
             return false
         end
 
@@ -148,7 +154,9 @@ local _handler = {
 
 -- ── Announce on popup show ────────────────────────────────────────────────────
 local function _onVirtuesPopup(popupInfo)
-    if _POPUP_TYPE == nil or popupInfo.Type ~= _POPUP_TYPE then return end
+    local pt = _getPopupType()
+    if pt == nil or popupInfo.Type ~= pt then return end
+    if _pushed then return end   -- guard: event fires once but double-check
     local ok, err = pcall(function()
         _buildVirtues()
         local count = #_virtues
@@ -163,6 +171,7 @@ local function _onVirtuesPopup(popupInfo)
         print("ACCESSIBILITY: ERROR VirtuesPopup show: " .. tostring(err))
     end
     HandlerStack.push(_handler)
+    _pushed = true
 end
 Events.SerialEventGameMessagePopup.Add(_onVirtuesPopup)
 HandlerStack.install()

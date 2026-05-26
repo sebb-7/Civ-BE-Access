@@ -366,6 +366,17 @@ local function _onModeChanged(oldMode, newMode)
 end
 Events.InterfaceModeChanged.Add(_onModeChanged)
 
+-- Cross-context LuaEvent: TutorialPopup can't call AccPlanetfallRefreshPlots directly
+-- because it lives in a different Lua context. TutorialWrap fires this LuaEvent instead.
+pcall(function()
+    if LuaEvents then
+        LuaEvents.AccPlanetfallRefresh.Add(function(reason)
+            AccPlanetfallRefreshPlots(reason or "luaevent")
+        end)
+        _pfTrace("LUAEVENT AccPlanetfallRefresh listener registered")
+    end
+end)
+
 --- DEPRECATED: AccPlanetfallKeyDown is no longer called. Handler is now pushed via HandlerStack.
 -- Kept for reference only.
 function AccPlanetfallKeyDown_DEPRECATED(wParam, lParam)

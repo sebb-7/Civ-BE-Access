@@ -492,6 +492,7 @@ local _handler = {
 }
 
 -- ── Wrap ShowHideHandler ──────────────────────────────────────────────────────
+local _pushed  = false   -- guard: ShowHideHandler fires multiple times on show
 local _origSHH = ShowHideHandler
 function ShowHideHandler(isHide, isInit)
     if _origSHH then
@@ -502,9 +503,9 @@ function ShowHideHandler(isHide, isInit)
     end
     if isInit then return end
     if not isHide then
-        HandlerStack.push(_handler)
+        if not _pushed then HandlerStack.push(_handler); _pushed = true end
     else
-        HandlerStack.pop("CovertOps")
+        if _pushed then HandlerStack.pop("CovertOps"); _pushed = false end
     end
 end
 ContextPtr:SetShowHideHandler(ShowHideHandler)

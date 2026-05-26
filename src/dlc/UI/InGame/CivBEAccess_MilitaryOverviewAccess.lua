@@ -1,8 +1,9 @@
 -- CivBEAccess_MilitaryOverviewAccess.lua
 -- Row/column keyboard navigation for the Military Overview (F3) screen.
 -- TARGET FILE: assets/UI/InGame/Popups/MilitaryOverview.lua (base; no Expansion1 counterpart)
--- ShowHideHandler: ShowHideHandler(bIsHide, bInitState) — line 397
--- InputHandler:    InputHandler(uiMsg, wParam, lParam)   — line 56
+-- Injected by be_injector.py at the end of the file. Runs in the popup's
+-- own Lua context — never in InGame context.
+-- ShowHideHandler: ShowHideHandler(bIsHide, bInitState)
 if CivBEAccess_MilitaryOverviewAccess then return end
 CivBEAccess_MilitaryOverviewAccess = true
 
@@ -12,6 +13,9 @@ include("CivBEAccess_Shared")
 include("CivBEAccess_OverlayRouting")
 include("CivBEAccess_HandlerStack")
 TRACE_LOAD("MilOverview")
+
+-- Install input dispatch for this popup's ContextPtr.
+HandlerStack.install()
 
 local g_units = {}   -- list of cached unit snapshots; rebuilt on show
 local g_row   = 1
@@ -130,20 +134,14 @@ end
 
 local _handler = {
     name             = "MilOverview",
-    capturesAllInput = true,
+    capturesAllInput = false,
 
     onActivate = function(self)
-        if CivBEAccess_OverlayRouting and CivBEAccess_OverlayRouting.closeOtherPopupsExcept then
-            pcall(function()
-                CivBEAccess_OverlayRouting.closeOtherPopupsExcept(
-                    ButtonPopupTypes and ButtonPopupTypes.BUTTONPOPUP_MILITARY_OVERVIEW)
-            end)
-        end
         local ok, err = pcall(_buildUnits)
         if not ok then
             print("ACCESSIBILITY: ERROR MilOverview buildUnits: " .. tostring(err))
         end
-        TRACE("MilOverview", "SHOW", "units=%d", #g_units)
+        TRACE("MilOverview", "ACTIVATE", "units=%d", #g_units)
         if #g_units > 0 then
             Speech.speakQueued("Military overview. " .. tostring(#g_units) .. " units."
                 .. " Up and Down for rows. Left and Right for columns. Enter to jump to unit.")
@@ -155,22 +153,23 @@ local _handler = {
 
     onDeactivate = function(self)
         g_units = {}
-        TRACE("MilOverview", "HIDE", "ok")
+        TRACE("MilOverview", "DEACTIVATE", "ok")
     end,
 
     handleKey = function(self, nk, ctrl, shift, alt)
         TRACE_KEY("MilOverview", nk)
-
+        -- Escape: pop handler (panel close is handled by game's own ShowHideHandler).
+        if KeyIsEsc(nk) then HandlerStack.pop("MilOverview"); return true end
         -- Up: previous row
         if KeyIsUp(nk) then
-            if #g_units == 0 then return true end
+            if #g_units == 0 then return false end
             g_row = ((g_row - 2) % #g_units) + 1
             _speak()
             return true
         end
         -- Down: next row
         if KeyIsDown(nk) then
-            if #g_units == 0 then return true end
+            if #g_units == 0 then return false end
             g_row = (g_row % #g_units) + 1
             _speak()
             return true
@@ -208,12 +207,13 @@ local _handler = {
             return true
         end
 
-        return false  -- capturesAllInput swallows unhandled
+        return false
     end,
 }
 
 -- ── show/hide ─────────────────────────────────────────────────────────────────
 
+local _pushed   = false   -- guard: ShowHideHandler fires multiple times on show
 local _origShow = ShowHideHandler
 function ShowHideHandler(bIsHide, bInitState)
     if _origShow then
@@ -223,8 +223,17 @@ function ShowHideHandler(bIsHide, bInitState)
         end
     end
     if bInitState then return end
-    if not bIsHide then HandlerStack.push(_handler)
-    else                HandlerStack.pop("MilOverview") end
+    if not bIsHide then
+        if not _pushed then
+            HandlerStack.push(_handler)
+            _pushed = true
+        end
+    else
+        if _pushed then
+            HandlerStack.pop("MilOverview")
+            _pushed = false
+        end
+    end
 end
 ContextPtr:SetShowHideHandler(ShowHideHandler)
 

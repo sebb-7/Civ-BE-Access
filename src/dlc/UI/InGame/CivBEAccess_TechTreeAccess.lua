@@ -579,6 +579,7 @@ local _handler = {
 
 -- ── show/hide ─────────────────────────────────────────────────────────────────
 
+local _pushed           = false   -- guard: ShowHideHandler fires multiple times on show
 local _origTechShowHide = ShowHideHandler
 function ShowHideHandler(bIsHide, bIsInit)
     if _origTechShowHide then
@@ -588,8 +589,11 @@ function ShowHideHandler(bIsHide, bIsInit)
         end
     end
     if bIsInit then return end
-    if not bIsHide then HandlerStack.push(_handler)
-    else                HandlerStack.pop("TechTree") end
+    if not bIsHide then
+        if not _pushed then HandlerStack.push(_handler); _pushed = true end
+    else
+        if _pushed then HandlerStack.pop("TechTree"); _pushed = false end
+    end
 end
 ContextPtr:SetShowHideHandler(ShowHideHandler)
 

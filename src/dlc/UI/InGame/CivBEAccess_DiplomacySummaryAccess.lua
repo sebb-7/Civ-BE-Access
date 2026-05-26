@@ -141,14 +141,15 @@ local _handler = {
 }
 
 -- ── Wrap ShowHideHandler ──────────────────────────────────────────────────────
+local _pushed  = false   -- guard: ShowHideHandler fires multiple times on show
 local _origSHH = ShowHideHandler
 function ShowHideHandler(isHide, bInitState)
     if _origSHH then pcall(_origSHH, isHide, bInitState) end
     if bInitState then return end
     if not isHide then
-        HandlerStack.push(_handler)
+        if not _pushed then HandlerStack.push(_handler); _pushed = true end
     else
-        HandlerStack.pop("DiplomacySummary")
+        if _pushed then HandlerStack.pop("DiplomacySummary"); _pushed = false end
     end
 end
 ContextPtr:SetShowHideHandler(ShowHideHandler)

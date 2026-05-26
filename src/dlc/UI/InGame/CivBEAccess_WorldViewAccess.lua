@@ -149,31 +149,31 @@ local function _endTurnWithBlockerReadout()
     pcall(function() btype = player:GetEndTurnBlockingType() end)
     if btype ~= noBlock and EndTurnBlockingTypes then
         if btype == EndTurnBlockingTypes.ENDTURN_BLOCKING_PRODUCTION then
-            Speech.say("Choose production.", true)
+            Speech.speakInterrupt("Choose production.")
         elseif btype == EndTurnBlockingTypes.ENDTURN_BLOCKING_RESEARCH then
-            Speech.say("Choose research.", true)
+            Speech.speakInterrupt("Choose research.")
         elseif btype == EndTurnBlockingTypes.ENDTURN_BLOCKING_PLANETFALL then
-            Speech.say("Select a landing site.", true)
+            Speech.speakInterrupt("Select a landing site.")
         elseif btype == EndTurnBlockingTypes.ENDTURN_BLOCKING_POLICY then
-            Speech.say("Choose virtue.", true)
+            Speech.speakInterrupt("Choose virtue.")
         elseif btype == EndTurnBlockingTypes.ENDTURN_BLOCKING_UNIT_PROMOTION then
-            Speech.say("Unit can be promoted.", true)
+            Speech.speakInterrupt("Unit can be promoted.")
         elseif btype == EndTurnBlockingTypes.ENDTURN_BLOCKING_UNITS
             or btype == EndTurnBlockingTypes.ENDTURN_BLOCKING_UNIT_NEEDS_ORDERS
             or btype == EndTurnBlockingTypes.ENDTURN_BLOCKING_STACKED_UNITS then
-            Speech.say("Unit needs orders.", true)
+            Speech.speakInterrupt("Unit needs orders.")
         elseif btype == EndTurnBlockingTypes.ENDTURN_BLOCKING_QUEST_PROMPT then
-            Speech.say("Quest decision pending.", true)
+            Speech.speakInterrupt("Quest decision pending.")
         elseif btype == EndTurnBlockingTypes.ENDTURN_BLOCKING_UNIT_UPGRADE_PROMPT then
-            Speech.say("Unit upgrade pending.", true)
+            Speech.speakInterrupt("Unit upgrade pending.")
         elseif btype == EndTurnBlockingTypes.ENDTURN_BLOCKING_FREE_AFFINITY_LEVEL then
-            Speech.say("Choose affinity bonus.", true)
+            Speech.speakInterrupt("Choose affinity bonus.")
         else
-            Speech.say("Cannot end turn yet. Resolve the pending decision first.", true)
+            Speech.speakInterrupt("Cannot end turn yet. Resolve the pending decision first.")
         end
         _tryOpenChooserForEndTurnBlocker(btype, noBlock)
     elseif btype == noBlock then
-        Speech.say("Ending turn.", false)
+        Speech.speakQueued("Ending turn.")
     end
     if OnEndTurnClicked then
         pcall(OnEndTurnClicked)
@@ -296,7 +296,7 @@ local _baselineHandler = {
             if AccessibilityTextService then
                 local wantConcise = AccessibilityTextService.isVerboseTier()
                 AccessibilityTextService.setVerbosityTier(wantConcise and "concise" or "verbose")
-                Speech.say(wantConcise and "Concise narration." or "Detailed narration.", true)
+                Speech.speakInterrupt(wantConcise and "Concise narration." or "Detailed narration.")
             end
             return true
         end
@@ -307,7 +307,7 @@ local _baselineHandler = {
         if _isSpace and ctrl and shift then
             local player = Players[Game.GetActivePlayer()]
             if player and player:IsTurnActive() then
-                Speech.say("Force end turn.", true)
+                Speech.speakInterrupt("Force end turn.")
                 _tryForceEndTurn()
             end
             return true
@@ -512,7 +512,7 @@ local _baselineHandler = {
             if _openPopupType("BUTTONPOPUP_DIPLOMACY_OVERVIEW", { Data1 = -1, Data2 = pid, Data3 = -1 }) then
                 return true
             end
-            Speech.say("Could not open diplomacy overview.", true)
+            Speech.speakInterrupt("Could not open diplomacy overview.")
             return true
         end
 
@@ -521,7 +521,7 @@ local _baselineHandler = {
             if _openPopupType("BUTTONPOPUP_TRADE_ROUTE_OVERVIEW", { Data1 = -1, Data2 = -1, Data3 = -1 }) then
                 return true
             end
-            Speech.say("Could not open trade route overview.", true)
+            Speech.speakInterrupt("Could not open trade route overview.")
             return true
         end
 
@@ -531,7 +531,7 @@ local _baselineHandler = {
             if _openPopupType("BUTTONPOPUP_DIPLOMACY_OVERVIEW", { Data1 = -1, Data2 = pid, Data3 = -1 }) then
                 return true
             end
-            Speech.say("Could not open diplomacy overview.", true)
+            Speech.speakInterrupt("Could not open diplomacy overview.")
             return true
         end
 
@@ -562,13 +562,13 @@ local _baselineHandler = {
                     end
                 end
                 if #parts == 0 then
-                    Speech.say("No met civilizations yet.", true)
+                    Speech.speakInterrupt("No met civilizations yet.")
                 else
-                    Speech.say("Fear and respect. " .. table.concat(parts, ". ") .. ".", true)
+                    Speech.speakInterrupt("Fear and respect. " .. table.concat(parts, ". ") .. ".")
                 end
             end)
             if not ok then
-                Speech.say("Diplomacy info unavailable.", true)
+                Speech.speakInterrupt("Diplomacy info unavailable.")
             end
             return true
         end
@@ -683,7 +683,11 @@ function ShowHideHandler(bIsHide, bInitState)
 end
 ContextPtr:SetShowHideHandler(ShowHideHandler)
 
--- NO ContextPtr:SetInputHandler call — HandlerStack.install() in Boot owns that
+-- Install HandlerStack dispatch on WorldView's own ContextPtr.
+-- WorldViewAccess runs in WorldView's Lua context (separate from InGame's context).
+-- InGame_Boot covers InGame's ContextPtr; this call covers WorldView's ContextPtr.
+-- _origInput was captured before this call so the vanilla InputHandler is preserved.
+HandlerStack.install()
 TRACE("WorldView", "INIT", "registered")
 
 print("CivBEAccess dev: WorldViewAccess loaded (Civ V key map + surveyor + bookmarks).")

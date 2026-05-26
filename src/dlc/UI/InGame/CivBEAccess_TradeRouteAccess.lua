@@ -129,6 +129,7 @@ local _handler = {
 -- then calls RefreshData() + SortData() + DisplayData().  We must call
 -- _buildRoutes() AFTER all of that, so we wrap ShowHideHandler and run our
 -- logic once the original returns.
+local _pushed  = false   -- guard: ShowHideHandler fires multiple times on show
 local _origSHH = ShowHideHandler
 function ShowHideHandler(bIsHide, bInitState)
     if _origSHH then
@@ -138,8 +139,8 @@ function ShowHideHandler(bIsHide, bInitState)
         end
     end
     if bIsHide then
-        HandlerStack.pop("TradeRoute")
-    elseif not bInitState then
+        if _pushed then HandlerStack.pop("TradeRoute"); _pushed = false end
+    elseif not bInitState and not _pushed then
         local ok, err = pcall(function()
             _buildRoutes()
             local count = #_routes
@@ -155,6 +156,7 @@ function ShowHideHandler(bIsHide, bInitState)
             print("ACCESSIBILITY: ERROR TradeRoute show: " .. tostring(err))
         end
         HandlerStack.push(_handler)
+        _pushed = true
     end
 end
 ContextPtr:SetShowHideHandler(ShowHideHandler)
