@@ -41,6 +41,12 @@ local _panelItems = {1, 2, 3, 4, 5}
 local function _alwaysNav(_) return true end
 local _panel = 1   -- current panel index (1-based)
 
+-- ── Specialist navigation ──────────────────────────────────────────────────────
+-- When focused on a specialist view, Up/Down cycle through specialist slots.
+local _specialistMode = false   -- true when in specialist cycling mode
+local _currentBuildingID = nil  -- building ID being examined
+local _currentSlotIndex = 1     -- current specialist slot (1-based)
+
 local PANEL_NAMES = {
     [1] = "Summary",
     [2] = "Production",
@@ -48,6 +54,75 @@ local PANEL_NAMES = {
     [4] = "Affinity",
     [5] = "Growth",
 }
+
+-- ── Specialist helpers ────────────────────────────────────────────────────────
+
+local function _getSpecialistYields(city, specialistType)
+    if not city or not specialistType then return {} end
+    local ok, msg = pcall(function()
+        local parts = {}
+        local yieldDefs = {
+            { key = "YIELD_FOOD",       idx = 0, label = "food" },
+            { key = "YIELD_PRODUCTION", idx = 1, label = "production" },
+            { key = "YIELD_ENERGY",     idx = 2, label = "energy" },
+            { key = "YIELD_SCIENCE",    idx = 3, label = "science" },
+            { key = "YIELD_CULTURE",    idx = 4, label = "culture" },
+        }
+        for _, y in ipairs(yieldDefs) do
+            local yType = YieldTypes and YieldTypes[y.key]
+            local v = nil
+            if yType ~= nil then
+                local okY, vv = pcall(function() return city:GetSpecialistYield(specialistType, yType) end)
+                if okY and vv and vv > 0 then v = math.floor(vv) end
+            end
+            if v and v > 0 then
+                table.insert(parts, tostring(v) .. " " .. y.label)
+            end
+        end
+        return parts
+    end)
+    return (ok and msg) or {}
+end
+
+local function _getSpecialistName(specialistType)
+    if not specialistType then return "empty" end
+    local ok, name = pcall(function()
+        local info = GameInfo.Specialists and GameInfo.Specialists[specialistType]
+        if info and info.Description then
+            return Locale.ConvertTextKey(info.Description)
+        end
+        return specialistType
+    end)
+    return (ok and name) or specialistType
+end
+
+local function _buildSpecialistSlotAnnouncement(city, buildingID, slotIndex)
+    if not city then return "No city selected." end
+    local ok, msg = pcall(function()
+        local numSlots = city:GetNumSpecialistsAllowedByBuilding(buildingID)
+        if not numSlots or numSlots < 1 then return "No specialist slots." end
+
+        local specialist = city:GetSpecialistInSlot(buildingID, slotIndex)
+        local specialistName = _getSpecialistName(specialist)
+
+        local parts = {"Slot " .. tostring(slotIndex) .. " of " .. tostring(numSlots)}
+        table.insert(parts, specialistName)
+
+        if specialist then
+            local yields = _getSpecialistYields(city, specialist)
+            if #yields > 0 then
+                for _, y in ipairs(yields) do
+                    table.insert(parts, y)
+                end
+            else
+                table.insert(parts, "no yields")
+            end
+        end
+
+        return table.concat(parts, ": ")
+    end)
+    return (ok and msg) or "Specialist slot unavailable."
+end
 
 -- ── City stat builders ────────────────────────────────────────────────────────
 
@@ -264,7 +339,66 @@ end
 
 local function _speakCity()
     _panel = 1
+    _specialistMode = false
     _speakPanel(false)
+end
+
+-- ── Specialist mode functions ──────────────────────────────────────────────────
+
+local function _moveSpecialistUp(city, buildingID)
+    if not city then return false end
+    local numSlots = city:GetNumSpecialistsAllowedByBuilding(buildingID)
+    if not numSlots or numSlots < 1 then return false end
+
+    if _currentSlotIndex > 1 then
+        _currentSlotIndex = _currentSlotIndex - 1
+    else
+        _currentSlotIndex = numSlots  -- wrap to last slot
+    end
+
+    local ann = _buildSpecialistSlotAnnouncement(city, buildingID, _currentSlotIndex)
+    Speech.speakInterrupt(ann)
+    return true
+end
+
+local function _moveSpecialistDown(city, buildingID)
+    if not city then return false end
+    local numSlots = city:GetNumSpecialistsAllowedByBuilding(buildingID)
+    if not numSlots or numSlots < 1 then return false end
+
+    if _currentSlotIndex < numSlots then
+        _currentSlotIndex = _currentSlotIndex + 1
+    else
+        _currentSlotIndex = 1  -- wrap to first slot
+    end
+
+    local ann = _buildSpecialistSlotAnnouncement(city, buildingID, _currentSlotIndex)
+    Speech.speakInterrupt(ann)
+    return true
+end
+
+local function _enterSpecialistMode(city, buildingID)
+    if not city then return false end
+    local numSlots = city:GetNumSpecialistsAllowedByBuilding(buildingID)
+    if not numSlots or numSlots < 1 then
+        Speech.say("No specialist slots in this building.", true)
+        return true
+    end
+
+    _specialistMode = true
+    _currentBuildingID = buildingID
+    _currentSlotIndex = 1
+
+    local ann = _buildSpecialistSlotAnnouncement(city, buildingID, _currentSlotIndex)
+    Speech.speakInterrupt("Specialist assignment mode. " .. ann)
+    return true
+end
+
+local function _exitSpecialistMode()
+    _specialistMode = false
+    _currentBuildingID = nil
+    _currentSlotIndex = 1
+    Speech.say("Exited specialist mode.", true)
 end
 
 -- ── handler table ─────────────────────────────────────────────────────────────
@@ -279,28 +413,62 @@ local _handler = {
     end,
 
     handleKey = function(self, nk, ctrl, shift, alt)
-        -- Slash: re-announce current panel
+        -- Slash: re-announce current panel or specialist slot
         if KeyIsSlash(nk) then
-            _speakPanel(true)
+            if _specialistMode then
+                local c = _city()
+                if c then
+                    local ann = _buildSpecialistSlotAnnouncement(c, _currentBuildingID, _currentSlotIndex)
+                    Speech.speakInterrupt(ann)
+                end
+            else
+                _speakPanel(true)
+            end
             return true
         end
 
-        -- Left arrow: previous city
+        -- In specialist mode: Up/Down cycle slots, Escape exits
+        if _specialistMode then
+            local c = _city()
+
+            if KeyIsUp(nk) then
+                if c then _moveSpecialistUp(c, _currentBuildingID) end
+                return true
+            end
+
+            if KeyIsDown(nk) then
+                if c then _moveSpecialistDown(c, _currentBuildingID) end
+                return true
+            end
+
+            if KeyIsEsc(nk) then
+                _exitSpecialistMode()
+                _speakPanel(true)
+                return true
+            end
+
+            -- All other keys swallowed in specialist mode
+            return true
+        end
+
+        -- Left arrow: previous city (exits specialist mode if active)
         if KeyIsLeft(nk) then
             _panel = 1
+            _specialistMode = false
             pcall(function() Game.DoControl(GameInfoTypes.CONTROL_PREVCITY) end)
             -- OnEnterCityScreen fires automatically when the city changes.
             return true
         end
 
-        -- Right arrow: next city
+        -- Right arrow: next city (exits specialist mode if active)
         if KeyIsRight(nk) then
             _panel = 1
+            _specialistMode = false
             pcall(function() Game.DoControl(GameInfoTypes.CONTROL_NEXTCITY) end)
             return true
         end
 
-        -- Up arrow: previous panel (Nav.next wraps with skip support)
+        -- Up arrow (not in specialist mode): previous panel
         if KeyIsUp(nk) then
             local newIdx = Nav.next(_panelItems, _panel, -1, _alwaysNav)
             if newIdx then _panel = _panelItems[newIdx] end
@@ -308,7 +476,7 @@ local _handler = {
             return true
         end
 
-        -- Down arrow: next panel (Nav.next wraps with skip support)
+        -- Down arrow (not in specialist mode): next panel
         if KeyIsDown(nk) then
             local newIdx = Nav.next(_panelItems, _panel, 1, _alwaysNav)
             if newIdx then _panel = _panelItems[newIdx] end
@@ -316,12 +484,24 @@ local _handler = {
             return true
         end
 
-        -- Number keys 1-5: jump directly to panel
+        -- 'S' key: enter specialist mode for building 1 (for demo purposes)
+        -- In a full implementation, this would cycle through buildings with specialists.
+        if nk == Keys.S then
+            local c = _city()
+            if c then
+                _enterSpecialistMode(c, 1)
+                return true
+            end
+            return false
+        end
+
+        -- Number keys 1-5: jump directly to panel (exits specialist mode)
         local numKey = nil
         if nk >= 49 and nk <= 53 then numKey = nk - 48 end   -- keyboard 1-5
         if nk >= 97 and nk <= 101 then numKey = nk - 96 end  -- numpad 1-5
         if numKey and numKey >= 1 and numKey <= PANEL_COUNT then
             _panel = numKey
+            _specialistMode = false
             _speakPanel(true)
             return true
         end
@@ -335,6 +515,9 @@ local _origEnterCity = OnEnterCityScreen
 function OnEnterCityScreen()
     CivBEAccess_Shared.set("acc_city_screen_visible", true)
     _panel = 1
+    _specialistMode = false
+    _currentBuildingID = nil
+    _currentSlotIndex = 1
     if _origEnterCity then
         local ok, err = pcall(_origEnterCity)
         if not ok then

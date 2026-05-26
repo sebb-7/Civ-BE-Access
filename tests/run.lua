@@ -707,6 +707,7 @@ local _subfiles = {
     "tests/test_nav.lua",
     "tests/test_messagebuffer.lua",
     "tests/test_cityview.lua",
+    "tests/test_cityview_specialist.lua",
     "tests/test_overview_format.lua",
     "tests/test_handlerstack.lua",
     "tests/test_speech_pipeline.lua",
