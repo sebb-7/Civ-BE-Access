@@ -719,6 +719,7 @@ local _subfiles = {
     "tests/test_techtree_2d.lua",
     "tests/test_covertops_complete.lua",
     "tests/test_leaderheadroot.lua",
+    "tests/test_diplomacy_corner.lua",
 }
 local _sub_fail = false
 for _, sf in ipairs(_subfiles) do
