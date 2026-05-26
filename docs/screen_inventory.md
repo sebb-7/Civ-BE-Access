@@ -24,7 +24,7 @@ Uncharted / needs research · n/a Not Needed.
 | PreGameScreen    | LIKELY                                        | yes        | 5-section flow: Sponsor → Colonists → Spacecraft → Cargo → Planet             | ✅         |
 | DLC              | LIKELY                                        | n/a        | enable/disable; state spoken                                                  | ✅         |
 | OptionsMenu      | LIKELY                                        | n/a        | tabs Game / Interface / Audio / Video                                         | ✅         |
-| Multiplayer      | LIKELY                                        | n/a        | Internet / LAN / Hot Seat                                                     | ⚠️ Partial |
+| Multiplayer      | LIKELY                                        | n/a        | Internet / LAN / Hot Seat — partial access module; player list and lobby controls not fully wired. | ⚠️ Partial |
 
 ## Table narration (yield / dashboard grids)
 
@@ -45,12 +45,12 @@ For **multi-cell** readouts like the Civ V-style city/top-panel grid, target w
 | TopPanel         | LIKELY                                                            | likely       | yields: Energy / Science / Culture / Health / Diplomatic Capital / Production / Food  | ✅         |
 | UnitPanel        | LIKELY                                                            | likely       | unit name, HP, Affinity promotions, Movement; RT hybrid affinity rows                 | ✅         |
 | NotificationPanel| LIKELY                                                            | likely       | hooked via `Events.NotificationAdded`                                                 | ✅         |
-| CityView         | `assets/UI/InGame/CityView/CityView.lua` CONFIRMED (UIT RT)        | yes          | production queue voiced; specialist assignment is mouse-only                          | ⚠️ Partial |
+| CityView         | `assets/UI/InGame/CityView/CityView.lua` CONFIRMED (UIT RT)        | yes          | production queue voiced; specialist assignment is mouse-only — no arrow-key cycling through specialist slots with yield details. | ⚠️ Partial |
 | Tech Web         | `assets/UI/InGame/TechTree/TechTree.lua` CONFIRMED (RT path)        | yes          | radial, GridRadius 0–4; keyboard browse + Enter queues research                       | ✅         |
-| Orbital View     | toggled by `Events.SerialEventSetOrbitalView` — no separate file  | —            | mode toggle spoken                                                                    | ⚠️ Partial |
+| Orbital View     | toggled by `Events.SerialEventSetOrbitalView` — no separate file  | —            | mode toggle spoken via InterfaceModeSpeech; orbital map interaction entirely inaccessible (no keyboard navigation for zoom, pan, or feature inspection). | ⚠️ Partial |
 | Miasma overlay   | plot boolean, no separate screen                                  | —            | surfaced through `Shift+Z` surveyor                                                   | ✅         |
 | Affinity readout | no dedicated screen; `Ctrl+R` polls `Player:GetAffinityType/Level`| —            | —                                                                                     | ✅         |
-| DiploCorner      | `assets/UI/InGame/WorldView/DiploCorner.lua` CONFIRMED (patchcivbe.sh) | `assets/DLC/Expansion1/UI/InGame/WorldView/DiploCorner.lua` CONFIRMED | sponsors list voiced; Fear/Respect requires `Ctrl+Shift+D` | ⚠️ Partial |
+| DiploCorner      | `assets/UI/InGame/WorldView/DiploCorner.lua` CONFIRMED (patchcivbe.sh) | `assets/DLC/Expansion1/UI/InGame/WorldView/DiploCorner.lua` CONFIRMED | sponsors list voiced externally; Fear/Respect details require `Ctrl+Shift+D` keyboard shortcut routed through WorldView — no context-local access panel for in-game detail inspection. | ⚠️ Partial |
 
 ## Diplomacy
 
@@ -60,9 +60,9 @@ For **multi-cell** readouts like the Civ V-style city/top-panel grid, target w
 
 | Screen                   | Base                                                                  | Override     | Notes                                                                          | Status     |
 |--------------------------|-----------------------------------------------------------------------|--------------|--------------------------------------------------------------------------------|------------|
-| DiplomacyOverview        | `assets/UI/InGame/DiplomacyOverview.lua` CONFIRMED (UIT RT)            | yes          | sponsor grid, agreements, trade                                                | ⚠️ Partial |
+| DiplomacyOverview        | `assets/UI/InGame/DiplomacyOverview.lua` CONFIRMED (UIT RT)            | yes          | sponsor grid, agreements, trade — no access module yet; screen layout and grid navigation not wired. | ⚠️ Partial |
 | LeaderHeadRoot           | `assets/UI/InGame/Diplomacy/LeaderHeadRoot.lua` LIKELY                | likely       | LoneGazebo EUI fork references `civBE_mode` in LeaderHeadRoot.lua               | ❌         |
-| DiploTrade               | `assets/UI/InGame/Diplomacy/DiploTrade.lua` LIKELY                    | yes          | offer/demand panels                                                            | ⚠️ Partial |
+| DiploTrade               | `assets/UI/InGame/Diplomacy/DiploTrade.lua` LIKELY                    | yes          | offer/demand panels — no access module yet; grid navigation not wired. | ⚠️ Partial |
 | DiploMessagePanel        | CONFIRMED (UIT RT)                                                    | yes          | flash messages                                                                 | ✅         |
 | PersonalityTraits picker | LIKELY; folder `Expansion1\Gameplay\Lua\PersonalityTraits\` CONFIRMED  | Expansion1   | spend Diplomatic Capital to level / swap traits                                 | 🔲         |
 | Covert Ops Overview      | `assets/UI/InGame/EspionageOverview.lua` LIKELY (Civ5 name; `CovertOperationsSystem.lua` CONFIRMED) | likely       | agent list, per-city intrigue gauges, mission picker                          | ❌         |
@@ -87,7 +87,7 @@ For **multi-cell** readouts like the Civ V-style city/top-panel grid, target w
 | UnitUpgradePopup                   | LIKELY                                                                 | likely (RT added hybrid tiers) | ✅ (Up/Down browse perks; Enter applies; hybrid tier text voiced via `Unit:GetAffinityCombatModifier()`) |
 | ArtifactCombinerPopup              | filename not surfaced; logic in `ArtifactUtilities.lua` CONFIRMED      | likely Exp1  | ❌ — 3-slot tab cycling not wired |
 | ChooseInternationalTradeRoutePopup | LIKELY                                                                 | likely       | ✅         |
-| OrbitalLaunchPopup                 | filename not surfaced; flow uses `unit:Launch()`                       | likely       | ⚠️ Partial |
+| OrbitalLaunchPopup                 | filename not surfaced; flow uses `unit:Launch()`                       | likely       | toggle spoken; coverage-overlap rules and map-based interaction not voiced. | ⚠️ Partial |
 | Planetfall landing site            | popup, filename not surfaced                                           | base         | ✅ (arrow keys browse valid plots) |
 | Expedition / Dig Site              | popup, filename not surfaced; triggered by Explorer on resource pod    | base         | ❌         |
 | ProductionPopup (LuaEvent)         | `assets/UI/InGame/Popups/ProductionPopup.lua` CONFIRMED (UI Tweaks)     | yes          | ✅         |
