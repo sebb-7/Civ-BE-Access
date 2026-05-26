@@ -199,13 +199,12 @@ local _handler = {
     onDeactivate = function(self)
         -- cleanup on hide
     end,
-    handleKey = function(uiMsg, wParam, lParam)
-        -- Only handle KeyDown events
-        if uiMsg ~= KeyEvents.KeyDown then
-            return false
-        end
+    handleKey = function(self, nk, ctrl, shift, alt)
+        -- HandlerStack calls with (self, nk, ctrl, shift, alt), not (uiMsg, wParam, lParam)
+        -- nk = numeric key code (e.g., 38 for Up)
+        -- ctrl, shift, alt = boolean modifiers
 
-        local vk = tonumber(wParam)
+        local vk = nk
 
         -- Escape: close popup
         if vk == 27 or vk == Keys.VK_ESCAPE then

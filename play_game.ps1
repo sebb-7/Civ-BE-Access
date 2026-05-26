@@ -16,25 +16,44 @@ Write-Host '[play] Installing proxy DLL (CivBEAccess APIs)...'
 Write-Host '[play] Applying patches...'
 & $py (Join-Path $repo 'be_injector.py')
 
-if (Test-Path -LiteralPath $py32) {
-    if (Test-Path -LiteralPath $listener) {
-        $running = Get-CimInstance Win32_Process -Filter "Name='python.exe'" -ErrorAction SilentlyContinue |
-            Where-Object { $_.CommandLine -like '*be_listener.py*' }
-        if ($running) {
-            Write-Host '[play] be_listener already running (PID ' + $running[0].ProcessId + ').'
+# NOTE: be_listener is DISABLED by default to prevent speech duplication.
+# The proxy DLL now provides in-process Tolk speech (Speech.say/speakInterrupt/speakQueued).
+# The listener is a fallback for cases where the proxy fails to load.
+#
+# To enable the listener (for debugging or redundancy):
+#   .\play_game.ps1 -EnableListener
+#
+# WARNING: Running both proxy Tolk and listener simultaneously causes double speech.
+#
+param([switch]$EnableListener)
+
+if ($EnableListener) {
+    if (Test-Path -LiteralPath $py32) {
+        if (Test-Path -LiteralPath $listener) {
+            $running = Get-CimInstance Win32_Process -Filter "Name='python.exe'" -ErrorAction SilentlyContinue |
+                Where-Object { $_.CommandLine -like '*be_listener.py*' }
+            if ($running) {
+                Write-Host '[play] be_listener already running (PID ' + $running[0].ProcessId + ').'
+            } else {
+                Write-Host '[play] Starting be_listener (32-bit log bridge, fallback mode)...'
+                Start-Process -FilePath $py32 -ArgumentList @($listener) -WorkingDirectory $repo
+                Start-Sleep -Seconds 1
+                Write-Host '[play] Listener window must stay open. You should see: Bridge Active and standing by.'
+            }
         } else {
-            Write-Host '[play] Starting be_listener (32-bit log bridge)...'
-            Start-Process -FilePath $py32 -ArgumentList @($listener) -WorkingDirectory $repo
-            Start-Sleep -Seconds 1
-            Write-Host '[play] Listener window must stay open. You should see: Bridge Active and standing by.'
+            Write-Warning '[play] be_listener.py missing.'
         }
     } else {
-        Write-Warning '[play] be_listener.py missing - no speech bridge.'
+        Write-Warning '[play] env32 not found - listener unavailable.'
     }
 } else {
-    Write-Warning '[play] env32 not found - run: .\env32\Scripts\python.exe be_listener.py'
+    Write-Host '[play] be_listener disabled (using proxy in-process speech). Pass -EnableListener to enable.'
 }
 
 Write-Host ''
 Write-Host '[play] Launch Civilization: Beyond Earth from Steam now.'
-Write-Host '[play] Keep the be_listener window open while you play.'
+if ($EnableListener) {
+    Write-Host '[play] Keep the be_listener window open while you play.'
+} else {
+    Write-Host '[play] Speech comes from the proxy DLL (in-process, no listener needed).'
+}

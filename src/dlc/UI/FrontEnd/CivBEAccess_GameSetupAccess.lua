@@ -1,6 +1,7 @@
 if CivBEAccess_GameSetupAccess then return end
 CivBEAccess_GameSetupAccess = true
 
+include("CivBEAccess_AccessibilityTextService")
 include("CivBEAccess_Speech")
 include("CivBEAccess_Keys")
 include("CivBEAccess_Shared")
@@ -51,12 +52,15 @@ local function _announceSettings()
             end
         end
     end)
-    Speech.say(
+
+    -- Reset deduplication when screen shows, so announcement always plays on first show
+    pcall(function() AccessibilityTextService.resetDedupe() end)
+
+    Speech.speakInterrupt(
         "Setup game options. Difficulty " .. diff ..
         ". Speed " .. speed ..
         ". Map size " .. size ..
-        ". Enter to accept, Escape to go back.",
-        false
+        ". Enter to accept, Escape to go back."
     )
 end
 
@@ -70,7 +74,7 @@ function ShowHideHandler(bIsHide, bInitState)
     if not bIsHide then
         _accepting = false
         TRACE("GameSetup", "SHOW")
-        _announceSettings()
+        pcall(_announceSettings)
     else
         _accepting = false
         TRACE("GameSetup", "HIDE")
