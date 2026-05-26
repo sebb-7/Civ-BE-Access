@@ -64,11 +64,14 @@ CivBEAccess = {
 }
 
 -- ── Polyfill: CivBE UI globals ────────────────────────────────────────────────
+-- CivBE remaps physical arrow keys: Up→84(T), Down→86(V), Left→83(S), Right→85(U).
+-- These constants match what the engine delivers to Lua wParam, NOT Windows VK codes.
+-- Confirmed by runtime diagnostic in CivBEAccess_Keys.lua.
 Keys = {
-    VK_UP     = 38,
-    VK_DOWN   = 40,
-    VK_LEFT   = 37,
-    VK_RIGHT  = 39,
+    VK_UP     = 84,   -- CivBE T key (physical Up arrow remapped)
+    VK_DOWN   = 86,   -- CivBE V key (physical Down arrow remapped)
+    VK_LEFT   = 83,   -- CivBE S key (physical Left arrow remapped)
+    VK_RIGHT  = 85,   -- CivBE U key (physical Right arrow remapped)
     VK_RETURN = 13,
     VK_ESCAPE = 27,
     VK_TAB    = 9,

@@ -13,6 +13,7 @@ if CivBEAccess_TradeRouteAccess then return end
 CivBEAccess_TradeRouteAccess = true
 
 include("CivBEAccess_Speech")
+include("CivBEAccess_Keys")
 include("CivBEAccess_HandlerStack")
 
 local _routes  = {}   -- flat list of g_Model entries (populated on show)
@@ -65,14 +66,14 @@ local _handler = {
             if ok then hidden = v end
         end
         if not hidden then
-            if nk == 13 or nk == Keys.VK_RETURN then
+            if KeyIsEnter(nk) then
                 local ok, err = pcall(OnConfirmYes)
                 if not ok then
                     print("ACCESSIBILITY: ERROR TradeRoute OnConfirmYes: " .. tostring(err))
                 end
                 _pending = nil
                 return true
-            elseif nk == Keys.VK_ESCAPE then
+            elseif KeyIsEsc(nk) then
                 _pending = nil
                 pcall(OnConfirmNo)
                 return true
@@ -81,7 +82,7 @@ local _handler = {
         end
 
         -- Up / Left: previous
-        if nk == Keys.VK_UP or nk == Keys.VK_LEFT then
+        if KeyIsUp(nk) or KeyIsLeft(nk) then
             if #_routes > 0 then
                 _cursor = ((_cursor - 2) % #_routes) + 1
                 _announceRoute()
@@ -90,7 +91,7 @@ local _handler = {
         end
 
         -- Down / Right: next
-        if nk == Keys.VK_DOWN or nk == Keys.VK_RIGHT then
+        if KeyIsDown(nk) or KeyIsRight(nk) then
             if #_routes > 0 then
                 _cursor = (_cursor % #_routes) + 1
                 _announceRoute()
@@ -99,7 +100,7 @@ local _handler = {
         end
 
         -- Enter: select
-        if nk == 13 or nk == Keys.VK_RETURN then
+        if KeyIsEnter(nk) then
             if #_routes > 0 then
                 local r = _routes[_cursor]
                 _pending = r
@@ -114,7 +115,7 @@ local _handler = {
         end
 
         -- Escape: let through (passthroughKeys handles closing)
-        if nk == Keys.VK_ESCAPE then
+        if KeyIsEsc(nk) then
             return false
         end
 

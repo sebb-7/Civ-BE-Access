@@ -10,6 +10,7 @@ include("CivBEAccess_Shared")
 include("CivBEAccess_WorldMapAnnounce")
 include("CivBEAccess_OverlayRouting")
 include("CivBEAccess_HandlerStack")
+include("CivBEAccess_Keys")
 
 local function _vkNum(wParam)
     return tonumber(wParam) or -1
@@ -169,7 +170,7 @@ local _handler = {
 
     handleKey = function(self, nk, ctrl, shift, alt)
         -- Up: previous quest
-        if nk == Keys.VK_UP then
+        if KeyIsUp(nk) then
             local quests = _getVisibleQuests()
             _focus = _focus - 1
             _speakFocus(quests)
@@ -177,7 +178,7 @@ local _handler = {
         end
 
         -- Down: next quest
-        if nk == Keys.VK_DOWN then
+        if KeyIsDown(nk) then
             local quests = _getVisibleQuests()
             _focus = _focus + 1
             _speakFocus(quests)
@@ -185,7 +186,7 @@ local _handler = {
         end
 
         -- Enter: read current quest with full objective detail
-        if nk == Keys.VK_RETURN or nk == 13 or nk == 102 then
+        if KeyIsEnter(nk) then
             local quests = _getVisibleQuests()
             if #quests == 0 then Speech.speakInterrupt("No quests."); return true end
             _clampFocus(quests)

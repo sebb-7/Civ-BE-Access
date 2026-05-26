@@ -10,6 +10,7 @@ CivBEAccess_ProductionPopupAccess = true
 
 include("CivBEAccess_Speech")
 include("CivBEAccess_HandlerStack")
+include("CivBEAccess_Keys")
 pcall(function() include("CivBEAccess_AccessibilityTextService") end)
 
 local _POPUP_TYPE = ButtonPopupTypes and ButtonPopupTypes["BUTTONPOPUP_CHOOSEPRODUCTION"]
@@ -147,19 +148,19 @@ local _handler = {
             return false
         end
 
-        if nk == Keys.VK_UP then
+        if KeyIsUp(nk) then
             if #_items > 0 then
                 _cursor = (_cursor - 2) % #_items + 1
                 _announceItem()
             end
             return true
-        elseif nk == Keys.VK_DOWN then
+        elseif KeyIsDown(nk) then
             if #_items > 0 then
                 _cursor = _cursor % #_items + 1
                 _announceItem()
             end
             return true
-        elseif nk == Keys.VK_RETURN then
+        elseif KeyIsEnter(nk) then
             if #_items > 0 and not _items[_cursor].disabled then
                 local city = GetCurrentCity()
                 local item = _items[_cursor]
@@ -182,7 +183,7 @@ local _handler = {
             local ok, err = pcall(OnClose)
             if not ok then print("ACCESSIBILITY: ERROR ProductionPopup OnClose: " .. tostring(err)) end
             return true
-        elseif nk == Keys.VK_ESCAPE then
+        elseif KeyIsEsc(nk) then
             HandlerStack.pop("ProductionPopup")
             return false   -- pass through so engine OnClose fires
         end

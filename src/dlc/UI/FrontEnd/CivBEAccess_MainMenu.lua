@@ -3,6 +3,7 @@ CivBEAccess_MainMenu = true
 
 include("CivBEAccess_Speech")
 include("CivBEAccess_Input")
+include("CivBEAccess_Keys")
 
 local _BUTTONS = {
     "SinglePlayerButton",
@@ -30,15 +31,11 @@ local _HANDLERS = {
 local g_focus = 1
 
 local function ArrowUpLike(k)
-	if k == Keys.VK_UP then return true end
-	local n = tonumber(k)
-	return n ~= nil and n == 38
+	return KeyIsUp(tonumber(k) or -1)
 end
 
 local function ArrowDownLike(k)
-	if k == Keys.VK_DOWN then return true end
-	local n = tonumber(k)
-	return n ~= nil and n == 40
+	return KeyIsDown(tonumber(k) or -1)
 end
 
 local function EnterLike(k)

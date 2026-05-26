@@ -12,6 +12,7 @@ CivBEAccess_SelectSponsorAccess = true
 
 include("CivBEAccess_Speech")
 include("CivBEAccess_Input")
+include("CivBEAccess_Keys")
 
 local function _enterLike(wParam)
     if Keys then
@@ -145,10 +146,10 @@ end
 -- ── Key handler ───────────────────────────────────────────────────────────────
 
 local function _onKey(key)
-    if     key == Keys.VK_UP     then _moveFocus(-1)
-    elseif key == Keys.VK_DOWN   then _moveFocus(1)
+    if     KeyIsUp(key)    then _moveFocus(-1)
+    elseif KeyIsDown(key)  then _moveFocus(1)
     elseif _enterLike(key) then _selectFocused()
-    elseif key == Keys.VK_ESCAPE then pcall(UIManager.DequeuePopup, UIManager, ContextPtr)
+    elseif KeyIsEsc(key)   then pcall(UIManager.DequeuePopup, UIManager, ContextPtr)
     end
 end
 

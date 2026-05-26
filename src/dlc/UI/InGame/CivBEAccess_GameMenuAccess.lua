@@ -224,15 +224,9 @@ local _handler = {
 			return true
 		end
 
-		local isUp = KeyIsUp(nk)
-			or nk == 38
-			or (Keys and nk == Keys.VK_UP)
-		local isDown = KeyIsDown(nk)
-			or nk == 40
-			or (Keys and nk == Keys.VK_DOWN)
-		local isReturn = (nk == 13)
-			or KeyIsEnter(nk)
-			or (Keys and nk == Keys.VK_RETURN)
+		local isUp   = KeyIsUp(nk)    -- CivBE Up=84/T
+		local isDown = KeyIsDown(nk)  -- CivBE Down=86/V
+		local isReturn = KeyIsEnter(nk) or (nk == 13)
 		if isUp then
 			moveFocus(-1)
 			return true

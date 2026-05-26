@@ -198,20 +198,20 @@ local _handler = {
         if not IsAdvisorDisplayOpen() then return false end
 
         -- Escape: passthrough (handled by passthroughKeys)
-        -- Up / Left: previous (use numeric fallbacks — Keys.VK_* may be nil)
-        if nk == 38 or nk == Keys.VK_UP or nk == 37 or nk == Keys.VK_LEFT then
+        -- Up / Left: previous  (CivBE: Up=84/T, Left=83/S)
+        if KeyIsUp(nk) or KeyIsLeft(nk) then
             _move(-1)
             return true
         end
 
-        -- Down / Right: next (use numeric fallbacks)
-        if nk == 40 or nk == Keys.VK_DOWN or nk == 39 or nk == Keys.VK_RIGHT then
+        -- Down / Right: next  (CivBE: Down=86/V, Right=85/U)
+        if KeyIsDown(nk) or KeyIsRight(nk) then
             _move(1)
             return true
         end
 
-        -- Enter (13 = VK_RETURN, 102 = numpad6/alt-enter in some CivBE builds)
-        if nk == 13 or nk == 102 or nk == Keys.VK_RETURN then
+        -- Enter / Numpad 5
+        if KeyIsEnter(nk) then
             _activate()
             return true
         end

@@ -111,20 +111,16 @@ end
 
 local function _onKey(key)
     local nk = KeyNorm(key)
-    if KeyIsUp(nk)
-        or nk == 38
-        or (Keys and key == Keys.VK_UP) then
+    if KeyIsUp(nk) then
         _moveReadout(-1)
-    elseif KeyIsDown(nk)
-        or nk == 40
-        or (Keys and key == Keys.VK_DOWN) then
+    elseif KeyIsDown(nk) then
         _moveReadout(1)
     elseif _enterLike(key) then
         local ok, err = pcall(OnStartClicked)
         if not ok then
             print("ACCESSIBILITY: ERROR AdvancedSetup OnStartClicked: " .. tostring(err))
         end
-    elseif key == Keys.VK_ESCAPE then
+    elseif KeyIsEsc(nk) then
         local ok, err = pcall(OnBackClicked)
         if not ok then
             print("ACCESSIBILITY: ERROR AdvancedSetup OnBackClicked: " .. tostring(err))

@@ -8,6 +8,7 @@ CivBEAccess_LoadMenuAccess = true
 
 include("CivBEAccess_Speech")
 include("CivBEAccess_Input")
+include("CivBEAccess_Keys")
 
 -- ShowHideHandler reference captured before we redefine it.
 local _origShowHide = ShowHideHandler
@@ -69,11 +70,11 @@ end
 
 -- ── Key handler ───────────────────────────────────────────────────────────────
 local function _onKey(key)
-    if key == Keys.VK_UP then
+    if KeyIsUp(key) then
         _moveSelection(-1)
-    elseif key == Keys.VK_DOWN then
+    elseif KeyIsDown(key) then
         _moveSelection(1)
-    elseif key == Keys.VK_RETURN then
+    elseif KeyIsEnter(key) then
         if g_iSelected ~= -1 then
             local ok, err = pcall(OnStartButton)
             if not ok then
@@ -82,7 +83,7 @@ local function _onKey(key)
         else
             Speech.say("No save selected. Press down arrow to browse saves.", true)
         end
-    elseif key == Keys.VK_ESCAPE then
+    elseif KeyIsEsc(key) then
         -- Mirror the original InputHandler: close delete-confirm dialog if open,
         -- otherwise go back.
         if Controls.DeleteConfirm:IsHidden() then

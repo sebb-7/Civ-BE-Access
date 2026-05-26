@@ -16,20 +16,22 @@ end
 local g_plots  = {}
 local g_cursor = 1
 
--- VK fallbacks — Keys.* refs first; tonumber for Win-style codes CivBE rarely uses raw.
+-- VK constants — CivBE REMAPS arrow keys from Windows codes to QWERTY codes!
+-- Confirmed: Up→84(T), Down→86(V), Left→83(S), Right→85(U)
+-- CivBEAccess_Keys.lua is included above and defines VK_UP/DOWN/LEFT/RIGHT correctly.
 local _VK_RETURN = 13
-local _VK_UP = 38
-local _VK_DOWN = 40
-local _VK_LEFT = 37
-local _VK_RIGHT = 39
-local _VK_NUMPAD8 = 104
-local _VK_NUMPAD4 = 100
-local _VK_NUMPAD6 = 102
-local _VK_NUMPAD2 = 98
+local _VK_UP    = VK_UP    or 84   -- CivBE: T (NOT Windows 38)
+local _VK_DOWN  = VK_DOWN  or 86   -- CivBE: V (NOT Windows 40)
+local _VK_LEFT  = VK_LEFT  or 83   -- CivBE: S (NOT Windows 37)
+local _VK_RIGHT = VK_RIGHT or 85   -- CivBE: U (NOT Windows 39)
+local _VK_NUMPAD8 = VK_NUM8 or 104
+local _VK_NUMPAD4 = VK_NUM4 or 100
+local _VK_NUMPAD6 = VK_NUM6 or 102
+local _VK_NUMPAD2 = VK_NUM2 or 98
 local _VK_NUMPAD7 = 103
 local _VK_NUMPAD9 = 105
-local _VK_PRIOR = 33  -- PageUp
-local _VK_NEXT = 34   -- PageDn
+local _VK_PRIOR = VK_PRIOR or 79   -- CivBE: O (NOT Windows 33)
+local _VK_NEXT  = VK_NEXT  or 82   -- CivBE: R (NOT Windows 34)
 local _VK_SEPARATOR = 108
 local _VK_DECIMAL = 110
 

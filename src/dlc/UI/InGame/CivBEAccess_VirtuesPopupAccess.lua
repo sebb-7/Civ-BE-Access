@@ -8,6 +8,7 @@ CivBEAccess_VirtuesPopupAccess = true
 
 include("CivBEAccess_Speech")
 include("CivBEAccess_HandlerStack")
+include("CivBEAccess_Keys")
 
 local _POPUP_TYPE = ButtonPopupTypes and ButtonPopupTypes["BUTTONPOPUP_CHOOSEPOLICY"]
 
@@ -79,7 +80,7 @@ local _handler = {
         end
         local confirmVisible = not hidden
         if confirmVisible then
-            if nk == 13 or nk == Keys.VK_RETURN then
+            if KeyIsEnter(nk) then
                 if _pending then
                     local ok, err = pcall(function()
                         Network.SendUpdatePolicies(_pending.id, _pending.isRegular, true)
@@ -92,7 +93,7 @@ local _handler = {
                 end
                 pcall(HideConfirmInteraction)
                 return true
-            elseif nk == Keys.VK_ESCAPE then
+            elseif KeyIsEsc(nk) then
                 _pending = nil
                 pcall(HideConfirmInteraction)
                 return true
@@ -101,7 +102,7 @@ local _handler = {
         end
 
         -- Up / Left: previous
-        if nk == Keys.VK_UP or nk == Keys.VK_LEFT then
+        if KeyIsUp(nk) or KeyIsLeft(nk) then
             if #_virtues > 0 then
                 _cursor = ((_cursor - 2) % #_virtues) + 1
                 _announceVirtue()
@@ -110,7 +111,7 @@ local _handler = {
         end
 
         -- Down / Right: next
-        if nk == Keys.VK_DOWN or nk == Keys.VK_RIGHT then
+        if KeyIsDown(nk) or KeyIsRight(nk) then
             if #_virtues > 0 then
                 _cursor = (_cursor % #_virtues) + 1
                 _announceVirtue()
@@ -119,7 +120,7 @@ local _handler = {
         end
 
         -- Enter: select (triggers confirm popup)
-        if nk == 13 or nk == Keys.VK_RETURN then
+        if KeyIsEnter(nk) then
             if #_virtues > 0 then
                 local v = _virtues[_cursor]
                 _pending = v
@@ -136,7 +137,7 @@ local _handler = {
         end
 
         -- Escape: pass through to engine close
-        if nk == Keys.VK_ESCAPE then
+        if KeyIsEsc(nk) then
             HandlerStack.pop("VirtuesPopup")
             return false
         end

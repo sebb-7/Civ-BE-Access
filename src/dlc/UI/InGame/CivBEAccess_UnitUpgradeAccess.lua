@@ -8,6 +8,7 @@ CivBEAccess_UnitUpgradeAccess = true
 
 include("CivBEAccess_Speech")
 include("CivBEAccess_HandlerStack")
+include("CivBEAccess_Keys")
 
 local _POPUP_TYPE = ButtonPopupTypes and ButtonPopupTypes["BUTTONPOPUP_UNIT_UPGRADE"]
 
@@ -140,13 +141,13 @@ local _handler = {
         local state = _curState
 
         -- Arrow navigation (shared between SELECT and UPGRADE modes)
-        if nk == Keys.VK_UP or nk == Keys.VK_LEFT then
+        if KeyIsUp(nk) or KeyIsLeft(nk) then
             if #_items > 0 then
                 _cursor = ((_cursor - 2) % #_items) + 1
                 _announce()
             end
             return true
-        elseif nk == Keys.VK_DOWN or nk == Keys.VK_RIGHT then
+        elseif KeyIsDown(nk) or KeyIsRight(nk) then
             if #_items > 0 then
                 _cursor = (_cursor % #_items) + 1
                 _announce()
@@ -155,12 +156,12 @@ local _handler = {
         end
 
         if state == STATE_UPGRADE then
-            if nk == Keys.VK_RETURN then
+            if KeyIsEnter(nk) then
                 if _cursor >= 1 and _cursor <= #_items then
                     _applyPerk(_items[_cursor])
                 end
                 return true
-            elseif nk == Keys.VK_ESCAPE then
+            elseif KeyIsEsc(nk) then
                 Speech.speakQueued("Upgrade skipped.")
                 local ok, err = pcall(OnIgnorePerk)
                 if not ok then print("ACCESSIBILITY: ERROR UnitUpgrade OnIgnorePerk: " .. tostring(err)) end
@@ -168,18 +169,18 @@ local _handler = {
             end
 
         elseif state == STATE_SELECT then
-            if nk == Keys.VK_RETURN then
+            if KeyIsEnter(nk) then
                 if _cursor >= 1 and _cursor <= #_items and _items[_cursor].unit then
                     _selectUnit(_items[_cursor])
                 end
                 return true
-            elseif nk == Keys.VK_ESCAPE then
+            elseif KeyIsEsc(nk) then
                 HandlerStack.pop("UnitUpgrade")
                 return false   -- pass through so engine Close() fires
             end
 
         elseif state == STATE_VIEW then
-            if nk == Keys.VK_ESCAPE then
+            if KeyIsEsc(nk) then
                 HandlerStack.pop("UnitUpgrade")
                 return false   -- pass through
             end

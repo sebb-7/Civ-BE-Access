@@ -12,6 +12,7 @@ CivBEAccess_DLCAccess = true
 
 include("CivBEAccess_Speech")
 include("CivBEAccess_Input")
+include("CivBEAccess_Keys")
 
 local g_focus = 1
 
@@ -71,10 +72,10 @@ end
 -- ── Key handler ───────────────────────────────────────────────────────────────
 
 local function _onKey(key)
-    if     key == Keys.VK_UP     then _moveFocus(-1)
-    elseif key == Keys.VK_DOWN   then _moveFocus(1)
-    elseif key == Keys.VK_RETURN then _toggleFocus()
-    elseif key == Keys.VK_ESCAPE then
+    if     KeyIsUp(key)    then _moveFocus(-1)
+    elseif KeyIsDown(key)  then _moveFocus(1)
+    elseif KeyIsEnter(key) then _toggleFocus()
+    elseif KeyIsEsc(key)   then
         local ok, err = pcall(OnCancel)
         if not ok then
             print("ACCESSIBILITY: ERROR DLC OnCancel: " .. tostring(err))

@@ -13,6 +13,7 @@ CivBEAccess_TechPopupAccess = true
 
 include("CivBEAccess_Speech")
 include("CivBEAccess_HandlerStack")
+include("CivBEAccess_Keys")
 
 local _POPUP_CHOOSETECH = ButtonPopupTypes and ButtonPopupTypes["BUTTONPOPUP_CHOOSETECH"]
 local _POPUP_STEAL      = ButtonPopupTypes and ButtonPopupTypes["BUTTONPOPUP_CHOOSE_TECH_TO_STEAL"]
@@ -97,15 +98,15 @@ local _handler = {
     passthroughKeys  = { [27] = true },   -- VK_ESCAPE passes through to engine close
     handleKey        = function(self, nk, ctrl, shift, alt)
         -- Up / Left: previous
-        local isUp = (nk == Keys.VK_UP)
-        local isLf = (nk == Keys.VK_LEFT)
+        local isUp = KeyIsUp(nk)
+        local isLf = KeyIsLeft(nk)
 
         -- Down / Right: next
-        local isDn = (nk == Keys.VK_DOWN)
-        local isRt = (nk == Keys.VK_RIGHT)
+        local isDn = KeyIsDown(nk)
+        local isRt = KeyIsRight(nk)
 
         -- Enter
-        local isEnter = (nk == 13) or (nk == Keys.VK_RETURN)
+        local isEnter = KeyIsEnter(nk)
 
         if isUp or isLf then
             if #g_techs > 0 then
@@ -126,7 +127,7 @@ local _handler = {
         end
 
         -- Escape: pass through (passthroughKeys handles it)
-        if nk == Keys.VK_ESCAPE then
+        if KeyIsEsc(nk) then
             HandlerStack.pop("TechPopup")
             return false
         end

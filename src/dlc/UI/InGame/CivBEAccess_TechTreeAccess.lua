@@ -57,24 +57,15 @@ end
 
 local function _arrowUpLike(wp)
     local n = _vkNorm(wp)
-    if n == 84 or n == 87 then
-        print(string.format("CIVBEACCESS_TRACE: [TechTree] UP_CHECK n=%d Keys.UP=%s",
-            n, Keys and tostring(Keys.VK_UP) or "nil"))
-    end
-    -- Check CivBE's Keys.VK_UP (84/T), fallback to W (87)
-    if Keys and Keys.VK_UP ~= nil and n == Keys.VK_UP then return true end
-    return n == 87  -- W key (alternate Up)
+    -- CivBE remaps physical Up arrow → VK 84 (T).  KeyIsUp covers 84 + numpad 8.
+    -- Also accept W (87) as alternate Up.
+    return KeyIsUp(n) or n == 87
 end
 
 local function _arrowDnLike(wp)
     local n = _vkNorm(wp)
-    if n == 86 or n == 83 then
-        print(string.format("CIVBEACCESS_TRACE: [TechTree] DN_CHECK n=%d Keys.DOWN=%s Keys=%s",
-            n, Keys and tostring(Keys.VK_DOWN) or "nil", tostring(Keys ~= nil)))
-    end
-    -- Check CivBE's Keys.VK_DOWN (86/V), fallback to S (83)
-    if Keys and Keys.VK_DOWN ~= nil and n == Keys.VK_DOWN then return true end
-    return n == 83  -- S key (alternate Down)
+    -- CivBE remaps physical Down arrow → VK 86 (V).  KeyIsDown covers 86 + numpad 2.
+    return KeyIsDown(n)
 end
 
 local function _arrowLeftLike(wp)
@@ -433,18 +424,18 @@ local function _filterHandleKey(vk)
         end,
     }
 
-    -- Up/Down navigate filter results
-    if vk == 38 or vk == 84 or vk == 87 then  -- Up / W
+    -- Up/Down navigate filter results  (CivBE: Up=84/T, Down=86/V; W=87, S=83)
+    if KeyIsUp(vk) or vk == 87 then
         _typeAheadSearch:navigateResults(-1)
         return true
     end
-    if vk == 40 or vk == 86 or vk == 83 then  -- Down / S / V
+    if KeyIsDown(vk) then
         _typeAheadSearch:navigateResults(1)
         return true
     end
 
-    -- Left/Right cycle within matches
-    if vk == 37 or vk == 65 then  -- Left / A
+    -- Left/Right cycle within matches  (CivBE: Left=83/S already captured above; A=65)
+    if KeyIsLeft(vk) or vk == 65 then
         _filterCursor = _filterCursor - 1
         if _filterCursor < 1 then _filterCursor = #_filterResults end
         if _filterResults[_filterCursor] then
@@ -452,7 +443,7 @@ local function _filterHandleKey(vk)
         end
         return true
     end
-    if vk == 39 or vk == 68 then  -- Right / D
+    if KeyIsRight(vk) or vk == 68 then
         _filterCursor = _filterCursor + 1
         if _filterCursor > #_filterResults then _filterCursor = 1 end
         if _filterResults[_filterCursor] then
@@ -553,7 +544,7 @@ local _handler = {
         local isDown  = _arrowDnLike(nk)
         local isLeft  = _arrowLeftLike(nk)
         local isRight = _arrowRightLike(nk)
-        local isEnter = (nk == Keys.VK_RETURN) or nk == 13 or KeyIsEnter(nk)
+        local isEnter = KeyIsEnter(nk)
 
         -- Normal navigation mode (not in filter): Up/Down move between rings, Left/Right move within ring
         if isUp then

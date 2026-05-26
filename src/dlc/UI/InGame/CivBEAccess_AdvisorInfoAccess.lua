@@ -212,16 +212,16 @@ local _handler = {
             return true
         end
 
-        -- Up / Left: previous
-        if vk == 38 or vk == Keys.VK_UP or vk == 37 or vk == Keys.VK_LEFT or vk == 65 then  -- Up / Left / A
+        -- Up / Left: previous  (CivBE: Up=84, Left=83; also A=65)
+        if KeyIsUp(vk) or KeyIsLeft(vk) or vk == 65 then
             _nav = _nav - 1
             _clamp()
             _speak_slot(_nav)
             return true
         end
 
-        -- Down / Right: next
-        if vk == 40 or vk == Keys.VK_DOWN or vk == 39 or vk == Keys.VK_RIGHT or vk == 68 then  -- Down / Right / D
+        -- Down / Right: next  (CivBE: Down=86, Right=85; also D=68)
+        if KeyIsDown(vk) or KeyIsRight(vk) or vk == 68 then
             _nav = _nav + 1
             _clamp()
             _speak_slot(_nav)

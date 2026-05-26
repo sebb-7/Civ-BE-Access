@@ -7,6 +7,7 @@ CivBEAccess_SinglePlayerAccess = true
 
 include("CivBEAccess_Speech")
 include("CivBEAccess_Input")
+include("CivBEAccess_Keys")
 
 -- Handler references captured at include-time.
 -- Hardcoded labels — never Controls:GetText() (native AV during UI load).
@@ -58,10 +59,10 @@ end
 
 local function _onKey(key, mods)
 	local k = _normKey(key)
-	if k == Keys.VK_UP then _moveFocus(-1); return true end
-	if k == Keys.VK_DOWN then _moveFocus(1); return true end
-	if k == Keys.VK_RETURN then _activate(); return true end
-	if k == Keys.VK_ESCAPE then pcall(BackButtonClick); return true end
+	if KeyIsUp(k) then _moveFocus(-1); return true end
+	if KeyIsDown(k) then _moveFocus(1); return true end
+	if KeyIsEnter(k) then _activate(); return true end
+	if KeyIsEsc(k) then pcall(BackButtonClick); return true end
 	return false
 end
 

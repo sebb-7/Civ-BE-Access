@@ -15,6 +15,7 @@ if CivBEAccess_TutorialAccess then return end
 CivBEAccess_TutorialAccess = true
 
 include("CivBEAccess_Speech")
+include("CivBEAccess_Keys")   -- defines VK_UP/DOWN/LEFT/RIGHT with CivBE remapped codes
 
 -- Table required before `function CivBETutorialNav.foo()` syntax (TutorialWrap indexes this).
 CivBETutorialNav = CivBETutorialNav or {}
@@ -138,29 +139,30 @@ function _onInput(uiMsg, wParam, lParam)
         return false
     end
 
+    -- Use nk (numeric) for all comparisons; KeyIs* helpers use CivBE-remapped codes
     local nk = tonumber(wParam) or -1
 
-    if wParam == Keys.VK_ESCAPE then
+    if KeyIsEsc(nk) then
         if type(HideWindow) == "function" then
             HideWindow()
         end
         return true
     end
 
-    -- Up / Left: previous
-    if wParam == Keys.VK_UP or wParam == Keys.VK_LEFT then
+    -- Up / Left: previous item
+    if KeyIsUp(nk) or KeyIsLeft(nk) then
         _move(-1)
         return true
     end
 
-    -- Down / Right: next
-    if wParam == Keys.VK_DOWN or wParam == Keys.VK_RIGHT then
+    -- Down / Right: next item
+    if KeyIsDown(nk) or KeyIsRight(nk) then
         _move(1)
         return true
     end
 
-    -- Enter
-    if nk == 13 or nk == 102 or wParam == Keys.VK_RETURN then
+    -- Enter / Numpad 5: activate focused item
+    if KeyIsEnter(nk) then
         return _activate()
     end
 

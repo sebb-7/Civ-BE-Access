@@ -6,6 +6,7 @@ CivBEAccess_OptionsAccess = true
 
 include("CivBEAccess_Speech")
 include("CivBEAccess_Input")
+include("CivBEAccess_Keys")
 
 local _AUDIO_STEP = 0.05
 local _RANGE_STEP = 0.05
@@ -314,22 +315,22 @@ local function _onKey(key)
     if key == Keys.VK_TAB then
         if shift then _selectTab(-1, true) else _selectTab(1, true) end
         return true
-    elseif key == Keys.VK_UP then
+    elseif KeyIsUp(key) then
         _moveFocus(-1)
         return true
-    elseif key == Keys.VK_DOWN then
+    elseif KeyIsDown(key) then
         _moveFocus(1)
         return true
-    elseif key == Keys.VK_LEFT then
+    elseif KeyIsLeft(key) then
         _adjust(-1)
         return true
-    elseif key == Keys.VK_RIGHT then
+    elseif KeyIsRight(key) then
         _adjust(1)
         return true
-    elseif key == Keys.VK_RETURN then
+    elseif KeyIsEnter(key) then
         _activate()
         return true
-    elseif key == Keys.VK_ESCAPE then
+    elseif KeyIsEsc(key) then
         local ok, err = pcall(OnCancel)
         if not ok then print("ACCESSIBILITY: ERROR Options OnCancel: " .. tostring(err)) end
         return true

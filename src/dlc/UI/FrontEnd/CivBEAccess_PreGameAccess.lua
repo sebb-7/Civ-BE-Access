@@ -52,17 +52,11 @@ end
 -- CivBE Havok routing uses remapped arrows (VK_UP=84/T, DOWN=86/V …), not WM 38/40.
 -- See CivBEAccess_Keys.lua — PreGame MUST match overlays or arrows never consume here.
 local function _arrowUpLike(wParam)
-    local nk = KeyNorm(wParam)
-    return KeyIsUp(nk)
-        or nk == 38 -- rare raw WM
-        or (Keys and wParam == Keys.VK_UP)
+    return KeyIsUp(KeyNorm(wParam))
 end
 
 local function _arrowDownLike(wParam)
-    local nk = KeyNorm(wParam)
-    return KeyIsDown(nk)
-        or nk == 40 -- rare raw WM
-        or (Keys and wParam == Keys.VK_DOWN)
+    return KeyIsDown(KeyNorm(wParam))
 end
 
 local function _safeSection()
@@ -470,8 +464,8 @@ local function _moveFocus(delta)
     local section = _acc_current_section()
     if section == PLANET then
         local key = (delta < 0)
-            and ((Keys and Keys.VK_UP) or VK_UP or 84)
-            or ((Keys and Keys.VK_DOWN) or VK_DOWN or 86)
+            and (VK_UP or 84)
+            or (VK_DOWN or 86)
         if _planetTryKey(key) then return true end
         if not g_planet_nav_warned then
             _kbTrace("PLANET_NAV_WARN up/down arrow did not reach SelectPlanet (handled=false path). See prior PLANET_ROUTE lines.")
