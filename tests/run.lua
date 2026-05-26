@@ -93,6 +93,12 @@ UIManager = {
 
 KeyEvents = { KeyDown = 1 }
 
+-- Trace stubs for accessibility modules
+function TRACE(...) end
+function TRACE_LOAD(...) end
+function TRACE_KEY(...) end
+function KeyIsEnter(k) return k == 13 or k == 101 end
+
 local _input_handler = nil
 ContextPtr = {
     SetInputHandler    = function(_, fn) _input_handler = fn end,
@@ -146,6 +152,9 @@ ActionSubTypes = { ACTIONSUBTYPE_PROMOTION = 1 }
 Locale = {
     ConvertTextKey = function(k) return k end,   -- pass-through in tests
     Lookup = function(k) return k end,
+    Compare = function(a, b)  -- returns -1 if a < b, 1 if a > b, 0 if equal
+        if a < b then return -1 elseif a > b then return 1 else return 0 end
+    end,
 }
 
 -- Simple unit stub.
@@ -254,6 +263,7 @@ Events = {
     GameplayAlertMessage       = make_event(),
     ActivePlayerTurnStart      = make_event(),
     SerialEventGameMessagePopup = make_event(),
+    SerialEventResearchDirty    = make_event(),  -- for CivBEAccess_TechTreeAccess
 }
 
 GameEvents = {
@@ -261,12 +271,24 @@ GameEvents = {
     CityCaptureComplete        = make_event(),
 }
 
+LuaEvents = {
+    TechTree_OnDoneLoading = make_event(),
+}
+
 ButtonPopupTypes = {
     BUTTONPOPUP_TUTORIAL         = 1,
     BUTTONPOPUP_CHOOSEPRODUCTION  = 2,
     BUTTONPOPUP_CHOOSETECH        = 3,
     BUTTONPOPUP_CHOOSE_TECH_TO_STEAL = 4,
+    BUTTONPOPUP_TECH_TREE        = 100,
 }
+
+GameOptionTypes = {
+    GAMEOPTION_NO_SCIENCE = 1,
+}
+
+-- Stub OnClickTech for TechTree tests
+function OnClickTech(techID, flag) end
 
 -- ── Test utilities ────────────────────────────────────────────────────────────
 -- pcall_val(fn, ...) — calls fn(...) via pcall; returns the value on success, nil on error.
@@ -693,6 +715,7 @@ local _subfiles = {
     "tests/test_tabbedshell.lua",
     "tests/test_basemenuItems.lua",
     "tests/test_cameratracker.lua",
+    "tests/test_techtree_2d.lua",
 }
 local _sub_fail = false
 for _, sf in ipairs(_subfiles) do

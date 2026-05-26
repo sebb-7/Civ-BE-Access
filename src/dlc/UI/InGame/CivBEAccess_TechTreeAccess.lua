@@ -2,9 +2,13 @@
 -- Keyboard browsing for BUTTONPOPUP_TECH_TREE (Technology Web popup).
 -- Firaxis binds Enter like Escape — both dismiss the popup, so researching from
 -- the web was impossible without a mouse. Wrapped here after TechTree.lua
--- installs InputHandler: arrows browse research‑eligible techs, Enter invokes
--- OnClickTech (Shift semantics match mouse via UIManager:GetShift()), Escape
--- still delegates to Firaxis closure.
+-- installs InputHandler: arrows browse research‑eligible techs in 2D radial grid
+-- (Up/Down between rings, Left/Right within ring), Enter invokes OnClickTech
+-- (Shift semantics match mouse via UIManager:GetShift()), Escape still delegates
+-- to Firaxis closure.
+--
+-- Tech web structure: each tech has GridRadius (0–4, ring level) and GridDegrees (0–360, angle).
+-- Navigation builds a ring-indexed structure and moves cursor in 2D space.
 --
 -- Requires globals from TechTree.lua: OnClickTech, InputHandler (as _origTechTreeInputCapture).
 if CivBEAccess_TechTreeAccess then return end
@@ -23,10 +27,20 @@ TRACE_LOAD("TechTree")
 -- (VK_UP=84/T, VK_DOWN=86/V, VK_RETURN=13, VK_ESCAPE=27, etc.)
 -- VK_NUM6 = 102 (numpad 6 / right). Do NOT use 102 as Enter — C++ has close binding.
 
-local _acc_techs     = {}  -- sorted GameInfo.Technology rows
+-- 2D ring-indexed navigation structure
+local _rings = {}        -- _rings[radius] = { {id, name, angle, ...}, ... } sorted by angle
+local _currentRing = 0   -- current ring level (0 = center, 4 = outermost)
+local _currentPos = 1    -- position within ring (1-indexed)
+local _selectedTechId = nil  -- sticky focus across web refreshes
+
+-- Legacy flat list (fallback if ring structure empty)
+local _acc_techs = {}
 local _acc_cursorIdx = 1
-local _acc_stickyId  = nil
+local _acc_stickyId = nil
 local _acc_introSeen = false
+
+local _filterMode = false  -- F-key toggles filter mode
+local _filterResults = {}  -- results when in filter mode
 
 local function _webVisibleForInput()
     -- ContextPtr:IsHidden() returns true even when the tech web is open in CivBE.
@@ -93,84 +107,150 @@ local function _playerCanPickTechnology(player, techID)
     return true
 end
 
-local function _rebuildSelectable()
+local function _buildRingIndex()
+    -- Iterate all techs, group by GridRadius, sort by GridDegrees within each ring
+    _rings = {}
+    local ringMap = {}  -- temp: _rings[radius] = { {id, name, angle}, ... }
+
     local pid = Game.GetActivePlayer()
     local player = Players and pid ~= nil and Players[pid]
-    _acc_techs = {}
+
     if not player then
-        _acc_cursorIdx = 1
         return
     end
-    local rows = {}
+
     for tech in GameInfo.Technologies() do
-        local techID = tech.ID
-        if _playerCanPickTechnology(player, techID) then
-            rows[#rows + 1] = tech
-        end
-    end
-    table.sort(rows, function(a, b)
-        return Locale.Compare(
-            Locale.ConvertTextKey(a.Description),
-            Locale.ConvertTextKey(b.Description)) == -1
-    end)
-    _acc_techs = rows
+        if _playerCanPickTechnology(player, tech.ID) then
+            local radius = tech.GridRadius or 0
+            local degrees = tech.GridDegrees or 0
+            local name = Locale.ConvertTextKey(tech.Description)
 
-    local n = #_acc_techs
-    if n == 0 then
-        _acc_cursorIdx = 1
-        return
-    end
-
-    local prefer = _acc_stickyId
-    if prefer ~= nil then
-        for i = 1, n do
-            if _acc_techs[i].ID == prefer then
-                _acc_cursorIdx = i
-                return
+            if not ringMap[radius] then
+                ringMap[radius] = {}
             end
+            ringMap[radius][#ringMap[radius] + 1] = {
+                id = tech.ID,
+                name = name,
+                angle = degrees,
+                tech = tech,  -- store the full row for later queries
+            }
         end
     end
 
-    local curResearch = player:GetCurrentResearch()
-    if curResearch ~= nil and curResearch ~= -1 then
-        for i = 1, n do
-            if _acc_techs[i].ID == curResearch then
-                _acc_cursorIdx = i
-                return
-            end
-        end
-    end
-
-    if _acc_cursorIdx < 1 or _acc_cursorIdx > n then
-        _acc_cursorIdx = 1
+    -- Sort each ring by angle and store in _rings
+    for radius, items in pairs(ringMap) do
+        table.sort(items, function(a, b) return a.angle < b.angle end)
+        _rings[radius] = items
     end
 end
 
+local function _currentRingItems()
+    -- Return techs in the current ring, or empty table
+    return _rings[_currentRing] or {}
+end
+
+local function _selectRingAndPosition(ringIdx, posIdx)
+    -- Set cursor to ring/position, clamp to bounds
+    local items = _rings[ringIdx]
+    if not items or #items == 0 then
+        return false  -- ring empty or invalid
+    end
+    local n = #items
+    _currentRing = ringIdx
+    _currentPos = ((posIdx - 1) % n) + 1
+    _selectedTechId = items[_currentPos].id
+    return true
+end
+
+local function _findRingWithTech(techID)
+    -- Find which ring contains a specific tech ID; return (ringIdx, posIdx) or (nil, nil)
+    for r, items in pairs(_rings) do
+        for p, item in ipairs(items) do
+            if item.id == techID then
+                return r, p
+            end
+        end
+    end
+    return nil, nil
+end
+
+local function _restoreCursor()
+    -- Restore cursor to last-selected tech, or pick default (center tech)
+    if _selectedTechId ~= nil then
+        local r, p = _findRingWithTech(_selectedTechId)
+        if r ~= nil then
+            _selectRingAndPosition(r, p)
+            return
+        end
+    end
+
+    -- Try current research
+    local pid = Game.GetActivePlayer()
+    local player = Players and pid ~= nil and Players[pid]
+    if player then
+        local curResearch = player:GetCurrentResearch()
+        if curResearch ~= nil and curResearch ~= -1 then
+            local r, p = _findRingWithTech(curResearch)
+            if r ~= nil then
+                _selectRingAndPosition(r, p)
+                return
+            end
+        end
+    end
+
+    -- Default: pick center ring (smallest radius), first item
+    local minRing = nil
+    for r in pairs(_rings) do
+        if minRing == nil or r < minRing then
+            minRing = r
+        end
+    end
+    if minRing ~= nil then
+        _selectRingAndPosition(minRing, 1)
+    end
+end
+
+local function _rebuildSelectable()
+    _buildRingIndex()
+    _restoreCursor()
+end
+
+local function _getCurrentTech()
+    -- Get the tech at current ring/position
+    local items = _currentRingItems()
+    if not items or #items == 0 then
+        return nil
+    end
+    return items[_currentPos]
+end
+
 local function _announceFocusedTech()
-    if #_acc_techs == 0 then
+    local item = _getCurrentTech()
+    if not item then
         Speech.speakInterrupt("No researchable techs.")
         return
     end
-    local tech = _acc_techs[_acc_cursorIdx]
+
+    local techID = item.id
+    local name = item.name
     local pid = Game.GetActivePlayer()
     local player = Players and pid ~= nil and Players[pid]
 
-    local name = Locale.ConvertTextKey(tech.Description)
     local extra = ""
-
     local nFree = 0
     local turns = nil
+
     if player then
         nFree = player:GetNumFreeTechs()
         local okTurns, tt = pcall(function()
-            return player:GetResearchTurnsLeft(tech.ID, true)
+            return player:GetResearchTurnsLeft(techID, true)
         end)
         if okTurns and type(tt) == "number" then
             turns = tt
         end
     end
 
-    if player and player:GetCurrentResearch() == tech.ID then
+    if player and player:GetCurrentResearch() == techID then
         extra = ". Current research."
     elseif nFree > 0 then
         extra = ". Free pick."
@@ -182,31 +262,86 @@ local function _announceFocusedTech()
         extra = extra .. ". Available now."
     end
 
-    Speech.speakInterrupt(name .. extra)
+    -- Announce: tech name, ring position if useful
+    local ringItems = _currentRingItems()
+    local posText = ""
+    if #ringItems > 1 then
+        posText = string.format(" (%d of %d)", _currentPos, #ringItems)
+    end
+
+    Speech.speakInterrupt(name .. posText .. extra)
 end
 
-local function _move(delta)
+local function _moveRing(delta)
+    -- Move up/down between rings; delta = -1 for up (smaller radius), +1 for down (larger radius)
     _rebuildSelectable()
-    local n = #_acc_techs
-    if n == 0 then
+
+    -- Collect all valid ring indices
+    local rings = {}
+    for r in pairs(_rings) do
+        rings[#rings + 1] = r
+    end
+    table.sort(rings)  -- ascending by radius
+
+    if #rings == 0 then
         Speech.speakInterrupt("No research options.")
         return
     end
-    _acc_cursorIdx = ((_acc_cursorIdx - 1 + delta) % n) + 1
-    _acc_stickyId = _acc_techs[_acc_cursorIdx].ID
+
+    -- Find current ring index in sorted list
+    local currentIdx = 1
+    for i, r in ipairs(rings) do
+        if r == _currentRing then
+            currentIdx = i
+            break
+        end
+    end
+
+    -- Move by delta, wrap around
+    local n = #rings
+    local newIdx = ((currentIdx - 1 + delta) % n) + 1
+    local newRing = rings[newIdx]
+
+    -- Try to keep position within ring; fallback to first
+    local success = _selectRingAndPosition(newRing, _currentPos)
+    if not success then
+        success = _selectRingAndPosition(newRing, 1)
+    end
+
+    if success then
+        _announceFocusedTech()
+    else
+        Speech.speakInterrupt("Ring unavailable.")
+    end
+end
+
+local function _moveWithinRing(delta)
+    -- Move left/right within current ring; delta = -1 for left, +1 for right
+    _rebuildSelectable()
+
+    local items = _currentRingItems()
+    if not items or #items == 0 then
+        Speech.speakInterrupt("Empty ring.")
+        return
+    end
+
+    local n = #items
+    local newPos = (((_currentPos - 1) + delta) % n) + 1
+    _currentPos = newPos
+    _selectedTechId = items[_currentPos].id
+
     _announceFocusedTech()
 end
 
 local function _selectFocused()
     _rebuildSelectable()
-    local n = #_acc_techs
-    if n == 0 then
+    local item = _getCurrentTech()
+    if not item then
         Speech.speakInterrupt("Nothing to select.")
         return
     end
-    local techRow = _acc_techs[_acc_cursorIdx]
-    _acc_stickyId = techRow.ID
-    local ok, err = pcall(OnClickTech, techRow.ID, 0)
+    _selectedTechId = item.id
+    local ok, err = pcall(OnClickTech, item.id, 0)
     if not ok then
         print("ACCESSIBILITY: ERROR TechTree OnClickTech: " .. tostring(err))
     end
@@ -236,9 +371,8 @@ end
 
 local _TECH_INTRO_UNAVAILABLE = "Tech web. Nothing available to research yet. Escape closes."
 local _TECH_INTRO_FMT =
-    "Technology Web. %d selectable techs listed; this list is only branches and leaves you can pick "
-        .. "with the keyboard. Use the mouse or on-screen controls for affinity filters or to browse "
-        .. "the whole web visually. Up, Down or W moves in this list. Enter researches. Escape closes."
+    "Technology Web. %d selectable techs. Up and Down move between tech rings; Left and Right move "
+        .. "within a ring. Enter researches. Escape closes."
 
 -- ── handler table ─────────────────────────────────────────────────────────────
 
@@ -258,10 +392,15 @@ local _handler = {
         _acc_introSeen = false
         local ok, err = pcall(function()
             _rebuildSelectable()
-            if #_acc_techs == 0 then
+            -- Count total researchable techs across all rings
+            local totalTechs = 0
+            for _, items in pairs(_rings) do
+                totalTechs = totalTechs + #items
+            end
+            if totalTechs == 0 then
                 Speech.speakQueued(_TECH_INTRO_UNAVAILABLE)
             else
-                Speech.speakQueued(string.format(_TECH_INTRO_FMT, #_acc_techs))
+                Speech.speakQueued(string.format(_TECH_INTRO_FMT, totalTechs))
                 _announceFocusedTech()
             end
         end)
@@ -282,15 +421,29 @@ local _handler = {
         -- Use documented API: Keys.VK_* constants, verified against game's own code
         local isUp    = _arrowUpLike(nk)
         local isDown  = _arrowDnLike(nk)
+        local isLeft  = _arrowLeftLike(nk)
+        local isRight = _arrowRightLike(nk)
         local isEnter = (nk == Keys.VK_RETURN) or nk == 13 or KeyIsEnter(nk)
 
+        -- Up/Down move between rings
         if isUp then
-            _move(-1)
+            _moveRing(-1)
             return true
         end
 
         if isDown then
-            _move(1)
+            _moveRing(1)
+            return true
+        end
+
+        -- Left/Right move within ring (may be consumed by C++; kept for future use)
+        if isLeft then
+            _moveWithinRing(-1)
+            return true
+        end
+
+        if isRight then
+            _moveWithinRing(1)
             return true
         end
 
