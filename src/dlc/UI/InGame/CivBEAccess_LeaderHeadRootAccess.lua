@@ -8,7 +8,8 @@
 --   5. Relationship — fear/respect stages and diplomatic level
 --   6. Confrontation — demands and threats
 --   7. Affinity    — Harmony/Purity/Supremacy tracking
---   8. War        — military status and casualties
+--   8. Affinity (alt) — alternative affinity view
+--   9. War        — military status and casualties
 --
 -- Key bindings (when diplomacy screen is active):
 --   Tab / Shift+Tab    — cycle through states
@@ -33,9 +34,9 @@ local STATE_NAMES = {
     [2] = "Traits",
     [3] = "Agreements",
     [4] = "All Services",
-    [5] = "All Services",
-    [6] = "Relationship",
-    [7] = "Confrontation",
+    [5] = "Relationship",
+    [6] = "Confrontation",
+    [7] = "Affinity",
     [8] = "Affinity",
     [9] = "War",
 }
@@ -287,22 +288,16 @@ local function _refreshStateData()
         _getTraitsData()
     elseif _currentState == 3 then
         _getAgreementsData()
-    elseif _currentState == 4 or _currentState == 5 then
-        if _currentState == 4 then
-            _getServicesData()
-        else
-            _getRelationshipData()
-        end
+    elseif _currentState == 4 then
+        _getServicesData()
+    elseif _currentState == 5 then
+        _getRelationshipData()
     elseif _currentState == 6 then
         _getConfrontationData()
-    elseif _currentState == 7 then
-        _getAffinityData()
-    elseif _currentState == 8 or _currentState == 9 then
-        if _currentState == 9 then
-            _getWarData()
-        else
-            _getAffinityData()  -- State 8 is Affinity
-        end
+    elseif _currentState == 7 or _currentState == 8 then
+        _getAffinityData()  -- States 7 and 8 both show affinity (8 is alternate view)
+    elseif _currentState == 9 then
+        _getWarData()
     end
     _focus = 1  -- reset focus when state changes
 end
