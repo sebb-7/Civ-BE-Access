@@ -4,6 +4,25 @@ All notable changes to CivBE-Access are documented here.
 
 ## [Unreleased]
 
+### Handler stack stabilization (2026-05-26)
+
+#### Bug fixes:
+- **Critical:** Fixed "no keys work after Planetfall landing" — WorldViewAccess now connects WorldView's ContextPtr to its HandlerStack (`HandlerStack.install()` was missing). WorldView is a separate Lua context from InGame; without this call all key handlers in WorldView were completely disconnected.
+- **Fixed "Choose Sponsor" announced 3 times:** Added push guard to SelectSponsorAccess; game fires ShowHideHandler multiple times on open.
+- **Fixed "Élodie. Actions." announced twice:** Added push guard to DiplomacyStateAccess.
+- **Fixed EconOverview/MilOverview announced 2–3 times on game load:** Push guards prevent repeated announcements from repeated ShowHideHandler calls.
+- **Fixed VirtuesPopup producing no speech:** `ButtonPopupTypes["BUTTONPOPUP_CHOOSEPOLICY"]` was read at module load time (nil) before game tables populated. Now resolved lazily inside the event handler (same pattern as ProductionPopupAccess).
+- Push guards added to TechTree, DiplomacySummary, CovertOps, QuestLog, TradeRoute, and TradeRouteOverview to prevent any double-push.
+- TutorialWrap now uses a LuaEvent cross-context call instead of directly including PlanetfallNav, preventing double InterfaceModeChanged subscriptions.
+
+### Popup context fix: Economic and Military Overview
+
+#### Bug fixes:
+- Fixed spurious "Economic overview. N cities." announcement on game load: EconomicOverviewAccess and MilitaryOverviewAccess now load only in their popup's own Lua context (injected by be_injector.py), not in the InGame boot context.
+- Removed the `_pushed/_focused/_wasShown` workaround flags from both overview modules; overlay is always active when the popup is open.
+- HandlerStack.pop() now calls `onResume` (not `onActivate`) on the re-exposed handler, preventing double-announcements when an overlay above is dismissed.
+- Added `be_injector.py` entries for EconomicOverview (Expansion1 and base game) and MilitaryOverview (base game).
+
 ### Item 4 Overlay Audit & Fixes (Phases 1-5)
 
 #### New Features and improvements:
