@@ -1,3 +1,6 @@
+# param() MUST be the first statement in the script
+param([switch]$EnableListener)
+
 $ErrorActionPreference = 'Stop'
 $repo = $PSScriptRoot
 if (-not $repo) { $repo = (Get-Location).Path }
@@ -24,8 +27,6 @@ Write-Host '[play] Applying patches...'
 #   .\play_game.ps1 -EnableListener
 #
 # WARNING: Running both proxy Tolk and listener simultaneously causes double speech.
-#
-param([switch]$EnableListener)
 
 if ($EnableListener) {
     if (Test-Path -LiteralPath $py32) {
