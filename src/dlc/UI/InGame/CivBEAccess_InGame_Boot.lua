@@ -35,6 +35,35 @@ safeInclude("CivBEAccess_EventPopupService")
 safeInclude("CivBEAccess_PlanetfallNav")
 safeInclude("CivBEAccess_GameEvents")
 safeInclude("CivBEAccess_InterfaceModeSpeech")
+safeInclude("CivBEAccess_WorldViewAccess")
+
+-- ── Critical: WorldView dependencies (cursor, targeting) ──────────────────────
+safeInclude("CivBEAccess_MapCursor")     -- cursor movement (required by WorldView)
+safeInclude("CivBEAccess_Targeting")      -- unit targeting overlay
+safeInclude("CivBEAccess_GameMenuAccess") -- Escape menu
+
+-- ── Major overlays ────────────────────────────────────────────────────────────
+safeInclude("CivBEAccess_UnitActions")
+safeInclude("CivBEAccess_TechTreeAccess")
+safeInclude("CivBEAccess_TechPopupAccess")
+safeInclude("CivBEAccess_TradeRouteAccess")
+safeInclude("CivBEAccess_TradeRouteOverviewAccess")
+safeInclude("CivBEAccess_ProductionPopupAccess")
+safeInclude("CivBEAccess_CityViewAccess")
+safeInclude("CivBEAccess_MilitaryOverviewAccess")
+safeInclude("CivBEAccess_EconomicOverviewAccess")
+safeInclude("CivBEAccess_DiplomacyStateAccess")
+safeInclude("CivBEAccess_DiplomacySummaryAccess")
+safeInclude("CivBEAccess_DiplomacyCornerAccess")
+safeInclude("CivBEAccess_CovertOpsAccess")
+safeInclude("CivBEAccess_LeaderHeadRootAccess")
+safeInclude("CivBEAccess_UnitUpgradeAccess")
+safeInclude("CivBEAccess_VirtuesPopupAccess")
+safeInclude("CivBEAccess_QuestLogAccess")
+safeInclude("CivBEAccess_ArtifactsAccess")
+safeInclude("CivBEAccess_AdvisorsAccess")
+safeInclude("CivBEAccess_AdvisorInfoAccess")
+safeInclude("CivBEAccess_TutorialAccess")
 
 local _announced = false
 
