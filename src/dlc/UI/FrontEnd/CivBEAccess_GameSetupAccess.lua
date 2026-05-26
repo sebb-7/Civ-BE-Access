@@ -3,6 +3,9 @@ CivBEAccess_GameSetupAccess = true
 
 include("CivBEAccess_Speech")
 include("CivBEAccess_Keys")
+include("CivBEAccess_Shared")
+
+TRACE_LOAD("GameSetup")
 
 local function _enterLike(wParam)
     if Keys then
@@ -57,27 +60,45 @@ local function _announceSettings()
     )
 end
 
-local _inputHooked = false
+local _accepting = false
+local _origShow = ShowHideHandler
+local _origInput = InputHandler
 
-local _origShow = OnShowHandler
-function OnShowHandler()
-    _origShow()
-    if not _inputHooked and ContextPtr and ContextPtr.SetInputHandler then
-        ContextPtr:SetInputHandler(InputHandler)
-        _inputHooked = true
+function ShowHideHandler(bIsHide, bInitState)
+    if _origShow then pcall(_origShow, bIsHide, bInitState) end
+
+    if not bIsHide then
+        _accepting = false
+        TRACE("GameSetup", "SHOW")
+        _announceSettings()
+    else
+        _accepting = false
+        TRACE("GameSetup", "HIDE")
     end
-    _announceSettings()
 end
-ContextPtr:SetShowHandler(OnShowHandler)
+ContextPtr:SetShowHideHandler(ShowHideHandler)
 
 -- Add Enter=Accept on top of the existing Escape=Back handler.
-local _origInput = InputHandler
 function InputHandler(uiMsg, wParam, lParam)
-    if uiMsg == KeyEvents.KeyDown and _enterLike(wParam) then
-        pcall(OnAccept)
-        return true
+    if uiMsg == KeyEvents.KeyDown then
+        TRACE_KEY("GameSetup", wParam)
+
+        if _enterLike(wParam) then
+            if _accepting then return true end
+            _accepting = true
+            local ok, err = pcall(OnAccept)
+            _accepting = false
+            if not ok then
+                TRACE("GameSetup", "ACCEPT_ERROR", tostring(err))
+            else
+                TRACE("GameSetup", "ACCEPT_OK")
+            end
+            return true
+        end
     end
-    return _origInput(uiMsg, wParam, lParam)
+
+    if _origInput then return _origInput(uiMsg, wParam, lParam) end
+    return false
 end
 
 print("ACCESSIBILITY: GameSetupAccess loaded.")
