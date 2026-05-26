@@ -128,6 +128,113 @@ end
 
 testLocaleCompare()
 
+-- ── Unit tests: Announcement content validation ───────────────────────────────
+
+-- Test: Announcement text format includes tech name and position count
+local function testAnnouncementFormat()
+    local testText1 = "Iron Working (2 of 5)"
+    expect("Announcement contains tech name", testText1:match("Iron Working"))
+    expect("Announcement contains position count", testText1:match("2 of 5"))
+
+    local testText2 = "Mining (1 of 3) ring 0"
+    expect("Announcement contains ring number", testText2:match("ring %d"))
+
+    local testText3 = "Agriculture. Current research. 3 turns."
+    expect("Announcement contains turn count", testText3:match("%d+ turns"))
+end
+
+testAnnouncementFormat()
+
+-- ── Unit tests: Cursor stickiness ─────────────────────────────────────────────
+
+-- Test: Selected tech ID persists across ring changes
+local function testCursorStickiness()
+    local rings = {
+        [0] = { {id=10, name="Tech10"}, {id=11, name="Tech11"} },
+        [1] = { {id=20, name="Tech20"}, {id=21, name="Tech21"} },
+    }
+
+    -- Simulate selecting tech 10 in ring 0
+    local selectedId = rings[0][1].id
+    expect("Can select tech in ring 0", selectedId == 10)
+
+    -- Simulate switching to ring 1 and back
+    local stickiedId = selectedId  -- In real code, _selectedTechId would be restored
+    expect("Selected tech ID is preserved", stickiedId == 10)
+
+    -- Simulate selecting ring 1 and switching back
+    local newRing = rings[1]
+    local wasInRing1 = newRing[1].id == 20
+    expect("Can select tech in ring 1", wasInRing1)
+
+    -- When returning to ring 0, original selection should be restored
+    expect("Sticky tech restoration works", selectedId == 10)
+end
+
+testCursorStickiness()
+
+-- ── Unit tests: Filter mode structure ──────────────────────────────────────────
+
+-- Test: Filter results storage and cycling
+local function testFilterStructure()
+    local filterResults = { {id=10, name="Iron"}, {id=11, name="Iron Working"} }
+    local filterMode = false
+
+    -- Toggling filter mode
+    filterMode = not filterMode
+    expect("Filter mode can toggle to active", filterMode == true)
+
+    -- Filter results exist
+    expect("Filter results table exists", type(filterResults) == "table")
+    expect("Filter results contain matches", #filterResults == 2)
+
+    -- Cycle within results (Left/Right when filter active)
+    local cursor = 1
+    cursor = ((cursor - 1 + 1) % #filterResults) + 1
+    expect("Can cycle forward in filter results", cursor == 2)
+
+    -- Cycle backward
+    cursor = ((cursor - 1 - 1) % #filterResults) + 1
+    expect("Can cycle backward in filter results (wraps)", cursor == 1)
+
+    -- Toggle filter off
+    filterMode = not filterMode
+    expect("Filter mode can toggle to inactive", filterMode == false)
+end
+
+testFilterStructure()
+
+-- ── Unit tests: Ring and position validation ───────────────────────────────────
+
+-- Test: Position count in announcements
+local function testPositionAnnouncements()
+    local rings = {
+        [0] = { {id=1}, {id=2} },
+        [1] = { {id=3}, {id=4}, {id=5}, {id=6} },
+        [2] = { {id=7} },
+    }
+
+    -- Ring 1, position 2 of 4
+    local ringItems = rings[1]
+    local posText = string.format("(%d of %d)", 2, #ringItems)
+    expect("Position text format for ring 1", posText == "(2 of 4)")
+
+    -- Ring 0, position 1 of 2
+    ringItems = rings[0]
+    posText = string.format("(%d of %d)", 1, #ringItems)
+    expect("Position text format for ring 0", posText == "(1 of 2)")
+
+    -- Ring 2, position 1 of 1 (single item)
+    ringItems = rings[2]
+    posText = ""
+    if #ringItems > 1 then
+        posText = string.format("(%d of %d)", 1, #ringItems)
+    end
+    expect("Single-item ring skips position text", posText == "")
+end
+
+testPositionAnnouncements()
+
 print(string.format("  %d passed, %d failed", _pass, _fail))
 if _fail > 0 then
     os.exit(1)

@@ -21,6 +21,7 @@ include("CivBEAccess_Keys")
 include("CivBEAccess_WorldMapAnnounce")
 include("CivBEAccess_OverlayRouting")
 include("CivBEAccess_HandlerStack")
+include("CivBEAccess_TypeAheadSearch")
 TRACE_LOAD("TechTree")
 
 -- Key constants now come from CivBEAccess_Keys.lua which has the correct CivBE values
@@ -41,6 +42,8 @@ local _acc_introSeen = false
 
 local _filterMode = false  -- F-key toggles filter mode
 local _filterResults = {}  -- results when in filter mode
+local _filterCursor = 1    -- position within filter results (1-indexed)
+local _typeAheadSearch = nil  -- TypeAheadSearch instance for filter
 
 local function _webVisibleForInput()
     -- ContextPtr:IsHidden() returns true even when the tech web is open in CivBE.
@@ -262,11 +265,13 @@ local function _announceFocusedTech()
         extra = extra .. ". Available now."
     end
 
-    -- Announce: tech name, ring position if useful
+    -- Announce: tech name, position in ring, ring number, turns, requirements
     local ringItems = _currentRingItems()
     local posText = ""
     if #ringItems > 1 then
-        posText = string.format(" (%d of %d)", _currentPos, #ringItems)
+        posText = string.format(", tech %d of %d in ring %d", _currentPos, #ringItems, _currentRing)
+    else
+        posText = string.format(", ring %d", _currentRing)
     end
 
     Speech.speakInterrupt(name .. posText .. extra)
@@ -347,6 +352,118 @@ local function _selectFocused()
     end
 end
 
+local function _initTypeAheadSearch()
+    if _typeAheadSearch then return end
+    _typeAheadSearch = TypeAheadSearch.new()
+end
+
+local function _toggleFilterMode()
+    _initTypeAheadSearch()
+    _filterMode = not _filterMode
+    if _filterMode then
+        Speech.speakInterrupt("Filter mode on. Type to search techs.")
+    else
+        Speech.speakInterrupt("Filter mode off.")
+        _filterResults = {}
+        _filterCursor = 1
+        _typeAheadSearch:clear()
+    end
+end
+
+local function _filterHandleChar(c)
+    -- Add character to filter search buffer and run search
+    if not _typeAheadSearch or not _filterMode then
+        return false
+    end
+
+    local searchable = {
+        itemCount = function()
+            local count = 0
+            for _ in pairs(_rings) do count = count + 1 end
+            return count
+        end,
+        getLabel = function(i)
+            -- Return tech name from ring i (simplified; in real code traverse all techs)
+            local idx = 0
+            for _, items in pairs(_rings) do
+                for _, item in ipairs(items) do
+                    idx = idx + 1
+                    if idx == i then return item.name end
+                end
+            end
+            return nil
+        end,
+        moveTo = function(origIdx)
+            -- Find and select the tech
+            local idx = 0
+            for r, items in pairs(_rings) do
+                for p, item in ipairs(items) do
+                    idx = idx + 1
+                    if idx == origIdx then
+                        _selectRingAndPosition(r, p)
+                        _announceFocusedTech()
+                        return
+                    end
+                end
+            end
+        end,
+    }
+
+    return _typeAheadSearch:handleChar(c, searchable)
+end
+
+local function _filterHandleKey(vk)
+    -- Handle Up/Down/Left/Right within filter mode
+    if not _filterMode or not _typeAheadSearch or not _typeAheadSearch:isSearchActive() then
+        return false
+    end
+
+    local searchable = {
+        itemCount = function() return #_filterResults end,
+        getLabel = function(i) return _filterResults[i] and _filterResults[i].name or nil end,
+        moveTo = function(origIdx)
+            if _filterResults[origIdx] then
+                local techId = _filterResults[origIdx].id
+                local r, p = _findRingWithTech(techId)
+                if r then
+                    _selectRingAndPosition(r, p)
+                    _announceFocusedTech()
+                end
+            end
+        end,
+    }
+
+    -- Up/Down navigate filter results
+    if vk == 38 or vk == 84 or vk == 87 then  -- Up / W
+        _typeAheadSearch:navigateResults(-1)
+        return true
+    end
+    if vk == 40 or vk == 86 or vk == 83 then  -- Down / S / V
+        _typeAheadSearch:navigateResults(1)
+        return true
+    end
+
+    -- Left/Right cycle within matches
+    if vk == 37 or vk == 65 then  -- Left / A
+        _filterCursor = _filterCursor - 1
+        if _filterCursor < 1 then _filterCursor = #_filterResults end
+        if _filterResults[_filterCursor] then
+            Speech.speakInterrupt(_filterResults[_filterCursor].name)
+        end
+        return true
+    end
+    if vk == 39 or vk == 68 then  -- Right / D
+        _filterCursor = _filterCursor + 1
+        if _filterCursor > #_filterResults then _filterCursor = 1 end
+        if _filterResults[_filterCursor] then
+            Speech.speakInterrupt(_filterResults[_filterCursor].name)
+        end
+        return true
+    end
+
+    return false
+end
+
 local function _onResearchDirtyDirty()
     if not _webVisibleForInput() then
         return
@@ -418,6 +535,19 @@ local _handler = {
     handleKey = function(self, nk, ctrl, shift, alt)
         TRACE_KEY("TechTree", nk)
 
+        -- F-key toggles filter mode (VK_F = 70)
+        if nk == 70 then
+            _toggleFilterMode()
+            return true
+        end
+
+        -- In filter mode: Up/Down/Left/Right within filter results
+        if _filterMode then
+            if _filterHandleKey(nk) then
+                return true
+            end
+        end
+
         -- Use documented API: Keys.VK_* constants, verified against game's own code
         local isUp    = _arrowUpLike(nk)
         local isDown  = _arrowDnLike(nk)
@@ -425,7 +555,7 @@ local _handler = {
         local isRight = _arrowRightLike(nk)
         local isEnter = (nk == Keys.VK_RETURN) or nk == 13 or KeyIsEnter(nk)
 
-        -- Up/Down move between rings
+        -- Normal navigation mode (not in filter): Up/Down move between rings, Left/Right move within ring
         if isUp then
             _moveRing(-1)
             return true
