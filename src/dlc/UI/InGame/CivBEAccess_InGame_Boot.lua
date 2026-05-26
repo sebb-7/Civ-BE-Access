@@ -35,35 +35,38 @@ safeInclude("CivBEAccess_EventPopupService")
 safeInclude("CivBEAccess_PlanetfallNav")
 safeInclude("CivBEAccess_GameEvents")
 safeInclude("CivBEAccess_InterfaceModeSpeech")
-safeInclude("CivBEAccess_WorldViewAccess")
 
--- ── Critical: WorldView dependencies (cursor, targeting) ──────────────────────
-safeInclude("CivBEAccess_MapCursor")     -- cursor movement (required by WorldView)
+-- ── WorldView + dependencies (NOT including WorldViewAccess - it's injected via be_injector.py) ──
+safeInclude("CivBEAccess_MapCursor")     -- cursor movement
 safeInclude("CivBEAccess_Targeting")      -- unit targeting overlay
-safeInclude("CivBEAccess_GameMenuAccess") -- Escape menu
 
--- ── Major overlays ────────────────────────────────────────────────────────────
+-- ── Core handler + standalone overlays (no base-file injection) ────────────────
 safeInclude("CivBEAccess_UnitActions")
-safeInclude("CivBEAccess_TechTreeAccess")
-safeInclude("CivBEAccess_TechPopupAccess")
-safeInclude("CivBEAccess_TradeRouteAccess")
-safeInclude("CivBEAccess_TradeRouteOverviewAccess")
-safeInclude("CivBEAccess_ProductionPopupAccess")
-safeInclude("CivBEAccess_CityViewAccess")
 safeInclude("CivBEAccess_MilitaryOverviewAccess")
 safeInclude("CivBEAccess_EconomicOverviewAccess")
-safeInclude("CivBEAccess_DiplomacyStateAccess")
-safeInclude("CivBEAccess_DiplomacySummaryAccess")
 safeInclude("CivBEAccess_DiplomacyCornerAccess")
-safeInclude("CivBEAccess_CovertOpsAccess")
 safeInclude("CivBEAccess_LeaderHeadRootAccess")
-safeInclude("CivBEAccess_UnitUpgradeAccess")
-safeInclude("CivBEAccess_VirtuesPopupAccess")
-safeInclude("CivBEAccess_QuestLogAccess")
-safeInclude("CivBEAccess_ArtifactsAccess")
-safeInclude("CivBEAccess_AdvisorsAccess")
-safeInclude("CivBEAccess_AdvisorInfoAccess")
-safeInclude("CivBEAccess_TutorialAccess")
+
+-- NOTE: The following modules are injected via be_injector.py into their base files
+-- (base game .lua file inclusion) and must NOT be loaded at boot time:
+-- - CivBEAccess_WorldViewAccess (injected into InGame.lua after setup)
+-- - CivBEAccess_GameMenuAccess (injected into GameMenu.lua)
+-- - CivBEAccess_TechTreeAccess (injected into TechTree.lua)
+-- - CivBEAccess_TechPopupAccess (injected into TechPopup.lua)
+-- - CivBEAccess_TradeRouteAccess (injected into TradeRoute.lua)
+-- - CivBEAccess_TradeRouteOverviewAccess (injected into TradeRouteOverview.lua)
+-- - CivBEAccess_ProductionPopupAccess (injected into ProductionPopup.lua)
+-- - CivBEAccess_CityViewAccess (injected into CityView.lua)
+-- - CivBEAccess_DiplomacyStateAccess (injected into DiplomacyState_*.lua)
+-- - CivBEAccess_DiplomacySummaryAccess (injected into DiplomacySummary.lua)
+-- - CivBEAccess_CovertOpsAccess (injected into CovertOpsOverview.lua)
+-- - CivBEAccess_UnitUpgradeAccess (injected into UnitUpgradePopup.lua)
+-- - CivBEAccess_VirtuesPopupAccess (injected into VirtuesPopup.lua)
+-- - CivBEAccess_QuestLogAccess (injected into QuestLogPopup.lua)
+-- - CivBEAccess_ArtifactsAccess (injected into ArtifactsPopup.lua)
+-- - CivBEAccess_AdvisorsAccess (injected into Advisors.lua)
+-- - CivBEAccess_AdvisorInfoAccess (injected into AdvisorInfoPopup.lua)
+-- - CivBEAccess_TutorialAccess (injected into TutorialPopup.lua)
 
 local _announced = false
 

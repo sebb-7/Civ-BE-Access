@@ -61,10 +61,4 @@ function Proceed()
 end
 Controls.ProceedButton:RegisterCallback(Mouse.eLClick, Proceed)
 
--- Now that the original InputHandler has been set (by TutorialPopup.lua at the injection point),
--- install the wrapped handler
-if CivBETutorialNav and CivBETutorialNav.install_handler then
-    CivBETutorialNav.install_handler()
-end
-
 print("CivBEAccess dev: TutorialWrap applied.")

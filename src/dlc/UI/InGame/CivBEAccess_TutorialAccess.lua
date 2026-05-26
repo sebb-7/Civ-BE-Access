@@ -172,10 +172,6 @@ function _onInput(uiMsg, wParam, lParam)
     return false
 end
 
--- Defer SetInputHandler until after TutorialPopup defines its own (which will happen after this injection)
--- We'll wrap it later in TutorialWrap
-function CivBETutorialNav.install_handler()
-    ContextPtr:SetInputHandler(_onInput)
-end
+ContextPtr:SetInputHandler(_onInput)
 
 print("CivBEAccess dev: TutorialAccess loaded.")
