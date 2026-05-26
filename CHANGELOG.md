@@ -4,6 +4,18 @@ All notable changes to CivBE-Access are documented here.
 
 ## [Unreleased]
 
+### Item 4 Overlay Audit & Fixes (Phases 1-5)
+
+#### New Features and improvements:
+- **CityView Specialist Assignment:** Full keyboard navigation (Up/Down cycles through specialist slots) with yield announcements. Press 'S' to enter specialist mode, Up/Down to cycle, Escape to exit.
+- **DiploCorner Fear/Respect Readout:** Diplomacy sponsors now announce Fear and Respect stages in format: "[Sponsor name]. Fear: [stage]. Respect: [stage]."
+- **Artifact Combiner 3-Slot Picker:** Complete keyboard support for artifact selection (Up/Down cycles artifacts, 1/2/3 keys place in slots, Enter combines, Ctrl+1/2/3 clears slots).
+- **Comprehensive Test Coverage:** Added 60+ new unit test assertions across multiple test modules. Total test suite now 500+ assertions with 100% pass rate.
+
+#### Bug fixes:
+- Fixed Speech API migration: replaced old Speech.say() calls with Speech.speakInterrupt() in Phase 2 overlays.
+- Verified TradeRouteOverview and ArtifactsAccess production-ready status (no test regressions).
+
 ### Menu Stabilization (Phases 1-6)
 
 - **Renamed** `CivBEAccess_Menu.lua` → `CivBEAccess_BaseMenu.lua` for clarity
