@@ -748,6 +748,8 @@ local _subfiles = {
     "tests/critical_accessibility_spec.lua",
     -- Reality Anchor + Screen Contract system (added 2026-05-27)
     "tests/critical_reality_sync_spec.lua",
+    -- Setup flow architectural divergence probe (added 2026-05-27)
+    "tests/setup_flow_reality_spec.lua",
 }
 local _sub_fail = false
 for _, sf in ipairs(_subfiles) do
