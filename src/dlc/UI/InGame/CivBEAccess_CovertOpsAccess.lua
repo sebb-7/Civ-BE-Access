@@ -39,8 +39,18 @@ include("CivBEAccess_Keys")
 include("CivBEAccess_PluralRules")
 include("CivBEAccess_Nav")
 include("CivBEAccess_Shared")
+include("CivBEAccess_WorldMapAnnounce")
 include("CivBEAccess_HandlerStack")
 TRACE_LOAD("CovertOps")
+
+-- Install input dispatch for this panel's own ContextPtr.
+HandlerStack.install()
+
+-- Game-ready guard: suppress ShowHideHandler fires during game initialization.
+local _gameReady = false
+pcall(function()
+    LuaEvents.CivBEAccess_GameReady.Add(function() _gameReady = true end)
+end)
 
 local function _alwaysNav(_) return true end
 
@@ -356,7 +366,7 @@ local function _handleCitiesMode(nk)
     end
 
     -- Escape: cancel and return to MODE_AGENTS
-    if KeyIsEscape(nk) then
+    if KeyIsEsc(nk) then
         _mode = MODE_AGENTS
         _selectedAgent = nil
         Speech.speakInterrupt("Canceled.")
@@ -420,7 +430,7 @@ local function _handleProjectsMode(nk)
     end
 
     -- Escape: cancel and return to MODE_AGENTS
-    if KeyIsEscape(nk) then
+    if KeyIsEsc(nk) then
         _mode = MODE_AGENTS
         Speech.speakInterrupt("Canceled.")
         local agents = _getAgents()
@@ -451,27 +461,39 @@ local function _onShow()
         Speech.speakInterrupt("Covert Operations. No agents available.")
         return
     end
-    Speech.speakInterrupt(string.format("Covert Operations. %d agent%s.", count, count == 1 and "" or "s"))
-    -- Read first agent after a brief pause (UI has to settle)
-    _speakAgent(agents[1], 1, count)
+    -- Build full opening announcement as one speakInterrupt to avoid cancellation.
+    local ok, agentMsg = pcall(function()
+        local a = agents[1]
+        local name = Locale.ConvertTextKey(a:GetName())
+        local rank = _rankName(a:GetRank())
+        local status = _agentStatus(a)
+        return string.format("%s. %s. %s. Agent 1 of %d.", name, rank, status, count)
+    end)
+    local intro = string.format("Covert Operations. %d agent%s. ", count, count == 1 and "" or "s")
+    Speech.speakInterrupt(intro .. ((ok and agentMsg) or ""))
 end
 
 -- ── Handler table ─────────────────────────────────────────────────────────────
 local _handler = {
     name             = "CovertOps",
-    capturesAllInput = true,
+    -- capturesAllInput = false so Escape passes through to C++ in MODE_AGENTS.
+    -- MODE_CITIES and MODE_PROJECTS handle Escape explicitly (return true).
+    capturesAllInput = false,
 
     onActivate = function(self)
+        pcall(function() LuaEvents.CivBEAccess_ModalOpen(true) end)
         _onShow()
     end,
 
     onDeactivate = function(self)
+        pcall(function() LuaEvents.CivBEAccess_ModalOpen(false) end)
         _visible = false
         _mode = MODE_AGENTS
         _agentIdx = 1
         _cityIdx  = 1
         _projectIdx = 1
         _selectedAgent = nil
+        pcall(function() CivBEAccess_WorldMapAnnounce.afterOverlayHide("covert_ops") end)
         TRACE("CovertOps", "HIDE", "ok")
     end,
 
@@ -501,7 +523,9 @@ function ShowHideHandler(isHide, isInit)
             print("ACCESSIBILITY: ERROR CovertOps ShowHideHandler: " .. tostring(err))
         end
     end
+    if not isInit then HandlerStack.install() end
     if isInit then return end
+    if not _gameReady then return end
     if not isHide then
         if not _pushed then HandlerStack.push(_handler); _pushed = true end
     else

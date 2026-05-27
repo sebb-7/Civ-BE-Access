@@ -17,8 +17,18 @@ include("CivBEAccess_Keys")
 include("CivBEAccess_PluralRules")
 include("CivBEAccess_Shared")
 include("CivBEAccess_OverlayRouting")
+include("CivBEAccess_WorldMapAnnounce")
 include("CivBEAccess_HandlerStack")
 TRACE_LOAD("TradeRouteOverview")
+
+-- Install input dispatch for this panel's own ContextPtr.
+HandlerStack.install()
+
+-- Game-ready guard: suppress ShowHideHandler fires during game initialization.
+local _gameReady = false
+pcall(function()
+    LuaEvents.CivBEAccess_GameReady.Add(function() _gameReady = true end)
+end)
 
 local _focus   = 1
 
@@ -61,10 +71,27 @@ local function _announceTab()
     local count = #data
     TRACE("TradeRoute", "ROUTES", "count=%d tab=%d", count, _tabIdx)
     local tabName = TAB_NAMES[_tabIdx] or "Routes"
-    Speech.speakInterrupt(string.format("%s. %d route%s.", tabName, count, count == 1 and "" or "s"))
     _focus = 1
     if count > 0 then
-        _speakRoute(data[1], 1, count)
+        -- One speakInterrupt: tab name + first route combined so neither is cancelled.
+        local ok, routeMsg = pcall(function()
+            local v = data[1]
+            local from = v.OriginSiteName or "unknown"
+            local to   = v.DestSiteName   or "unknown"
+            local parts = { string.format("%s to %s", from, to) }
+            if v.FromCiv and v.FromCiv ~= "" then
+                table.insert(parts, string.format("(%s to %s)", v.FromCiv, v.ToCiv or ""))
+            end
+            if v.TurnsLeft and v.TurnsLeft >= 0 then
+                local w = PluralRules and PluralRules.select(v.TurnsLeft) == "one" and "turn" or "turns"
+                table.insert(parts, tostring(v.TurnsLeft) .. " " .. w .. " left")
+            end
+            return table.concat(parts, ". ") .. ". Route 1 of " .. tostring(count) .. "."
+        end)
+        local header = string.format("%s. %d route%s. ", tabName, count, count == 1 and "" or "s")
+        Speech.speakInterrupt(header .. ((ok and routeMsg) or ""))
+    else
+        Speech.speakInterrupt(string.format("%s. No routes.", tabName))
     end
 end
 
@@ -91,15 +118,19 @@ end
 -- ── Handler table ─────────────────────────────────────────────────────────────
 local _handler = {
     name             = "TradeRouteOverview",
-    capturesAllInput = true,
+    -- capturesAllInput = false: Escape passes through to C++ to close the panel.
+    capturesAllInput = false,
 
     onActivate = function(self)
+        pcall(function() LuaEvents.CivBEAccess_ModalOpen(true) end)
         _onShow()
     end,
 
     onDeactivate = function(self)
+        pcall(function() LuaEvents.CivBEAccess_ModalOpen(false) end)
         _focus  = 1
         _tabIdx = 1
+        pcall(function() CivBEAccess_WorldMapAnnounce.afterOverlayHide("trade_route_overview") end)
         TRACE("TradeRouteOverview", "HIDE", "ok")
     end,
 
@@ -155,7 +186,11 @@ local _pushed  = false   -- guard: ShowHideHandler fires multiple times on show
 local _origSHH = ShowHideHandler
 function ShowHideHandler(bIsHide, bInitState)
     if _origSHH then pcall(_origSHH, bIsHide, bInitState) end
+    -- Re-install _dispatch after calling original SHH (defensive; prevents overwrite).
+    if not bInitState then HandlerStack.install() end
     if bInitState then return end
+    -- Ignore fires during game initialization (before GameReady signal).
+    if not _gameReady then return end
     if not bIsHide then
         if not _pushed then HandlerStack.push(_handler); _pushed = true end
     else

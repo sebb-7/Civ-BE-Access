@@ -4,6 +4,15 @@ All notable changes to CivBE-Access are documented here.
 
 ## [Unreleased]
 
+### Input routing & speech stabilization (2026-05-27)
+
+#### Bug fixes:
+- **Fixed overlay auto-announce during game load:** All 10 overlay access files (TechTree, TradeRoute, QuestLog, EconOverview, MilOverview, DiplomacyState, DiplomacySummary, CovertOps, TradeRouteAccess, AdvisorInfo) now subscribe to `LuaEvents.CivBEAccess_GameReady` and ignore ShowHideHandler fires that occur before that signal. Overlays no longer speak "Military overview. No units." or similar on game initialization.
+- **Fixed arrow keys moving the camera while Diplomacy screen is open:** The Diplomacy state panel runs in a Lua context with no InputHandler (not a queued popup). WorldView now tracks this via `_activeModal` and forwards Up/Down/Enter/Slash as named LuaEvents to the panel rather than passing arrows to the camera/cursor handler.
+- **Fixed Escape moving the cursor while overlays are open:** The old `_modalCount > 0` block passed arrow keys to `_origInput` with `return false`, letting the original WorldView handler move the cursor. Arrow keys during queued-popup transitions are now consumed (return true) instead of forwarded.
+- **Fixed speech being cancelled immediately after panel open:** Several panel open handlers called `speakQueued` for the title then `speakInterrupt` for the first item — the interrupt cancelled the queued title before it was spoken. EconOverview, MilOverview, CovertOps, TradeRouteOverview, and QuestLog now combine title + first item into one `speakInterrupt` call.
+- **Fixed HandlerStack potentially being overwritten on popup re-open:** All overlay ShowHideHandlers now call `HandlerStack.install()` defensively after invoking the original handler, ensuring `_dispatch` is always the active InputHandler.
+
 ### Handler stack stabilization (2026-05-26)
 
 #### Bug fixes:

@@ -14,6 +14,12 @@ include("CivBEAccess_Shared")
 
 local _orig_sh   = ShowHideHandler
 
+-- Game-ready guard: suppress ShowHideHandler fires during game initialization.
+local _gameReady = false
+pcall(function()
+    LuaEvents.CivBEAccess_GameReady.Add(function() _gameReady = true end)
+end)
+
 local _nav = 1
 
 local function _related_count()
@@ -249,11 +255,14 @@ function ShowHideHandler(bIsHide, bInitState)
     if not ok then
         print("ACCESSIBILITY: ERROR AdvisorInfo ShowHideHandler: " .. tostring(err))
     end
+    if not bInitState then HandlerStack.install() end
+    if bInitState then return end
+    if not _gameReady then return end
     -- Push/pop only on show/hide (not on init state change)
     if bIsHide then
         HandlerStack.pop("AdvisorInfo")
         TRACE("AdvisorInfo", "HIDE")
-    elseif not bInitState then
+    else
         -- Show event: push handler
         if HandlerStack.active_name() ~= "AdvisorInfo" then
             HandlerStack.push(_handler)

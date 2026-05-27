@@ -10,8 +10,19 @@ CivBEAccess_DiplomacySummaryAccess = true
 include("CivBEAccess_Speech")
 include("CivBEAccess_Keys")
 include("CivBEAccess_Shared")
+include("CivBEAccess_OverlayRouting")
+include("CivBEAccess_WorldMapAnnounce")
 include("CivBEAccess_HandlerStack")
 TRACE_LOAD("DiplomacySummary")
+
+-- Install input dispatch for this panel's own ContextPtr.
+HandlerStack.install()
+
+-- Game-ready guard: suppress ShowHideHandler fires during game initialization.
+local _gameReady = false
+pcall(function()
+    LuaEvents.CivBEAccess_GameReady.Add(function() _gameReady = true end)
+end)
 
 local _players = {}   -- ordered list of player objects to show
 local _focus   = 1
@@ -83,6 +94,12 @@ local function _speakEntry(p, idx, total)
 end
 
 local function _onShow()
+    if CivBEAccess_OverlayRouting and CivBEAccess_OverlayRouting.closeOtherPopupsExcept then
+        pcall(function()
+            CivBEAccess_OverlayRouting.closeOtherPopupsExcept(
+                ButtonPopupTypes and ButtonPopupTypes.BUTTONPOPUP_DIPLOMACY_OVERVIEW)
+        end)
+    end
     _focus   = 1
     _buildList()
     TRACE("DiploSummary", "LEADERS", "count=%d", #_players)
@@ -98,15 +115,19 @@ end
 -- ── Handler table ─────────────────────────────────────────────────────────────
 local _handler = {
     name             = "DiplomacySummary",
-    capturesAllInput = true,
+    -- capturesAllInput = false: Escape passes through to C++ to close the panel.
+    capturesAllInput = false,
 
     onActivate = function(self)
+        pcall(function() LuaEvents.CivBEAccess_ModalOpen(true) end)
         _onShow()
     end,
 
     onDeactivate = function(self)
+        pcall(function() LuaEvents.CivBEAccess_ModalOpen(false) end)
         _players = {}
         _focus   = 1
+        pcall(function() CivBEAccess_WorldMapAnnounce.afterOverlayHide("diplomacy_summary") end)
         TRACE("DiplomacySummary", "HIDE", "ok")
     end,
 
@@ -145,7 +166,9 @@ local _pushed  = false   -- guard: ShowHideHandler fires multiple times on show
 local _origSHH = ShowHideHandler
 function ShowHideHandler(isHide, bInitState)
     if _origSHH then pcall(_origSHH, isHide, bInitState) end
+    if not bInitState then HandlerStack.install() end
     if bInitState then return end
+    if not _gameReady then return end
     if not isHide then
         if not _pushed then HandlerStack.push(_handler); _pushed = true end
     else

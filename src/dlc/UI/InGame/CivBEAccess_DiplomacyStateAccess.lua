@@ -3,15 +3,15 @@
 -- Hooks LuaEvents.DiplomacyUI_StateChanged to announce each state transition.
 -- Injects into DiplomacyState_Actions.lua context via be_injector.py.
 --
--- On state change: announces leader name + new state panel name.
--- On show (Actions state): reads available action buttons.
--- Arrow key navigation through the action list is handled by wrapping AddAction
--- and maintaining a mod-side list.
+-- ARCHITECTURE NOTE: DiplomacyState_Actions.lua has NO InputHandler registered
+-- and is NOT queued via UIManager:QueuePopup. Key events go to the InGame/WorldView
+-- Lua context, NOT to this context. Navigation keys are forwarded here by WorldView
+-- via LuaEvents.CivBEAccess_NavKey when this overlay is active.
 --
--- Key map (active in Diplomacy screen):
+-- Key map (navigation via LuaEvent bridge from WorldView):
 --   Up/Down    — cycle through the action list
 --   Enter      — select/activate focused action
---   Escape     — handled by original InputHandler (closes / goes back)
+--   Escape     — handled by InGame context / C++ (closes / goes back)
 --   Slash      — re-read current state and focused action
 
 if CivBEAccess_DiplomacyStateAccess then return end
@@ -20,12 +20,23 @@ CivBEAccess_DiplomacyStateAccess = true
 include("CivBEAccess_Speech")
 include("CivBEAccess_Keys")
 include("CivBEAccess_Shared")
+include("CivBEAccess_WorldMapAnnounce")
 include("CivBEAccess_HandlerStack")
 TRACE_LOAD("DiplomacyState")
 
+-- Install input dispatch for this panel's own ContextPtr.
+-- NOTE: Even though this context does not receive key events (no QueuePopup),
+-- HandlerStack.install() is kept for the onActivate/onDeactivate lifecycle callbacks.
+-- Navigation keys arrive via LuaEvents.CivBEAccess_NavKey from WorldView instead.
+HandlerStack.install()
+
+-- Game-ready guard: suppress ShowHideHandler fires during game initialization.
+local _gameReady = false
+pcall(function()
+    LuaEvents.CivBEAccess_GameReady.Add(function() _gameReady = true end)
+end)
+
 -- ── State name lookup ──────────────────────────────────────────────────────────
--- Maps g_diplomacyUIStates numeric IDs → readable names.
--- Values are the same as the constants in DiplomacyUIUtilities.lua.
 local STATE_NAMES = {
     [1] = "Actions",
     [2] = "Traits",
@@ -42,14 +53,15 @@ local STATE_NAMES = {
 local _actions = {}    -- { text = string, state = number, enabled = boolean }
 local _focus   = 1     -- currently focused action index (1-based)
 local _visible = false
+-- Suppression flag: true during onActivate settle time to prevent double announce.
+-- _onStateChanged fires when popup opens AND _announceCurrentState fires via SetUpdate;
+-- this flag prevents the first _onStateChanged from also announcing.
+local _suppressStateChange = false
 
 -- ── Wrap AddAction to capture the action list ────────────────────────────────
--- AddAction is defined in DiplomacyState_Actions.lua (injected before us).
 local _origAddAction = AddAction
 function AddAction(actionString, state, enabled)
-    -- Let original build the UI button
     if _origAddAction then _origAddAction(actionString, state, enabled) end
-    -- Capture for our navigation list
     local ok, text = pcall(Locale.ConvertTextKey, actionString)
     _actions[#_actions + 1] = {
         text    = (ok and text) or actionString,
@@ -69,7 +81,6 @@ function _announceCurrentState()
 
         local stateName = STATE_NAMES[stateID] or ("State " .. tostring(stateID))
 
-        -- Leader name
         local leaderName = ""
         if selectedPlayerID ~= nil and selectedPlayerID >= 0 then
             pcall(function()
@@ -80,8 +91,22 @@ function _announceCurrentState()
         local prefix = leaderName ~= "" and (leaderName .. ". ") or ""
         local msg = prefix .. stateName .. "."
 
-        TRACE("DiploState", "ACTIONS", "count=%d", #_actions)
-        -- If we have an action list from this show cycle, announce first action
+        -- Read the leader's greeting / response text from the UI control.
+        local greetingText = ""
+        pcall(function()
+            if Controls and Controls.TheirResponse then
+                local t = Controls.TheirResponse:GetText()
+                if t and t ~= "" then
+                    greetingText = t
+                end
+            end
+        end)
+        if greetingText ~= "" then
+            msg = msg .. " " .. greetingText
+        end
+
+        TRACE("DiploState", "ACTIONS", "count=%d greeting=%s", #_actions, greetingText ~= "" and "yes" or "no")
+
         if #_actions > 0 then
             local first = _actions[_focus]
             if first then
@@ -91,16 +116,21 @@ function _announceCurrentState()
             end
         end
 
-        Speech.speakInterrupt(msg)
+        -- Use speakQueued: this is a state-change announcement, not user-triggered navigation.
+        Speech.speakQueued(msg)
     end)
     if not ok then
-        Speech.speakInterrupt("Diplomacy.")
+        Speech.speakQueued("Diplomacy.")
     end
 end
 
--- Subscribe to state-changed event from DiplomacyUIUtilities (shared globals).
--- This fires on every navigation action within the diplomacy screen.
+-- Subscribe to state-changed event from DiplomacyUIUtilities.
 local function _onStateChanged(state, selectedPlayer)
+    -- Suppress during onActivate settle window to prevent double announcement.
+    if _suppressStateChange then
+        TRACE("DiplomacyState", "STATE_SUPPRESSED", "suppress active, skipping")
+        return
+    end
     local stateName = STATE_NAMES[state] or ("State " .. tostring(state))
     local leaderName = ""
     if selectedPlayer ~= nil and selectedPlayer >= 0 then
@@ -109,7 +139,17 @@ local function _onStateChanged(state, selectedPlayer)
         end)
     end
     local prefix = leaderName ~= "" and (leaderName .. ". ") or ""
-    Speech.speakInterrupt(prefix .. stateName .. ".")
+    local msg = prefix .. stateName .. "."
+    pcall(function()
+        if Controls and Controls.TheirResponse then
+            local t = Controls.TheirResponse:GetText()
+            if t and t ~= "" then
+                msg = msg .. " " .. t
+            end
+        end
+    end)
+    -- Use speakQueued: state change is not user-triggered navigation.
+    Speech.speakQueued(msg)
     TRACE("DiplomacyState", "STATE", "id=%d name=%s player=%s", state, stateName, tostring(selectedPlayer))
 end
 
@@ -138,7 +178,6 @@ local function _activateFocused()
         Speech.speakInterrupt(a.text .. " not available.")
         return
     end
-    -- Navigate to the selected state using the shared diplomacy API
     pcall(function()
         if PushDiplomacyUIState then
             PushDiplomacyUIState(a.state, m_selectedPlayer and m_selectedPlayer:GetID() or -1)
@@ -146,66 +185,76 @@ local function _activateFocused()
     end)
 end
 
+-- ── LuaEvent nav bridge ───────────────────────────────────────────────────────
+-- DiplomacyState_Actions.lua has no InputHandler and is not queued as a popup.
+-- WorldView (InGame context) receives all key events and forwards navigation keys
+-- via LuaEvents.CivBEAccess_NavKey when _visible is true.
+pcall(function()
+    LuaEvents.CivBEAccess_NavKey.Add(function(keyName)
+        if not _visible then return end
+
+        if keyName == "up" then
+            if #_actions > 0 then
+                _focus = _focus > 1 and (_focus - 1) or #_actions
+                _speakFocused()
+            end
+        elseif keyName == "down" then
+            if #_actions > 0 then
+                _focus = _focus < #_actions and (_focus + 1) or 1
+                _speakFocused()
+            end
+        elseif keyName == "enter" then
+            _activateFocused()
+        elseif keyName == "slash" then
+            _announceCurrentState()
+        end
+        -- "escape" is NOT handled here: WorldView passes it through to C++ engine.
+    end)
+end)
+
 -- ── Handler table ─────────────────────────────────────────────────────────────
 local _handler = {
     name             = "DiplomacyState",
-    capturesAllInput = true,
+    -- capturesAllInput = false: key events don't reach this context anyway.
+    -- Handler is kept for onActivate/onDeactivate lifecycle (push/pop).
+    capturesAllInput = false,
 
     onActivate = function(self)
+        pcall(function() LuaEvents.CivBEAccess_ModalOpen(true) end)
+        -- Signal WorldView to forward nav keys to us via CivBEAccess_NavKey.
+        pcall(function() LuaEvents.CivBEAccess_ModalActive("DiplomacyState") end)
         _visible = true
-        -- Reset action list (AddAction calls happen after ShowHideHandler in the
-        -- game code — use SetUpdate to read after frame completes).
         _actions = {}
         _focus   = 1
+        -- Suppress _onStateChanged during the settle window to prevent double announce.
+        _suppressStateChange = true
         local _waited = 0
         ContextPtr:SetUpdate(function(dt)
             _waited = _waited + dt
             if _waited >= 0.08 then
                 ContextPtr:ClearUpdate()
+                _suppressStateChange = false
                 _announceCurrentState()
             end
         end)
     end,
 
     onDeactivate = function(self)
+        pcall(function() LuaEvents.CivBEAccess_ModalOpen(false) end)
+        -- Tell WorldView we're done; stop key forwarding.
+        pcall(function() LuaEvents.CivBEAccess_ModalActive("") end)
         _visible = false
         _actions = {}
         _focus   = 1
+        _suppressStateChange = false
+        pcall(function() CivBEAccess_WorldMapAnnounce.afterOverlayHide("diplomacy_state") end)
         TRACE("DiplomacyState", "HIDE", "ok")
     end,
 
     handleKey = function(self, nk, ctrl, shift, alt)
-        -- Slash: re-announce
-        if KeyIsSlash(nk) then
-            _announceCurrentState()
-            return true
-        end
-
-        -- Up: previous action
-        if KeyIsUp(nk) then
-            if #_actions > 0 then
-                _focus = _focus > 1 and (_focus - 1) or #_actions
-                _speakFocused()
-            end
-            return true
-        end
-
-        -- Down: next action
-        if KeyIsDown(nk) then
-            if #_actions > 0 then
-                _focus = _focus < #_actions and (_focus + 1) or 1
-                _speakFocused()
-            end
-            return true
-        end
-
-        -- Enter: activate focused action
-        if KeyIsEnter(nk) then
-            _activateFocused()
-            return true
-        end
-
-        -- Escape: pass through (original handler closes/backs out)
+        -- Navigation is handled via LuaEvent bridge (CivBEAccess_NavKey) from WorldView.
+        -- This context does not receive key events (no InputHandler + no QueuePopup).
+        -- handleKey is here for completeness but will not fire during normal use.
         return false
     end,
 }
@@ -220,7 +269,10 @@ function ShowHideHandler(isHide, isInit)
             print("ACCESSIBILITY: ERROR DiplomacyState ShowHideHandler: " .. tostring(err))
         end
     end
+    if not isInit then HandlerStack.install() end
     if isInit then return end
+    -- Ignore fires during game initialization (before GameReady signal).
+    if not _gameReady then return end
     if not isHide then
         if not _pushed then
             HandlerStack.push(_handler)

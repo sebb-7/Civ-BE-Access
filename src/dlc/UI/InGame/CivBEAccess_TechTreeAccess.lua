@@ -24,6 +24,17 @@ include("CivBEAccess_HandlerStack")
 include("CivBEAccess_TypeAheadSearch")
 TRACE_LOAD("TechTree")
 
+-- Install input dispatch for this popup's ContextPtr.
+-- Must be called at module-load time so _dispatch is wired AFTER TechTree.lua's
+-- own SetInputHandler call (be_injector places this include at the end of the file).
+HandlerStack.install()
+
+-- Game-ready guard: suppress ShowHideHandler fires during game initialization.
+local _gameReady = false
+pcall(function()
+    LuaEvents.CivBEAccess_GameReady.Add(function() _gameReady = true end)
+end)
+
 -- Key constants now come from CivBEAccess_Keys.lua which has the correct CivBE values
 -- (VK_UP=84/T, VK_DOWN=86/V, VK_RETURN=13, VK_ESCAPE=27, etc.)
 -- VK_NUM6 = 102 (numpad 6 / right). Do NOT use 102 as Enter — C++ has close binding.
@@ -487,8 +498,12 @@ local _TECH_INTRO_FMT =
 local _handler = {
     name             = "TechTree",
     capturesAllInput = true,
+    -- Let Escape reach the C++ engine so TechTree closes normally.
+    -- CivBE delivers Escape as 108; 27 is the legacy/host fallback.
+    passthroughKeys  = { [27] = true, [108] = true },
 
     onActivate = function(self)
+        pcall(function() LuaEvents.CivBEAccess_ModalOpen(true) end)
         CivBEAccess_Shared.set("acc_tech_web_visible", true)
         if CivBEAccess_OverlayRouting and CivBEAccess_OverlayRouting.closeOtherPopupsExcept then
             pcall(function()
@@ -518,6 +533,7 @@ local _handler = {
     end,
 
     onDeactivate = function(self)
+        pcall(function() LuaEvents.CivBEAccess_ModalOpen(false) end)
         CivBEAccess_Shared.set("acc_tech_web_visible", false)
         TRACE("TechTree", "HIDE", "via ShowHideHandler")
         CivBEAccess_WorldMapAnnounce.afterOverlayHide("tech_web")
@@ -588,7 +604,13 @@ function ShowHideHandler(bIsHide, bIsInit)
             print("ACCESSIBILITY: ERROR TechTree ShowHideHandler: " .. tostring(err))
         end
     end
+    -- Re-install _dispatch after calling original SHH.
+    -- TechTree.lua's own code (or UIManager internals) may re-register InputHandler;
+    -- this ensures our _dispatch is always the active handler when the popup is shown.
+    if not bIsInit then HandlerStack.install() end
     if bIsInit then return end
+    -- Ignore fires during game initialization (before GameReady signal).
+    if not _gameReady then return end
     if not bIsHide then
         if not _pushed then HandlerStack.push(_handler); _pushed = true end
     else

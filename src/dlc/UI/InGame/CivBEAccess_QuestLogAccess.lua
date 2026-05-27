@@ -12,6 +12,15 @@ include("CivBEAccess_OverlayRouting")
 include("CivBEAccess_HandlerStack")
 include("CivBEAccess_Keys")
 
+-- Install input dispatch for this popup's own ContextPtr.
+HandlerStack.install()
+
+-- Game-ready guard: suppress ShowHideHandler fires during game initialization.
+local _gameReady = false
+pcall(function()
+    LuaEvents.CivBEAccess_GameReady.Add(function() _gameReady = true end)
+end)
+
 local function _vkNum(wParam)
     return tonumber(wParam) or -1
 end
@@ -106,6 +115,15 @@ local function _questLabel(quest)
     return name
 end
 
+local function _questPrologueText(quest)
+    -- The quest prologue is the narrative/story description text for the quest.
+    -- Read via quest:GetPrologue() — same method used by QuestLogPopup.lua.
+    local ok, text = pcall(function() return quest:GetPrologue() end)
+    if not ok or not text or text == "" then return "" end
+    local ok2, localized = pcall(function() return Locale.ConvertTextKey(text) end)
+    return (ok2 and localized) or text
+end
+
 local function _questObjectiveText(quest)
     local ok, objs = pcall(function() return quest:GetObjectives() end)
     if not ok or not objs then return "" end
@@ -140,8 +158,14 @@ local function _speakTab()
     local quests = _getVisibleQuests()
     local n = #quests
     local suffix = n == 1 and " quest." or " quests."
-    Speech.speakInterrupt(tab.label .. ". " .. tostring(n) .. suffix)
-    _speakFocus(quests)
+    local header = tab.label .. ". " .. tostring(n) .. suffix
+    if n == 0 then
+        Speech.speakInterrupt(header .. " No quests.")
+    else
+        -- One speakInterrupt combining header + first quest label so neither is cancelled.
+        _clampFocus(quests)
+        Speech.speakInterrupt(header .. " " .. _questLabel(quests[_focus]))
+    end
 end
 
 -- ── handler table ─────────────────────────────────────────────────────────────
@@ -151,6 +175,7 @@ local _handler = {
     capturesAllInput = true,
 
     onActivate = function(self)
+        pcall(function() LuaEvents.CivBEAccess_ModalOpen(true) end)
         CivBEAccess_Shared.set("acc_quest_log_visible", true)
         if CivBEAccess_OverlayRouting and CivBEAccess_OverlayRouting.closeOtherPopupsExcept then
             pcall(function()
@@ -164,6 +189,7 @@ local _handler = {
     end,
 
     onDeactivate = function(self)
+        pcall(function() LuaEvents.CivBEAccess_ModalOpen(false) end)
         CivBEAccess_Shared.set("acc_quest_log_visible", false)
         CivBEAccess_WorldMapAnnounce.afterOverlayHide("quest_log")
     end,
@@ -185,15 +211,19 @@ local _handler = {
             return true
         end
 
-        -- Enter: read current quest with full objective detail
+        -- Enter: read current quest with full detail (prologue + objectives)
         if KeyIsEnter(nk) then
             local quests = _getVisibleQuests()
             if #quests == 0 then Speech.speakInterrupt("No quests."); return true end
             _clampFocus(quests)
-            local q    = quests[_focus]
-            local label = _questLabel(q)
-            local objs  = _questObjectiveText(q)
-            Speech.speakInterrupt(objs ~= "" and (label .. ". " .. objs) or label)
+            local q       = quests[_focus]
+            local label   = _questLabel(q)
+            local prologue = _questPrologueText(q)
+            local objs    = _questObjectiveText(q)
+            local parts   = { label }
+            if prologue ~= "" then table.insert(parts, prologue) end
+            if objs     ~= "" then table.insert(parts, objs) end
+            Speech.speakInterrupt(table.concat(parts, ". "))
             return true
         end
 
@@ -239,7 +269,10 @@ function ShowHideHandler(isHide, isInit)
             print("ACCESSIBILITY: ERROR QuestLog ShowHide: " .. tostring(err))
         end
     end
+    if not isInit then HandlerStack.install() end
     if isInit then return end
+    -- Ignore fires during game initialization (before GameReady signal).
+    if not _gameReady then return end
     if not isHide then
         if not _pushed then HandlerStack.push(_handler); _pushed = true end
     else

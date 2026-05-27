@@ -42,8 +42,6 @@ safeInclude("CivBEAccess_Targeting")      -- unit targeting overlay
 
 -- ── Core handler + standalone overlays (no base-file injection) ────────────────
 safeInclude("CivBEAccess_UnitActions")
-safeInclude("CivBEAccess_MilitaryOverviewAccess")
-safeInclude("CivBEAccess_EconomicOverviewAccess")
 safeInclude("CivBEAccess_DiplomacyCornerAccess")
 safeInclude("CivBEAccess_LeaderHeadRootAccess")
 
@@ -55,6 +53,8 @@ safeInclude("CivBEAccess_LeaderHeadRootAccess")
 -- - CivBEAccess_TechPopupAccess (injected into TechPopup.lua)
 -- - CivBEAccess_TradeRouteAccess (injected into TradeRoute.lua)
 -- - CivBEAccess_TradeRouteOverviewAccess (injected into TradeRouteOverview.lua)
+-- - CivBEAccess_EconomicOverviewAccess (injected into EconomicOverview.lua, base + Expansion1)
+-- - CivBEAccess_MilitaryOverviewAccess (injected into MilitaryOverview.lua)
 -- - CivBEAccess_ProductionPopupAccess (injected into ProductionPopup.lua)
 -- - CivBEAccess_CityViewAccess (injected into CityView.lua)
 -- - CivBEAccess_DiplomacyStateAccess (injected into DiplomacyState_*.lua)
@@ -75,7 +75,7 @@ local function _onTurnStart()
     local turn = 0
     local ok, t = pcall(function() return Game.GetGameTurn() end)
     if ok and t then turn = t end
-    Speech.say("Turn " .. tostring(turn) .. ".", false)
+    Speech.speakQueued("Turn " .. tostring(turn) .. ".")
 end
 
 local _hookOk, _hookErr = pcall(function()
@@ -103,7 +103,10 @@ function ShowHideHandler(bIsHide)
     end
     if not bIsHide and not _announced then
         _announced = true
-        Speech.say("Game loaded. World view active.", false)
+        -- Signal all overlay contexts that the game is ready.
+        -- Each overlay's ShowHideHandler guards against firing during load using this event.
+        pcall(function() LuaEvents.CivBEAccess_GameReady() end)
+        Speech.speakQueued("Game loaded. World view active.")
     end
 end
 ContextPtr:SetShowHideHandler(ShowHideHandler)
@@ -119,9 +122,8 @@ pcall(function()
                 return
             end
             if nowTick > 0 then _lastMenuTick = nowTick end
-            Speech.say(
-                "Game menu. Navigate with arrow keys or the mouse; Enter activates; Escape closes.",
-                false
+            Speech.speakQueued(
+                "Game menu. Navigate with arrow keys or the mouse; Enter activates; Escape closes."
             )
         end)
     end

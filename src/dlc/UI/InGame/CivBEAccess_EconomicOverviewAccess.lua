@@ -12,11 +12,18 @@ include("CivBEAccess_Speech")
 include("CivBEAccess_Keys")
 include("CivBEAccess_Shared")
 include("CivBEAccess_OverlayRouting")
+include("CivBEAccess_WorldMapAnnounce")
 include("CivBEAccess_HandlerStack")
 TRACE_LOAD("EconOverview")
 
 -- Install input dispatch for this popup's ContextPtr.
 HandlerStack.install()
+
+-- Game-ready guard: suppress ShowHideHandler fires during game initialization.
+local _gameReady = false
+pcall(function()
+	LuaEvents.CivBEAccess_GameReady.Add(function() _gameReady = true end)
+end)
 
 -- City userdata must not be cached: raze/found/turn updates can invalidate handles
 -- and cause native EXCEPTION_ACCESS_VIOLATION (pcall does not catch). Keep IDs only.
@@ -183,22 +190,25 @@ local _handler = {
 	capturesAllInput = false,
 
 	onActivate = function(self)
+		pcall(function() LuaEvents.CivBEAccess_ModalOpen(true) end)
 		local ok, err = pcall(_buildCities)
 		if not ok then
 			print("ACCESSIBILITY: ERROR EconOverview buildCities: " .. tostring(err))
 		end
 		TRACE("EconOverview", "ACTIVATE", "cities=%d", #g_cityIds)
 		if #g_cityIds > 0 then
-			Speech.speakQueued("Economic overview. " .. tostring(#g_cityIds) .. " cities."
-				.. " Up and Down for rows. Left and Right for columns. Enter to jump to city.")
-			_speak()
+			-- One speakInterrupt: title + first cell combined. Two separate calls
+			-- (speakQueued then speakInterrupt) cause the queued part to be cancelled.
+			Speech.speakInterrupt("Economic overview. " .. tostring(#g_cityIds) .. " cities. " .. _cell())
 		else
-			Speech.speakQueued("Economic overview. No cities.")
+			Speech.speakInterrupt("Economic overview. No cities.")
 		end
 	end,
 
 	onDeactivate = function(self)
+		pcall(function() LuaEvents.CivBEAccess_ModalOpen(false) end)
 		g_cityIds = {}
+		pcall(function() CivBEAccess_WorldMapAnnounce.afterOverlayHide("econ_overview") end)
 		TRACE("EconOverview", "DEACTIVATE", "ok")
 	end,
 
@@ -279,7 +289,11 @@ function ShowHideHandler(bIsHide, bInitState)
 			print("ACCESSIBILITY: ERROR EconOverview ShowHideHandler: " .. tostring(err))
 		end
 	end
+	-- Re-install _dispatch after calling original SHH (defensive; prevents original from overwriting).
+	if not bInitState then HandlerStack.install() end
 	if bInitState then return end
+	-- Ignore fires during game initialization (before GameReady signal).
+	if not _gameReady then return end
 	if not bIsHide then
 		if not _pushed then
 			HandlerStack.push(_handler)

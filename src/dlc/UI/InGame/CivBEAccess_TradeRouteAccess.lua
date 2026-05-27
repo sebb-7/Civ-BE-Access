@@ -16,6 +16,12 @@ include("CivBEAccess_Speech")
 include("CivBEAccess_Keys")
 include("CivBEAccess_HandlerStack")
 
+-- Game-ready guard: suppress ShowHideHandler fires during game initialization.
+local _gameReady = false
+pcall(function()
+    LuaEvents.CivBEAccess_GameReady.Add(function() _gameReady = true end)
+end)
+
 local _routes  = {}   -- flat list of g_Model entries (populated on show)
 local _cursor  = 1
 local _pending = nil  -- route selected but awaiting Enter-confirm
@@ -138,9 +144,12 @@ function ShowHideHandler(bIsHide, bInitState)
             print("ACCESSIBILITY: ERROR TradeRoute _origSHH: " .. tostring(err))
         end
     end
+    if not bInitState then HandlerStack.install() end
+    if bInitState then return end
+    if not _gameReady then return end
     if bIsHide then
         if _pushed then HandlerStack.pop("TradeRoute"); _pushed = false end
-    elseif not bInitState and not _pushed then
+    elseif not _pushed then
         local ok, err = pcall(function()
             _buildRoutes()
             local count = #_routes

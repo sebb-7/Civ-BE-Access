@@ -11,11 +11,20 @@ include("CivBEAccess_Speech")
 include("CivBEAccess_Keys")
 include("CivBEAccess_Shared")
 include("CivBEAccess_OverlayRouting")
+include("CivBEAccess_WorldMapAnnounce")
 include("CivBEAccess_HandlerStack")
 TRACE_LOAD("MilOverview")
 
 -- Install input dispatch for this popup's ContextPtr.
 HandlerStack.install()
+
+-- Game-ready guard: suppress ShowHideHandler fires that occur during game
+-- initialization (before "Game loaded. World view active." is announced).
+-- CivBE sometimes shows/hides overlay contexts during the load sequence.
+local _gameReady = false
+pcall(function()
+    LuaEvents.CivBEAccess_GameReady.Add(function() _gameReady = true end)
+end)
 
 local g_units = {}   -- list of cached unit snapshots; rebuilt on show
 local g_row   = 1
@@ -137,22 +146,25 @@ local _handler = {
     capturesAllInput = false,
 
     onActivate = function(self)
+        pcall(function() LuaEvents.CivBEAccess_ModalOpen(true) end)
         local ok, err = pcall(_buildUnits)
         if not ok then
             print("ACCESSIBILITY: ERROR MilOverview buildUnits: " .. tostring(err))
         end
         TRACE("MilOverview", "ACTIVATE", "units=%d", #g_units)
         if #g_units > 0 then
-            Speech.speakQueued("Military overview. " .. tostring(#g_units) .. " units."
-                .. " Up and Down for rows. Left and Right for columns. Enter to jump to unit.")
-            _speak()
+            -- One speakInterrupt: title + first cell combined. Two separate calls
+            -- (speakQueued then speakInterrupt) cause the queued part to be cancelled.
+            Speech.speakInterrupt("Military overview. " .. tostring(#g_units) .. " units. " .. _cell())
         else
-            Speech.speakQueued("Military overview. No units.")
+            Speech.speakInterrupt("Military overview. No units.")
         end
     end,
 
     onDeactivate = function(self)
+        pcall(function() LuaEvents.CivBEAccess_ModalOpen(false) end)
         g_units = {}
+        pcall(function() CivBEAccess_WorldMapAnnounce.afterOverlayHide("mil_overview") end)
         TRACE("MilOverview", "DEACTIVATE", "ok")
     end,
 
@@ -222,7 +234,11 @@ function ShowHideHandler(bIsHide, bInitState)
             print("ACCESSIBILITY: ERROR MilOverview ShowHideHandler: " .. tostring(err))
         end
     end
+    -- Re-install _dispatch after calling original SHH in case original re-registered InputHandler.
+    if not bInitState then HandlerStack.install() end
     if bInitState then return end
+    -- Ignore fires that occur before the game is fully loaded (init-time noise).
+    if not _gameReady then return end
     if not bIsHide then
         if not _pushed then
             HandlerStack.push(_handler)

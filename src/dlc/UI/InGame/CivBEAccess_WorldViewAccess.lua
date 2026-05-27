@@ -184,6 +184,35 @@ end
 
 local _origInput = InputHandler   -- capture vanilla InGame.lua InputHandler
 
+-- ── Cross-context modal state ──────────────────────────────────────────────────
+-- _activeModal: name string when a non-queued overlay (e.g. "DiplomacyState") is
+-- active; nil otherwise. Non-queued overlays cannot receive key events themselves
+-- (no InputHandler + no QueuePopup), so WorldView forwards nav keys to them via
+-- LuaEvents.CivBEAccess_NavKey. Queued popups (TechTree, TradeRoute, QuestLog, etc.)
+-- run in their own Lua contexts and receive keys directly from C++ routing.
+-- _modalCount: incremented by ALL overlays via CivBEAccess_ModalOpen; used as a
+-- guard to suppress cursor/camera movement while any overlay is visible.
+local _activeModal = nil
+local _modalCount  = 0
+
+pcall(function()
+    LuaEvents.CivBEAccess_ModalActive.Add(function(modalName)
+        _activeModal = (modalName and modalName ~= "") and modalName or nil
+        TRACE("WorldView", "MODAL_ACTIVE", "modal=%s", tostring(_activeModal))
+    end)
+end)
+
+pcall(function()
+    LuaEvents.CivBEAccess_ModalOpen.Add(function(isOpen)
+        if isOpen then
+            _modalCount = _modalCount + 1
+        else
+            _modalCount = math.max(0, _modalCount - 1)
+        end
+        TRACE("WorldView", "MODAL_COUNT", "count=%d", _modalCount)
+    end)
+end)
+
 -- ── UnitActionMenu handler ────────────────────────────────────────────────────
 local _unitMenuHandler = {
     name             = "UnitActionMenu",
@@ -261,6 +290,51 @@ local _baselineHandler = {
     handleKey = function(self, nk, ctrl, shift, alt)
         local mods  = { ctrl = ctrl, shift = shift, alt = alt }
         local _wpnEarly = nk
+
+        -- ── Non-queued overlay: forward nav keys via LuaEvent ─────────────────────
+        -- DiplomacyState_Actions.lua has no InputHandler and is not a queued popup.
+        -- While it is visible, WorldView is still the active key receiver.
+        -- Forward Up/Down/Enter/Slash/Tab as named events; consume them (return true)
+        -- so the map cursor and camera do not also move. Escape passes to C++.
+        if _activeModal then
+            local _wpn = tonumber(nk) or -1
+            local keyName = nil
+            if     _wpn == 38 or _wpn == 84 then keyName = "up"
+            elseif _wpn == 40 or _wpn == 86 then keyName = "down"
+            elseif _wpn == 37 or _wpn == 83 then keyName = "left"
+            elseif _wpn == 39 or _wpn == 85 then keyName = "right"
+            elseif (Keys and nk == Keys.VK_RETURN) or _wpn == 13 or _wpn == 102
+                   then keyName = "enter"
+            elseif nk == Keys.VK_OEM_2 or _wpn == 191 then keyName = "slash"
+            elseif _wpn == 9                            then keyName = "tab"
+            end
+            if keyName then
+                TRACE("WorldView", "NAV_FORWARD", "modal=%s key=%s", _activeModal, keyName)
+                pcall(function() LuaEvents.CivBEAccess_NavKey(keyName) end)
+                return true
+            end
+            -- Escape: pass to engine (C++ closes the overlay)
+            if _wpn == 27 or (Keys and nk == Keys.VK_ESCAPE) then
+                return (_origInput and _origInput(KeyEvents.KeyDown, nk, 0)) or false
+            end
+            -- All other keys: suppress (don't move cursor/camera while overlay active)
+            return true
+        end
+
+        -- ── Queued-popup guard: arrows must not reach cursor while any overlay open ─
+        -- Queued popups (TechTree, EconOverview, etc.) run in separate Lua contexts and
+        -- handle their own keys. If WorldView somehow also receives an arrow during a
+        -- queued popup (C++ transition artefact), suppress it rather than moving the
+        -- map camera. Space (end turn) still passes through so Escape/menu keys work.
+        if _modalCount > 0 then
+            local _wpn2 = tonumber(nk) or -1
+            if _wpn2 == 37 or _wpn2 == 38 or _wpn2 == 39 or _wpn2 == 40
+               or _wpn2 == 83 or _wpn2 == 84 or _wpn2 == 85 or _wpn2 == 86 then
+                return true  -- consume: popup context handles this in its own Lua state
+            end
+            -- All other keys: pass to original handler (Escape, camera, etc.)
+            return (_origInput and _origInput(KeyEvents.KeyDown, nk, 0)) or false
+        end
 
         local mode = nil
         pcall(function() mode = UI.GetInterfaceMode() end)
