@@ -65,6 +65,43 @@ function SnapshotEngine.report(failedStep, failReason)
         tostring(failedStep), frameIdx, tostring(lastCommit))
     lines[#lines + 1] = string.format(
         "  Reason: %s", tostring(failReason))
+
+    -- ── Screen contract (additive) ─────────────────────────────────────────
+    local contract = ScenarioRunner and ScenarioRunner.getScreenContract and ScenarioRunner.getScreenContract()
+    if contract then
+        lines[#lines + 1] = string.format(
+            "  Contract: %s", ScreenContract and ScreenContract.summary(contract) or tostring(contract.name))
+        lines[#lines + 1] = string.format(
+            "  Contract.confidence: %.2f", contract.confidence or 0)
+        -- Contract mismatch flags: compare observed model against contract expectations
+        local mismatchFlags = {}
+        if contract.frame_model == "STRICT" then
+            local divs = ScenarioRunner.getDivergences and ScenarioRunner.getDivergences() or {}
+            if #divs > 0 then
+                mismatchFlags[#mismatchFlags + 1] = string.format(
+                    "FRAME_DESYNC: contract requires STRICT but %d divergence(s) observed", #divs)
+            end
+        end
+        if DiffRecorder and DiffRecorder.count and DiffRecorder.count() > 0 then
+            local inputDesyncs  = DiffRecorder.countByType and DiffRecorder.countByType("INPUT_DESYNC")  or 0
+            local speechDesyncs = DiffRecorder.countByType and DiffRecorder.countByType("SPEECH_DESYNC") or 0
+            local stateDesyncs  = DiffRecorder.countByType and DiffRecorder.countByType("STATE_DESYNC")  or 0
+            if inputDesyncs  > 0 then mismatchFlags[#mismatchFlags + 1] = "INPUT_DESYNC: " .. inputDesyncs end
+            if speechDesyncs > 0 then mismatchFlags[#mismatchFlags + 1] = "SPEECH_DESYNC: " .. speechDesyncs end
+            if stateDesyncs  > 0 then mismatchFlags[#mismatchFlags + 1] = "STATE_DESYNC: " .. stateDesyncs end
+        end
+        if #mismatchFlags > 0 then
+            lines[#lines + 1] = "  Contract mismatches:"
+            for _, f in ipairs(mismatchFlags) do
+                lines[#lines + 1] = "    ⚠ " .. f
+            end
+        else
+            lines[#lines + 1] = "  Contract: no mismatches detected"
+        end
+    else
+        lines[#lines + 1] = "  Contract: (none set)"
+    end
+
     lines[#lines + 1] = "╚═════════════════════════════════════════════════════╝"
 
     -- ── Input stack at failure ─────────────────────────────────────────────
@@ -162,6 +199,17 @@ function SnapshotEngine.report(failedStep, failReason)
             "Log lines for failed step " .. tostring(failedStep), corrFormatted)
     else
         lines[#lines + 1] = "\n=== Log files ===\n  (offline mode — no log files loaded)"
+    end
+
+    -- ── Reality diffs (additive — only shown when DiffRecorder has entries) ──
+    if DiffRecorder and DiffRecorder.count and DiffRecorder.count() > 0 then
+        local diffLines = {}
+        for _, d in ipairs(DiffRecorder.getAll()) do
+            diffLines[#diffLines + 1] = string.format(
+                "step=%d [%s] expected=%q actual=%q | %s",
+                d.step, d.type, d.expected, d.actual, d.detail)
+        end
+        lines[#lines + 1] = _section("Reality diffs (harness vs actual signals)", diffLines)
     end
 
     return table.concat(lines, "\n")

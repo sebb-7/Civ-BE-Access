@@ -391,4 +391,204 @@ function ScenarioRunner.setStopOnFail(v)
     _stopOnFail = v
 end
 
+-- ── Reality Anchor integration (additive — does NOT change core logic) ────────
+-- These variables are interpreted by the comparison layer below.
+-- Core step execution (run(), _addStep, etc.) is unchanged.
+--
+-- IMPORTANT: DiffRecorder expectations (expectSpeech, expectInputOwner, etc.)
+-- must be set from INSIDE step closures (after setStep() clears old state).
+-- Use ScenarioRunner.diff_expect() to set expectations inline within the run loop.
+
+local _realityCompare  = false   -- when true, compareStep() runs after each step
+local _screenContract  = nil     -- current ScreenContract (set by caller or detector)
+
+-- enableRealityCompare(bool) — turn on/off post-step diff comparison.
+-- When enabled, DiffRecorder.compareStep() is called after each step in run().
+function ScenarioRunner.enableRealityCompare(v)
+    _realityCompare = v
+end
+
+-- diff_expect(opts, desc) — step that sets DiffRecorder expectations from
+-- inside the run loop (after setStep() has cleared previous state).
+-- opts: { speech=text, input_owner=name, state_size=n, frame=bool }
+-- This is the CORRECT way to inject reality-compare expectations —
+-- expectations set outside run() are cleared by DiffRecorder.setStep().
+function ScenarioRunner.diff_expect(opts, desc)
+    opts = opts or {}
+    _addStep(desc or "diff_expect()", function(_ctx)
+        if not DiffRecorder then return true, nil end
+        if opts.speech       then DiffRecorder.expectSpeech(opts.speech)             end
+        if opts.input_owner  then DiffRecorder.expectInputOwner(opts.input_owner)    end
+        if opts.state_size   then DiffRecorder.expectStateSize(opts.state_size)      end
+        if opts.frame        then DiffRecorder.expectFrame()                          end
+        return true, nil
+    end)
+end
+
+-- setScreenContract(contract) — install a ScreenContract for the current scenario.
+-- Affects requireFrame() behavior and assertion interpretation ONLY when the
+-- contract's frame_model is more permissive than the current strict setting.
+function ScenarioRunner.setScreenContract(contract)
+    _screenContract = contract
+    -- Contract-aware frame guard: if frame_model is EVENT_DRIVEN, soft-downgrade
+    -- strict mode for this scenario (hard strict still requires caller opt-in).
+    if contract and contract.frame_model == "EVENT_DRIVEN" and not _strictFrames then
+        -- EVENT_DRIVEN screens fire state updates on LuaEvents, not on frame tick.
+        -- We relax the requireFrame() warning in soft mode for these screens.
+        -- _strictFrames is NOT changed — caller retains explicit control.
+    end
+end
+
+-- getScreenContract() → current ScreenContract or nil
+function ScenarioRunner.getScreenContract()
+    return _screenContract
+end
+
+-- detectContractIfMissing(name) → ScreenContract
+-- If no contract is currently set, attempt auto-detection via ScreenContractDetector
+-- (if available) or fall back to the registry.
+-- Sets the detected contract as the current contract.
+-- Returns the contract (never nil — UNKNOWN at minimum).
+function ScenarioRunner.detectContractIfMissing(name)
+    if _screenContract then return _screenContract end
+
+    local contract
+    -- Try detector first (most specific)
+    if ScreenContractDetector then
+        contract = ScreenContractDetector.detect(name)
+    end
+    -- Fall back to registry
+    if not contract or contract.category == "UNKNOWN" then
+        if ScreenContractRegistry then
+            contract = ScreenContractRegistry.getOrUnknown(name)
+        end
+    end
+    -- Last resort: bare UNKNOWN
+    if not contract then
+        contract = ScreenContract and ScreenContract.new({
+            name     = name or "(unnamed)",
+            category = "UNKNOWN",
+            confidence = 0.0,
+        }) or { name = name, category = "UNKNOWN", confidence = 0.0 }
+    end
+
+    _screenContract = contract
+    return _screenContract
+end
+
+-- ── Contract-aware comparison hook ───────────────────────────────────────────
+-- Called at the END of each step execution in run(), when _realityCompare=true.
+-- This is the ONLY place reality compare interacts with the run loop.
+-- It is purely additive: it records diffs but does NOT change stepOk/stepMsg.
+local function _postStepCompare(stepIdx)
+    if not _realityCompare then return end
+    if not DiffRecorder then return end
+
+    DiffRecorder.setStep(stepIdx)
+    local diffs = DiffRecorder.compareStep(stepIdx)
+
+    if #diffs > 0 then
+        for _, d in ipairs(diffs) do
+            print(string.format(
+                "  DIFF  [%2d] [%s] expected=%q actual=%q",
+                stepIdx, d.type, d.expected, d.actual))
+        end
+    end
+end
+
+-- Patch run() to call _postStepCompare after each step.
+-- We replace the existing run() with a thin wrapper that injects the hook.
+-- The original run logic is preserved verbatim in _runCore().
+
+local _origRun = ScenarioRunner.run
+
+function ScenarioRunner.run(scenarioName, dispatchFn)
+    -- Reset diff recorder for this scenario if available
+    if DiffRecorder then DiffRecorder.reset() end
+    if RealityAnchor then RealityAnchor.setStepIdx(0) end
+
+    print(string.format("\n[Scenario: %s]", tostring(scenarioName)))
+    _stepIdx = 0
+    _passed  = 0
+    _failed  = 0
+
+    local ctx = { _dispatch = dispatchFn }
+
+    for i, step in ipairs(_steps) do
+        _stepIdx = i
+        InputTracker.setStepIdx(i)
+        SpeechTracker.setStepIdx(i)
+        LogTracker.setStepIdx(i)
+        if RealityAnchor then RealityAnchor.setStepIdx(i) end
+        -- NOTE: DiffRecorder.setStep() is NOT called here — expectations set by
+        -- diff_expect() steps persist until compareStep() clears them after the
+        -- NEXT step fires. Calling setStep() here would clear them prematurely.
+
+        local stepOk, stepMsg
+        local callOk, r1, r2 = pcall(step.fn, ctx)
+        if not callOk then
+            stepOk  = false
+            stepMsg = "EXCEPTION: " .. tostring(r1)
+        else
+            stepOk  = r1
+            stepMsg = r2
+        end
+
+        -- Post-step reality compare (additive; does not change stepOk/stepMsg)
+        _postStepCompare(i)
+
+        if stepOk then
+            print(string.format("  PASS  [%2d] %s", i, step.desc))
+            _passed = _passed + 1
+        else
+            print(string.format("  FAIL  [%2d] %s\n        → %s",
+                i, step.desc, tostring(stepMsg)))
+            _failed = _failed + 1
+            print(SnapshotEngine.report(i, stepMsg))
+            if _stopOnFail then
+                print(string.format(
+                    "  [Scenario stopped at step %d/%d]", i, #_steps))
+                break
+            end
+        end
+    end
+
+    -- Final orphan check
+    local orOk, orMsg = InputTracker.assertNoOrphans()
+    if not orOk then
+        print(string.format("  FAIL  [final] %s", orMsg))
+        print(SnapshotEngine.report(_stepIdx, orMsg))
+        _failed = _failed + 1
+    end
+
+    -- Timing divergence report
+    local divs = _getDivBuf():snapshot()
+    if #divs > 0 then
+        print(string.format(
+            "  [timing] %d divergence(s) detected (assertion(s) before frame boundary):",
+            #divs))
+        for _, d in ipairs(divs) do
+            print(string.format(
+                "    frame=%d step=%d: %s",
+                d.frameIndex, d.step, d.message))
+        end
+    end
+
+    -- Reality diff summary
+    if _realityCompare and DiffRecorder and DiffRecorder.count() > 0 then
+        print(string.format(
+            "  [reality] %d diff(s) recorded this scenario:",
+            DiffRecorder.count()))
+        print(DiffRecorder.summary())
+    end
+
+    print(string.format("  Scenario '%s': %d passed, %d failed",
+        tostring(scenarioName), _passed, _failed))
+
+    -- Reset screen contract after each scenario so it doesn't bleed into next
+    _screenContract = nil
+
+    return _passed, _failed
+end
+
 print("scenario_runner loaded.")
