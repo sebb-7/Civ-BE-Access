@@ -6,7 +6,10 @@
 --   name             (string, required)  — used by pop() and logs
 --   capturesAllInput (bool)              — swallow unhandled keys when true (modal default)
 --   passthroughKeys  ({[nk]=true})       — even when capturesAllInput, let these through
---   onActivate       (fn(self))          — fired on push AND on re-exposure after pop above
+--   onActivate       (fn(self))          — fired on first push only
+--   onResume         (fn(self))          — fired when a handler above is popped and this
+--                                          handler is re-exposed; silent input restoration.
+--                                          If nil, nothing happens (no re-announcement).
 --   onSuspend        (fn(self))          — fired when something is pushed above this handler
 --   onDeactivate     (fn(self))          — fired on pop/removal
 --   handleKey        (fn(self,nk,ctrl,shift,alt) -> bool)  — return true = consumed
@@ -94,7 +97,8 @@ function HandlerStack.push(handler_or_fn, legacy_name)
 end
 
 --- Pop the first handler with the given name (from top of stack).
---- Fires onDeactivate on the popped handler, then onActivate on the new top.
+--- Fires onDeactivate on the popped handler, then onResume (not onActivate) on the
+--- new top — the re-exposed handler silently resumes input without re-announcing.
 function HandlerStack.pop(name)
     for i = #_stack, 1, -1 do
         if _stack[i].name == name then
@@ -103,7 +107,7 @@ function HandlerStack.pop(name)
             TRACE("HandlerStack", "POP", name)
             if h.onDeactivate then pcall(h.onDeactivate, h) end
             local newTop = _stack[#_stack]
-            if newTop and newTop.onActivate then pcall(newTop.onActivate, newTop) end
+            if newTop and newTop.onResume then pcall(newTop.onResume, newTop) end
             return
         end
     end
@@ -132,6 +136,42 @@ end
 function HandlerStack.active_name()
     local top = _stack[#_stack]
     return top and top.name or nil
+end
+
+--- Returns an ordered list of handler names (bottom of stack → top).
+--- Safe to call at any time. Used by tests and diagnostics.
+function HandlerStack.snapshot()
+    local out = {}
+    for i, h in ipairs(_stack) do
+        out[i] = h.name or "unnamed"
+    end
+    return out
+end
+
+--- Returns the current stack depth.
+function HandlerStack.size()
+    return #_stack
+end
+
+--- Check stack integrity. Returns (ok, issues) where issues is a list of strings.
+--- Detects: nil names, duplicate names, non-table entries.
+--- Intended for test assertions and diagnostic logging only.
+function HandlerStack.assertIntegrity()
+    local seen = {}
+    local issues = {}
+    for i, h in ipairs(_stack) do
+        if type(h) ~= "table" then
+            issues[#issues + 1] = "index " .. i .. " is not a table"
+        elseif h.name == nil then
+            issues[#issues + 1] = "handler at index " .. i .. " has nil name"
+        elseif seen[h.name] then
+            issues[#issues + 1] = "duplicate name at indices "
+                .. seen[h.name] .. " and " .. i .. ": " .. tostring(h.name)
+        else
+            seen[h.name] = i
+        end
+    end
+    return #issues == 0, issues
 end
 
 --- Backward-compatibility aliases so FrontEnd modules using Input.xxx keep working.

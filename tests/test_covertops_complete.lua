@@ -90,8 +90,11 @@ Shared = {
 }
 
 -- HandlerStack module
+-- NOTE: install() is a no-op in this test context because ContextPtr:SetInputHandler
+-- is already stubbed globally.  Without it CivBEAccess_CovertOpsAccess.lua:47 errors.
 HandlerStack = {
     _stack = {},
+    install = function() end,  -- required: CovertOpsAccess calls HandlerStack.install()
     push = function(h)
         if h.onActivate then h:onActivate() end
         table.insert(HandlerStack._stack, h)
@@ -203,10 +206,22 @@ function TRACE_KEY(name, vk) end
 -- Setup default context ptr
 ContextPtr = {
     SetShowHideHandler = function(_, fn) end,
+    SetInputHandler    = function(_, fn) end,  -- needed by HandlerStack.install()
+}
+
+-- Add CivBEAccess_GameReady event so the module's _gameReady guard can be set.
+-- CovertOpsAccess uses pcall to subscribe, so this must be present before include.
+local _gameReadyHandlers = {}
+LuaEvents.CivBEAccess_GameReady = {
+    Add  = function(fn) _gameReadyHandlers[#_gameReadyHandlers+1] = fn end,
+    Fire = function() for _, fn in ipairs(_gameReadyHandlers) do fn() end end,
 }
 
 -- Now include the module
 include("CivBEAccess_CovertOpsAccess")
+
+-- Fire game-ready: without this, ShowHideHandler returns early (guard).
+LuaEvents.CivBEAccess_GameReady.Fire()
 
 -- ── Test 1: Initial state and MODE_AGENTS ──────────────────────────────────────
 print("\n[Test 1: MODE_AGENTS initialization]")

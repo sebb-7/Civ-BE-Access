@@ -8,9 +8,13 @@
 if not unpack then unpack = table.unpack end
 
 -- ── Polyfill: include() ────────────────────────────────────────────────────────
+-- Shared before FrontEnd: InGame modules (GameEvents, UnitActions) need the full
+-- CivBEAccess_AccessibilityTextService from Shared (with TXT_KEY_ resolution via
+-- _deterministicFriendlyFromReservedKey), not the minimal FrontEnd stub which
+-- passes TXT_KEY_ strings through unchanged and breaks speech content assertions.
 local _search_dirs = {
-    "src/dlc/UI/FrontEnd",
     "src/dlc/UI/Shared",
+    "src/dlc/UI/FrontEnd",
     "src/dlc/UI/InGame",
 }
 function include(name)
@@ -64,16 +68,18 @@ CivBEAccess = {
 }
 
 -- ── Polyfill: CivBE UI globals ────────────────────────────────────────────────
--- CivBE remaps physical arrow keys: Up→84(T), Down→86(V), Left→83(S), Right→85(U).
--- These constants match what the engine delivers to Lua wParam, NOT Windows VK codes.
--- Confirmed by runtime diagnostic in CivBEAccess_Keys.lua.
+-- CivBE remaps physical keys to engine-internal codes (NOT Windows VK codes):
+--   Arrows: Up→84(T), Down→86(V), Left→83(S), Right→85(U)
+--   Enter:  13 (Windows) → 102 in CivBE HavokScript
+--   Escape: 27 (Windows) → 108 in CivBE HavokScript
+-- All confirmed by runtime keyboard trace log.
 Keys = {
     VK_UP     = 84,   -- CivBE T key (physical Up arrow remapped)
     VK_DOWN   = 86,   -- CivBE V key (physical Down arrow remapped)
     VK_LEFT   = 83,   -- CivBE S key (physical Left arrow remapped)
     VK_RIGHT  = 85,   -- CivBE U key (physical Right arrow remapped)
-    VK_RETURN = 13,
-    VK_ESCAPE = 27,
+    VK_RETURN = 102,  -- CivBE physical Enter (NOT 13; HavokScript remaps Enter→102)
+    VK_ESCAPE = 108,  -- CivBE physical Escape (NOT 27; HavokScript remaps Esc→108)
     VK_TAB    = 9,
     VK_HOME   = 36,
     VK_END    = 35,
@@ -614,11 +620,21 @@ _spoken = {}
 Events.UnitSelectionChanged.Fire(0, 5, 0, 0, true, false)
 expect("UnitSelectionChanged debounced (second call suppressed)", #_spoken == 0)
 
--- Unfreeze tick so subsequent tests are not affected
+-- Unfreeze tick so subsequent tests are not affected.
+-- Advance by 800 ms per call: clears both GameEvents debounce (300 ms) and
+-- the Shared ATS dedup window (720 ms) in a single call so the third fire is
+-- not silently suppressed by either layer.
 CivBEAccess.GetTickCount = function()
-    CivBEAccess._tick = CivBEAccess._tick + 400   -- jump 400 ms forward
+    CivBEAccess._tick = CivBEAccess._tick + 800
     return CivBEAccess._tick
 end
+-- Also reset ATS dedup state directly, in case a previous test round left a
+-- stale record that would block the re-announcement.
+pcall(function()
+    if AccessibilityTextService and AccessibilityTextService.resetDedupeHistory then
+        AccessibilityTextService.resetDedupeHistory()
+    end
+end)
 
 -- After debounce window passes, selection fires again
 _spoken = {}
@@ -723,6 +739,11 @@ local _subfiles = {
     "tests/test_covertops_complete.lua",
     "tests/test_leaderheadroot.lua",
     "tests/test_diplomacy_corner.lua",
+    -- Architecture stability suite (added 2026-05-27)
+    "tests/test_handlerstack_stress.lua",
+    "tests/test_speech_sequencing.lua",
+    "tests/test_state_transitions.lua",
+    "tests/test_failure_injection.lua",
 }
 local _sub_fail = false
 for _, sf in ipairs(_subfiles) do
