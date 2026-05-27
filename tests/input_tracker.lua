@@ -116,6 +116,36 @@ function InputTracker.assertStackSize(n)
         n, actual, table.concat(HandlerStack.snapshot(), ", "))
 end
 
+-- ── Frame boundary ───────────────────────────────────────────────────────────
+
+local _frameIndex       = 0
+local _frameKeyCount    = 0   -- keys dispatched in current frame (for divergence detection)
+local _frameChanges     = {}  -- push/pop events in current frame
+
+-- frame(frameIdx) — advance the frame counter; called by ScenarioRunner.frame()
+function InputTracker.frame(frameIdx)
+    _frameIndex     = frameIdx or (_frameIndex + 1)
+    _frameKeyCount  = 0
+    _frameChanges   = {}
+end
+
+-- getFrameIndex() → current frame counter
+function InputTracker.getFrameIndex()
+    return _frameIndex
+end
+
+-- getFrameKeyCount() → keys dispatched since last frame boundary
+function InputTracker.getFrameKeyCount()
+    return _frameKeyCount
+end
+
+-- Override recordKey to also track per-frame count
+local _origRecordKey = InputTracker.recordKey
+function InputTracker.recordKey(vk, consumed)
+    _frameKeyCount = _frameKeyCount + 1
+    if _origRecordKey then _origRecordKey(vk, consumed) end
+end
+
 -- ── Snapshot accessors for failure_snapshot.lua ─────────────────────────────
 
 function InputTracker.getPushSnapshot()  return _pushEvents:snapshot() end

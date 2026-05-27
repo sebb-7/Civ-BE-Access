@@ -29,6 +29,45 @@ local _passed    = 0
 local _failed    = 0
 local _stopOnFail = true
 
+-- ── Frame boundary state ──────────────────────────────────────────────────────
+-- _frameIndex:         monotonically increasing; advanced by frame() steps
+-- _lastFrameCommitted: true immediately after frame(); false after any action step
+-- _strictFrames:       when true, assertion before frame() = hard failure
+-- _divergenceEvents:   ring buffer of timing violations
+
+local _frameIndex           = 0
+local _lastFrameCommitted   = false
+local _strictFrames         = false
+local _divergenceEvents     = nil   -- lazily initialized
+
+local function _getDivBuf()
+    if not _divergenceEvents then
+        _divergenceEvents = RingBuffer.new(50)
+    end
+    return _divergenceEvents
+end
+
+-- requireFrame() — internal guard; called at the top of each assertion step.
+-- In strict mode: raises an error (step fails).
+-- In soft mode:   records a divergence warning and allows assertion to continue.
+local function requireFrame()
+    if _lastFrameCommitted then return end
+    local msg = string.format(
+        "TIMING DIVERGENCE at step %d (frame %d): assertion made without prior frame() — state may be pending",
+        _stepIdx, _frameIndex)
+    _getDivBuf():push({
+        step       = _stepIdx,
+        frameIndex = _frameIndex,
+        message    = msg,
+        stackSnap  = HandlerStack and HandlerStack.snapshot() or {},
+    })
+    if _strictFrames then
+        error(msg)
+    else
+        print("  WARN  [timing] " .. msg)
+    end
+end
+
 -- ── Initialization ────────────────────────────────────────────────────────────
 
 function ScenarioRunner.reset()
@@ -36,8 +75,12 @@ function ScenarioRunner.reset()
     _stepIdx  = 0
     _passed   = 0
     _failed   = 0
+    -- Frame state reset
+    _frameIndex         = 0
+    _lastFrameCommitted = false
+    -- _strictFrames is NOT reset — it is caller-controlled across scenarios
+    if _divergenceEvents then _divergenceEvents:clear() end
     -- Drain HandlerStack silently so each scenario starts clean.
-    -- Pops from top to bottom using the current snapshot.
     if HandlerStack and HandlerStack.snapshot then
         local snap = HandlerStack.snapshot()
         for i = #snap, 1, -1 do
@@ -56,6 +99,42 @@ local function _addStep(desc, fn)
     _steps[#_steps + 1] = { desc = desc, fn = fn }
 end
 
+-- ── Public frame API (defined after _addStep so the closure can capture it) ──
+
+-- frame(desc) — step that commits pending state at a frame boundary.
+-- State changes from prior action steps become "observed" only after this.
+function ScenarioRunner.frame(desc)
+    _addStep(desc or "frame()", function(_ctx)
+        _frameIndex           = _frameIndex + 1
+        _lastFrameCommitted   = true
+        if InputTracker  and InputTracker.frame  then InputTracker.frame(_frameIndex)  end
+        if SpeechTracker and SpeechTracker.frame then SpeechTracker.frame(_frameIndex) end
+        if LogTracker    and LogTracker.frame    then LogTracker.frame(_frameIndex)    end
+        if SnapshotEngine and SnapshotEngine.recordTransition then
+            SnapshotEngine.recordTransition(
+                "FRAME:" .. tostring(_frameIndex - 1),
+                "FRAME:" .. tostring(_frameIndex),
+                _stepIdx)
+        end
+        return true, nil
+    end)
+end
+
+-- setStrictFrames(bool) — enable/disable strict mode (default: false)
+function ScenarioRunner.setStrictFrames(v)
+    _strictFrames = v
+end
+
+-- getDivergences() → ordered list of timing divergence events
+function ScenarioRunner.getDivergences()
+    return _getDivBuf():snapshot()
+end
+
+-- getFrameIndex() → current frame counter
+function ScenarioRunner.getFrameIndex()
+    return _frameIndex
+end
+
 function ScenarioRunner.key(vk, desc)
     local label = desc or ("key(" .. tostring(vk) .. ")")
     _addStep(label, function(ctx)
@@ -65,30 +144,35 @@ function ScenarioRunner.key(vk, desc)
         end
         local consumed = dispatch(KeyEvents.KeyDown, vk, 0)
         InputTracker.recordKey(vk, consumed)
+        _lastFrameCommitted = false  -- key dispatched; state is pending until frame()
         return true, nil
     end)
 end
 
 function ScenarioRunner.expect_speech(text, desc)
     _addStep(desc or ("expect_speech(" .. tostring(text) .. ")"), function(_ctx)
+        requireFrame()
         return SpeechTracker.expectSpeech(text)
     end)
 end
 
 function ScenarioRunner.expect_interrupt(text, desc)
     _addStep(desc or ("expect_interrupt(" .. tostring(text) .. ")"), function(_ctx)
+        requireFrame()
         return SpeechTracker.expectInterrupt(text)
     end)
 end
 
 function ScenarioRunner.assert_input_owner(name, desc)
     _addStep(desc or ("assert_input_owner(" .. tostring(name) .. ")"), function(_ctx)
+        requireFrame()
         return InputTracker.assertInputOwner(name)
     end)
 end
 
 function ScenarioRunner.assert_stack_size(n, desc)
     _addStep(desc or ("assert_stack_size(" .. tostring(n) .. ")"), function(_ctx)
+        requireFrame()
         return InputTracker.assertStackSize(n)
     end)
 end
@@ -107,6 +191,7 @@ function ScenarioRunner.show_screen(name, showFn, desc)
         if not ok then
             return false, "show_screen error: " .. tostring(err)
         end
+        _lastFrameCommitted = false  -- screen state is pending until frame()
         return true, nil
     end)
 end
@@ -119,6 +204,7 @@ function ScenarioRunner.hide_screen(name, hideFn, desc)
             return false, "hide_screen error: " .. tostring(err)
         end
         SnapshotEngine.recordTransition(name, HandlerStack.active_name() or "(none)", _stepIdx)
+        _lastFrameCommitted = false  -- screen state is pending until frame()
         return true, nil
     end)
 end
@@ -136,6 +222,7 @@ function ScenarioRunner.inject_key_spam(n, vk, desc)
                 return false, "crash during key spam: " .. tostring(err)
             end
         end
+        _lastFrameCommitted = false  -- keys fired; state is pending
         return true, nil
     end)
 end
@@ -185,6 +272,7 @@ end
 
 function ScenarioRunner.assert_state(fn, desc)
     _addStep(desc or "assert_state(fn)", function(_ctx)
+        requireFrame()
         local ok, result = pcall(fn)
         if not ok then
             return false, "assert_state threw: " .. tostring(result)
@@ -278,6 +366,19 @@ function ScenarioRunner.run(scenarioName, dispatchFn)
         print(string.format("  FAIL  [final] %s", orMsg))
         print(SnapshotEngine.report(_stepIdx, orMsg))
         _failed = _failed + 1
+    end
+
+    -- Report timing divergences (soft-mode warnings collected during the run)
+    local divs = _getDivBuf():snapshot()
+    if #divs > 0 then
+        print(string.format(
+            "  [timing] %d divergence(s) detected (assertion(s) before frame boundary):",
+            #divs))
+        for _, d in ipairs(divs) do
+            print(string.format(
+                "    frame=%d step=%d: %s",
+                d.frameIndex, d.step, d.message))
+        end
     end
 
     print(string.format("  Scenario '%s': %d passed, %d failed",

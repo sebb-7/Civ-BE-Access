@@ -259,6 +259,7 @@ InputTracker.reset()
 ScenarioRunner.show_screen("MainMenu",
     function() HandlerStack.push(_mmHandler) end,
     "show MainMenu")
+ScenarioRunner.frame("commit show MainMenu")
 
 ScenarioRunner.expect_speech("Single Player",
     "MainMenu show announces Single Player focus")
@@ -268,18 +269,21 @@ ScenarioRunner.assert_input_owner("MainMenu",
 
 ScenarioRunner.key(Keys.VK_DOWN,
     "press Down arrow")
+ScenarioRunner.frame("commit Down key")
 
 ScenarioRunner.expect_interrupt("Multiplayer",
     "Down announces Multiplayer")
 
 ScenarioRunner.key(Keys.VK_UP,
     "press Up arrow")
+ScenarioRunner.frame("commit Up key")
 
 ScenarioRunner.expect_interrupt("Single Player",
     "Up announces Single Player")
 
 ScenarioRunner.key(Keys.VK_RETURN,
     "press Enter on Single Player")
+ScenarioRunner.frame("commit Enter key")
 
 ScenarioRunner.expect_speech("Opening Single Player",
     "Enter activates menu item")
@@ -304,6 +308,7 @@ local _spHandler = {
 ScenarioRunner.show_screen("SinglePlayer",
     function() HandlerStack.push(_spHandler) end,
     "show SinglePlayer overlay")
+ScenarioRunner.frame("commit show SinglePlayer")
 
 ScenarioRunner.assert_input_owner("SinglePlayer",
     "SinglePlayer is new top handler")
@@ -317,6 +322,7 @@ ScenarioRunner.expect_speech("Play Now",
 -- Escape from SinglePlayer should pop it (not MainMenu)
 ScenarioRunner.key(Keys.VK_ESCAPE,
     "Escape from SinglePlayer")
+ScenarioRunner.frame("commit Escape key")
 
 ScenarioRunner.assert_input_owner("MainMenu",
     "MainMenu resumes after SinglePlayer is popped")
@@ -328,6 +334,7 @@ ScenarioRunner.assert_stack_size(1,
 ScenarioRunner.hide_screen("MainMenu",
     function() HandlerStack.pop("MainMenu") end,
     "hide MainMenu")
+ScenarioRunner.frame("commit hide MainMenu")
 
 ScenarioRunner.assert_stack_size(0,
     "stack fully drained at end of scenario")
@@ -368,16 +375,20 @@ local function _hideGuarded()
 end
 
 ScenarioRunner.show_screen("Guarded", _showGuarded, "first show (pushes)")
+ScenarioRunner.frame("commit first show")
 ScenarioRunner.assert_stack_size(1, "size=1 after first show")
 ScenarioRunner.show_screen("Guarded", _showGuarded, "second show (guard blocks push)")
+ScenarioRunner.frame("commit second show")
 ScenarioRunner.assert_stack_size(1, "size still 1 after second show")
 ScenarioRunner.assert_state(function()
     local ok, _ = HandlerStack.assertIntegrity()
     return ok
 end, "no duplicates in stack")
 ScenarioRunner.hide_screen("Guarded", _hideGuarded, "hide")
+ScenarioRunner.frame("commit hide")
 ScenarioRunner.assert_stack_size(0, "stack empty after hide")
 ScenarioRunner.hide_screen("Guarded", _hideGuarded, "second hide is no-op")
+ScenarioRunner.frame("commit second hide (no-op)")
 ScenarioRunner.assert_stack_size(0, "still 0 after second hide")
 
 local s6pass, s6fail = ScenarioRunner.run("Double-show guard", _dispatch)
@@ -403,16 +414,20 @@ local _spamTarget = {
 ScenarioRunner.show_screen("SpamTarget",
     function() HandlerStack.push(_spamTarget) end,
     "push SpamTarget")
+ScenarioRunner.frame("commit show SpamTarget")
 
 ScenarioRunner.inject_key_spam(50, Keys.VK_DOWN,
     "50x Down — no crash expected")
+ScenarioRunner.frame("commit 50x Down spam")
 
 ScenarioRunner.inject_key_spam(50, Keys.VK_UP,
     "50x Up — no crash expected")
+ScenarioRunner.frame("commit 50x Up spam")
 
 -- Spam Escape: handler returns false, but stack must survive
 ScenarioRunner.inject_key_spam(10, Keys.VK_ESCAPE,
     "10x Escape — passthrough, no crash")
+ScenarioRunner.frame("commit 10x Escape spam")
 
 ScenarioRunner.assert_stack_size(1,
     "SpamTarget still on stack after spam (Escape was passthrough)")
@@ -420,6 +435,7 @@ ScenarioRunner.assert_stack_size(1,
 ScenarioRunner.hide_screen("SpamTarget",
     function() HandlerStack.pop("SpamTarget") end,
     "clean up SpamTarget")
+ScenarioRunner.frame("commit hide SpamTarget")
 
 local s7pass, s7fail = ScenarioRunner.run("Failure injection: key spam", _dispatch)
 _pass = _pass + s7pass
@@ -468,9 +484,11 @@ local _topH = {
 ScenarioRunner.show_screen("Base",  function() HandlerStack.push(_baseH)  end, "push Base")
 ScenarioRunner.show_screen("Modal", function() HandlerStack.push(_modalH) end, "push Modal")
 ScenarioRunner.show_screen("Top",   function() HandlerStack.push(_topH)   end, "push Top")
+ScenarioRunner.frame("commit three pushes")
 
 -- Key goes Top → Modal (capturesAllInput) → stops; Base not reached
 ScenarioRunner.key(Keys.VK_DOWN, "Down key with modal in stack")
+ScenarioRunner.frame("commit Down key")
 
 ScenarioRunner.assert_state(function()
     return _topReached == true
@@ -487,6 +505,7 @@ end, "Base NOT reached (modal blocked)")
 ScenarioRunner.hide_screen("Top",   function() HandlerStack.pop("Top")   end, "pop Top")
 ScenarioRunner.hide_screen("Modal", function() HandlerStack.pop("Modal") end, "pop Modal")
 ScenarioRunner.hide_screen("Base",  function() HandlerStack.pop("Base")  end, "pop Base")
+ScenarioRunner.frame("commit three pops")
 
 local s9pass, s9fail = ScenarioRunner.run("Modal barrier correctness", _dispatch)
 _pass = _pass + s9pass
@@ -523,6 +542,118 @@ LogTracker.setStepIdx(7)
 LogTracker.injectLine("lua_log", "Some line at step 7")
 local corr = LogTracker.correlate(7)
 expect("LT: correlate finds step-7 line",  #corr >= 1)
+
+-- ── Section 11: Frame boundary — strict mode ──────────────────────────────────
+-- These scenarios run with setStrictFrames(true).
+-- Every assertion step MUST be preceded by an explicit frame() step.
+-- Missing a frame() before an assertion is a HARD failure (not a soft warning).
+-- This demonstrates the correct timing model and proves the harness can
+-- detect the "assertion on pending state" class of bugs.
+
+-- 11a: Strict-mode scenario that PASSES — correct frame() usage
+ScenarioRunner.reset()
+SpeechTracker.reset()
+InputTracker.reset()
+ScenarioRunner.setStrictFrames(true)
+
+local _strictH = {
+    name = "StrictScreen",
+    capturesAllInput = false,
+    onActivate = function(self)
+        Speech.speakInterrupt("StrictScreen opened")
+    end,
+    onDeactivate = function(self) end,
+    handleKey = function(self, vk)
+        if vk == Keys.VK_DOWN then
+            Speech.speakInterrupt("moved down")
+            return true
+        end
+        return false
+    end,
+}
+
+ScenarioRunner.show_screen("StrictScreen",
+    function() HandlerStack.push(_strictH) end,
+    "[strict] push StrictScreen")
+-- frame() REQUIRED before any assertion in strict mode
+ScenarioRunner.frame("[strict] commit push")
+ScenarioRunner.expect_speech("StrictScreen opened",
+    "[strict] show speech confirmed after frame")
+ScenarioRunner.assert_input_owner("StrictScreen",
+    "[strict] input owner confirmed after frame")
+
+ScenarioRunner.key(Keys.VK_DOWN, "[strict] press Down")
+ScenarioRunner.frame("[strict] commit Down key")
+ScenarioRunner.expect_interrupt("moved down",
+    "[strict] Down speech confirmed after frame")
+
+ScenarioRunner.hide_screen("StrictScreen",
+    function() HandlerStack.pop("StrictScreen") end,
+    "[strict] pop StrictScreen")
+ScenarioRunner.frame("[strict] commit pop")
+ScenarioRunner.assert_stack_size(0, "[strict] stack empty after pop")
+
+local s11aPass, s11aFail = ScenarioRunner.run(
+    "Strict frame boundary: correct usage (all PASS)", _dispatch)
+_pass = _pass + s11aPass
+_fail = _fail + s11aFail
+
+-- 11b: Strict-mode scenario that REVEALS divergence — missing frame() before assertion
+-- This test is designed to FAIL at the first assertion step, demonstrating that
+-- the harness correctly catches "assertion before frame boundary" in strict mode.
+-- We run it with setStopOnFail(false) to capture all divergences, then count them.
+ScenarioRunner.reset()
+SpeechTracker.reset()
+InputTracker.reset()
+ScenarioRunner.setStrictFrames(true)
+ScenarioRunner.setStopOnFail(false)  -- collect all divergences before checking
+
+local _divergentH = {
+    name = "DivergentScreen",
+    capturesAllInput = false,
+    onActivate = function(self)
+        Speech.speakInterrupt("DivergentScreen opened")
+    end,
+    onDeactivate = function(self) end,
+    handleKey    = function(self, vk) return false end,
+}
+
+ScenarioRunner.show_screen("DivergentScreen",
+    function() HandlerStack.push(_divergentH) end,
+    "[diverge] push DivergentScreen")
+-- INTENTIONALLY MISSING frame() — this assertion should fail in strict mode
+ScenarioRunner.expect_speech("DivergentScreen opened",
+    "[diverge] speech without frame (MUST FAIL in strict mode)")
+
+ScenarioRunner.hide_screen("DivergentScreen",
+    function() HandlerStack.pop("DivergentScreen") end,
+    "[diverge] cleanup")
+
+local s11bPass, s11bFail = ScenarioRunner.run(
+    "Strict frame boundary: missing frame() reveals divergence", _dispatch)
+
+-- The divergence scenario should have produced exactly 1 failure
+-- (the assertion before frame boundary). This failure IS expected —
+-- it proves the harness detects the timing bug.
+expect("Section 11b: strict mode detected 1 timing divergence (expected failure)",
+    s11bFail == 1)
+
+-- The divergence buffer should contain at least 1 entry
+local divs = ScenarioRunner.getDivergences()
+expect("Section 11b: divergence event recorded",
+    #divs >= 1)
+if #divs >= 1 then
+    expect("Section 11b: divergence message mentions 'TIMING DIVERGENCE'",
+        divs[1].message:find("TIMING DIVERGENCE", 1, true) ~= nil)
+    expect("Section 11b: divergence records frame index",
+        type(divs[1].frameIndex) == "number")
+    expect("Section 11b: divergence records step index",
+        type(divs[1].step) == "number")
+end
+
+-- Reset strict mode back to false for any subsequent scenarios
+ScenarioRunner.setStrictFrames(false)
+ScenarioRunner.setStopOnFail(true)
 
 -- ── Summary ────────────────────────────────────────────────────────────────────
 print(string.format(

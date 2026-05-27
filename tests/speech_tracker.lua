@@ -155,6 +155,76 @@ function SpeechTracker.getLastText()
     return nil
 end
 
+-- ── Frame boundary ───────────────────────────────────────────────────────────
+
+local _speechFrameIndex = 0
+local _speechCountThisFrame = 0  -- events since last frame()
+
+-- frame(frameIdx) — called by ScenarioRunner.frame()
+function SpeechTracker.frame(frameIdx)
+    _speechFrameIndex       = frameIdx or (_speechFrameIndex + 1)
+    _speechCountThisFrame   = 0
+end
+
+function SpeechTracker.getFrameIndex()
+    return _speechFrameIndex
+end
+
+-- getCountThisFrame() → speech events since last frame() call
+function SpeechTracker.getCountThisFrame()
+    return _speechCountThisFrame
+end
+
+-- Override _record to tag each event with the current frame index and count
+local _origInstall = SpeechTracker.install
+function SpeechTracker.install()
+    if not Speech then
+        error("SpeechTracker.install: Speech module not loaded")
+    end
+
+    local _origInterrupt = Speech.speakInterrupt
+    local _origQueued    = Speech.speakQueued
+    local _origSay       = Speech.say
+    local _origSilence   = Speech.silence
+
+    local function _rec(text, kind, interrupt)
+        _speechCountThisFrame = _speechCountThisFrame + 1
+        _speechEvents:push({
+            step      = _stepIdx,
+            frame     = _speechFrameIndex,
+            text      = text,
+            kind      = kind,
+            interrupt = interrupt,
+            tick      = os.clock(),
+        })
+    end
+
+    Speech.speakInterrupt = function(text)
+        _rec(text, "interrupt", true)
+        if _origInterrupt then return _origInterrupt(text) end
+    end
+
+    Speech.speakQueued = function(text)
+        _rec(text, "queued", false)
+        if _origQueued then return _origQueued(text) end
+    end
+
+    Speech.say = function(text, interrupt)
+        _rec(text, "say", interrupt)
+        if _origSay then return _origSay(text, interrupt) end
+    end
+
+    Speech.silence = function()
+        _rec(nil, "silence", nil)
+        if _origSilence then return _origSilence() end
+    end
+
+    SpeechTracker._origInterrupt = _origInterrupt
+    SpeechTracker._origQueued    = _origQueued
+    SpeechTracker._origSay       = _origSay
+    SpeechTracker._origSilence   = _origSilence
+end
+
 -- ── Snapshot accessor for failure_snapshot.lua ──────────────────────────────
 
 function SpeechTracker.getSnapshot() return _speechEvents:snapshot() end

@@ -55,11 +55,16 @@ end
 function SnapshotEngine.report(failedStep, failReason)
     local lines = {}
 
+    local frameIdx     = ScenarioRunner and ScenarioRunner.getFrameIndex() or 0
+    local lastCommit   = ScenarioRunner and ScenarioRunner._lastFrameCommitted or false
+
     lines[#lines + 1] = string.format(
         "\n╔══ FAILURE SNAPSHOT ─────────────────────────────────╗")
     lines[#lines + 1] = string.format(
-        "  Step: %d   Reason: %s",
-        tostring(failedStep), tostring(failReason))
+        "  Step: %d   Frame: %d   FrameCommitted: %s",
+        tostring(failedStep), frameIdx, tostring(lastCommit))
+    lines[#lines + 1] = string.format(
+        "  Reason: %s", tostring(failReason))
     lines[#lines + 1] = "╚═════════════════════════════════════════════════════╝"
 
     -- ── Input stack at failure ─────────────────────────────────────────────
@@ -126,6 +131,15 @@ function SnapshotEngine.report(failedStep, failReason)
             "step=%d %s → %s", e.step, tostring(e.from), tostring(e.to))
     end
     lines[#lines + 1] = _section("Transition history", transLines)
+
+    -- ── Timing divergences ────────────────────────────────────────────────────
+    local divs = ScenarioRunner and ScenarioRunner.getDivergences() or {}
+    local divLines = {}
+    for _, d in ipairs(divs) do
+        divLines[#divLines + 1] = string.format(
+            "frame=%d step=%d: %s", d.frameIndex, d.step, d.message)
+    end
+    lines[#lines + 1] = _section("Timing divergences (assertions before frame boundary)", divLines)
 
     -- ── Log errors (offline-safe) ──────────────────────────────────────────
     if not LogTracker.isOffline() then

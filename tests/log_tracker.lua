@@ -150,6 +150,30 @@ function LogTracker.correlate(stepIdx)
     return out
 end
 
+-- ── Frame boundary windowing ──────────────────────────────────────────────────
+
+local _logFrameIndex       = 0
+local _frameWindowStart    = 0
+local _frameWindowEnd      = 0
+
+-- frame(frameIdx) — advance log frame; update window markers.
+-- "Window" = total injected/read line count before and after this frame call.
+-- Lines within [_frameWindowStart, _frameWindowEnd) belong to the previous frame.
+function LogTracker.frame(frameIdx)
+    _logFrameIndex    = frameIdx or (_logFrameIndex + 1)
+    _frameWindowStart = _frameWindowEnd
+    _frameWindowEnd   = _luaLines:size() + _proxyLines:size() + _kbLines:size()
+end
+
+function LogTracker.getFrameIndex()
+    return _logFrameIndex
+end
+
+-- getFrameWindow() → (start, end) line count markers for current frame
+function LogTracker.getFrameWindow()
+    return _frameWindowStart, _frameWindowEnd
+end
+
 -- ── Snapshot accessors for failure_snapshot.lua ──────────────────────────────
 function LogTracker.getLuaSnapshot()     return _luaLines:snapshot() end
 function LogTracker.getProxySnapshot()   return _proxyLines:snapshot() end
