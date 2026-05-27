@@ -744,6 +744,8 @@ local _subfiles = {
     "tests/test_speech_sequencing.lua",
     "tests/test_state_transitions.lua",
     "tests/test_failure_injection.lua",
+    -- Golden-path smoke + scenario replay harness (added 2026-05-27)
+    "tests/critical_accessibility_spec.lua",
 }
 local _sub_fail = false
 for _, sf in ipairs(_subfiles) do
