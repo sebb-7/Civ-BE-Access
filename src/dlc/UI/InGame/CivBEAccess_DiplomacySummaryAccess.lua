@@ -13,7 +13,21 @@ include("CivBEAccess_Shared")
 include("CivBEAccess_OverlayRouting")
 include("CivBEAccess_WorldMapAnnounce")
 include("CivBEAccess_HandlerStack")
+include("CivBEAccess_Foreground")
 TRACE_LOAD("DiplomacySummary")
+
+-- Close this popup cleanly from any context. OnClose() (defined in the base
+-- DiplomacySummaryPopup.lua we inject into) dequeues/hides this popup in its
+-- own context. Used as the Foreground closeFn so opening another overview
+-- dismisses this one.
+local function _engineClose()
+    if type(OnClose) == "function" then
+        local ok, err = pcall(OnClose)
+        if not ok then
+            print("ACCESSIBILITY: ERROR DiplomacySummary engineClose: " .. tostring(err))
+        end
+    end
+end
 
 
 -- Game-ready guard: suppress ShowHideHandler fires during game initialization.
@@ -118,11 +132,13 @@ local _handler = {
 
     onActivate = function(self)
         pcall(function() LuaEvents.CivBEAccess_ModalOpen(true) end)
+        CivBEAccess_Foreground.claim("DiplomacySummary", _engineClose)
         _onShow()
     end,
 
     onDeactivate = function(self)
         pcall(function() LuaEvents.CivBEAccess_ModalOpen(false) end)
+        CivBEAccess_Foreground.release("DiplomacySummary")
         _players = {}
         _focus   = 1
         pcall(function() CivBEAccess_WorldMapAnnounce.afterOverlayHide("diplomacy_summary") end)

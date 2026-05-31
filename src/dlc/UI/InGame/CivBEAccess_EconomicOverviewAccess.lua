@@ -14,7 +14,21 @@ include("CivBEAccess_Shared")
 include("CivBEAccess_OverlayRouting")
 include("CivBEAccess_WorldMapAnnounce")
 include("CivBEAccess_HandlerStack")
+include("CivBEAccess_Foreground")
 TRACE_LOAD("EconOverview")
+
+-- Close this popup cleanly from any context. OnClose() (defined in the base
+-- EconomicOverview.lua we inject into) calls UIManager:DequeuePopup(ContextPtr)
+-- in THIS popup's own context — the reliable close. Used as the Foreground
+-- closeFn so opening another overview dismisses this one.
+local function _engineClose()
+    if type(OnClose) == "function" then
+        local ok, err = pcall(OnClose)
+        if not ok then
+            print("ACCESSIBILITY: ERROR EconOverview engineClose: " .. tostring(err))
+        end
+    end
+end
 
 
 -- Game-ready guard: suppress ShowHideHandler fires during game initialization.
@@ -189,6 +203,7 @@ local _handler = {
 
 	onActivate = function(self)
 		pcall(function() LuaEvents.CivBEAccess_ModalOpen(true) end)
+		CivBEAccess_Foreground.claim("EconOverview", _engineClose)
 		local ok, err = pcall(_buildCities)
 		if not ok then
 			print("ACCESSIBILITY: ERROR EconOverview buildCities: " .. tostring(err))
@@ -205,6 +220,7 @@ local _handler = {
 
 	onDeactivate = function(self)
 		pcall(function() LuaEvents.CivBEAccess_ModalOpen(false) end)
+		CivBEAccess_Foreground.release("EconOverview")
 		g_cityIds = {}
 		pcall(function() CivBEAccess_WorldMapAnnounce.afterOverlayHide("econ_overview") end)
 		TRACE("EconOverview", "DEACTIVATE", "ok")
