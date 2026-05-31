@@ -569,6 +569,27 @@ static const char *find_acc_marker(const char *line) {
     return NULL;
 }
 
+/* Case-sensitive substring test (no CRT strstr in /NODEFAULTLIB build). */
+static int contains_substr(const char *hay, const char *needle) {
+    const char *p = hay;
+    while (*p) {
+        const char *q = p, *n = needle;
+        while (*n && *q == *n) { q++; n++; }
+        if (!*n) return 1;
+        p++;
+    }
+    return 0;
+}
+
+/* Interrupt mode for the next spoken line. The Speech module prints a
+ * "CIVBEACCESS_TRACE: [Speech] SPEAK ... interrupt=true|false" line immediately
+ * before each ACCESSIBILITY line; we honor it exactly as be_listener.py does so
+ * queued announcements (interrupt=false) are not stomped by the next utterance.
+ * Persists between lines (matches be_listener); defaults to interrupt. */
+static int   g_pending_interrupt = 1;
+static char  g_last_spoken[512]  = {0};
+static DWORD g_last_spoken_tick  = 0;
+
 static void gwatch_dispatch_line(GWatch *gw, char *line) {
     const char *text;
 
@@ -583,14 +604,31 @@ static void gwatch_dispatch_line(GWatch *gw, char *line) {
 
     if (!gw->wants_acc_speech) return;
 
+    /* Interrupt-hint trace line — sets the mode for the ACCESSIBILITY line that
+     * follows it, then is itself not spoken. */
+    if (contains_substr(line, "[Speech] SPEAK")) {
+        if (contains_substr(line, "interrupt=false"))     g_pending_interrupt = 0;
+        else if (contains_substr(line, "interrupt=true")) g_pending_interrupt = 1;
+        return;
+    }
+
     text = find_acc_marker(line);
     if (text && *text) {
+        DWORD now = GetTickCount();
+        /* Drop exact repeats within 350 ms (matches be_listener.py de-dupe). */
+        if (g_last_spoken_tick != 0 && (now - g_last_spoken_tick) < 350
+                && lstrcmpA(g_last_spoken, text) == 0) {
+            return;
+        }
+        lstrcpynA(g_last_spoken, text, sizeof(g_last_spoken));
+        g_last_spoken_tick = now;
+
         log_write("[proxy] monitor: speaking");
         log_write(text);
         if (g_Tolk_Speak && g_Tolk_IsLoaded && g_Tolk_IsLoaded()) {
             wchar_t *w = proxy_utf8_to_wide(text);
             if (w) {
-                g_Tolk_Speak(w, 1 /* interrupt */);
+                g_Tolk_Speak(w, g_pending_interrupt);
                 HeapFree(GetProcessHeap(), 0, w);
             }
         } else {
