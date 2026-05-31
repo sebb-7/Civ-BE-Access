@@ -531,6 +531,16 @@ The Speech module already emits a `CIVBEACCESS_TRACE: [Speech] SPEAK … interru
 
 **Known feature gap (not a regression):** `SelectSponsorAccess` (and the colonist/loadout screens) announce the *prompt* ("choose colonist") but never emit an explicit selection confirmation ("sponsor 1 selected"). No `ACCESSIBILITY:` line for the confirmation exists at HEAD. If a confirmation is wanted, it must be added as a new announcement.
 
+### `CivBEAccess` / `tolk` are nil in every UI Lua state — injection never reaches UI VMs
+
+`CivBEAccess` and `tolk` are **nil in every UI Lua state** (confirmed live: MainMenu, SinglePlayer, GameMenu, InGame ×4, DiplomacyState, Advisors via the `HandlerStack INSTALL_PROBE` line). The mod works because speech rides the log-bridge, not the in-process `tolk` global.
+
+**Root cause:** `proxy.def` is stale vs `generate_stubs.py`'s 4-entry `INTERCEPTS`. `hksi_lua_setfenv` (the function CivBE calls to sandbox each UI context, per the `proxy_main.c` comment) and `luaopen_base` are forwarded to the real DLL (`stub_571`/`stub_703`) instead of hooked, so injection lands only in the single bootstrap state that goes through the host-called `luaL_openlibs`.
+
+**Definitive fix (multi-part, not free):** `build-proxy.ps1 -Regenerate` to wire all 4 intercepts — but *sufficiency is unproven* (`hksi_*` may be called internally inside HavokScript and bypass export replacement; a trampoline hook would then be needed). Turning injection on also **activates dormant subsystems**: in-process `tolk.speak` → double speech with the log-bridge, and `TryClaimInstall` gating (currently nil, so all sibling VMs install `SetInputHandler` and it does *not* crash). Pursue as its own validated track. Full write-up: **`docs/civbe/proxy-injection-findings.md`**.
+
+**Consequence:** `CivBEAccess.GetTickCount` is nil in UI VMs. `CivBEAccess_TickPump` now clocks off the accumulated `ContextPtr:SetUpdate` frame delta (seconds → ms), not `GetTickCount`. `CivBEAccess_Screen` is per-state only (`_have_c()` always false; `Screen_*` C primitives are not implemented in `civbeaccess_lib.c`).
+
 ---
 
 ## CivBE-Specific API Reference
