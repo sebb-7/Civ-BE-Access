@@ -79,6 +79,43 @@ speech single-sink + TryClaimInstall validation), not a one-line rebuild. The
 migration does **not** depend on it: Screen and TickPump are now per-state and
 clock off the SetUpdate delta. Pursue injection as its own validated track.
 
+## Decision (2026-05-31): injection PARKED as a separate track
+
+After reviewing whether to fix injection now (to get in-process speech /
+menu-standardization), the call is: **keep the injection path open and
+documented, but do not block any current feature on it.** Reasoning:
+
+1. **Injection does not "fix speech" — speech already works.** The audible path
+   is the log-bridge (`print("ACCESSIBILITY:")` → proxy monitor / `be_listener`
+   → Tolk). Fixing injection would make `tolk.speak` fire *in-process* (lower
+   latency, no external process needed), but `Speech._emit` still
+   unconditionally prints the `ACCESSIBILITY:` line, so with both paths live
+   **every line speaks 2–3×** (in-process tolk + proxy monitor + be_listener).
+   Enabling injection therefore *requires* collapsing the speech path to a
+   single sink first — it is not a net reliability win until then.
+2. **The "accessibility filter" is NOT injection.** The filter the user removed
+   in a past failed attempt ("nothing worked at all") is
+   `AccessibilityTextService` (ATS) — `ATS.PrepareForSpeech` + `ATS.shouldDedupe`
+   in `SpeakAccessible`. Every audible line is gated through it; remove it and
+   nothing emits. That failure was unrelated to the proxy injection.
+3. **In-process tolk is not strictly more reliable.** `Speech.speakNavigation`
+   is deliberately log-bridge-only because in-process `tolk.speak` on rapid
+   arrow-key navigation caused Havok OOM. So "read everything in-process" would
+   regress fast navigation unless special-cased.
+4. **The menu-standardization goal does not need injection.** Mutually-exclusive
+   menus (open Econ → F4 Diplo → Econ closes → Escape → map) are a *cross-state*
+   problem, and `LuaEvents` already crosses Lua states in this codebase
+   (`CivBEAccess_GameReady`, `CivBEAccess_ModalOpen`). The exclusion protocol is
+   being built on `LuaEvents` (`CivBEAccess_Foreground` /
+   `CivBEAccess_ScreenForeground`), carrying none of the double-speech / OOM
+   risk above.
+
+**If injection is later pursued for in-process speech:** the prerequisite work
+is (a) `build-proxy.ps1 -Regenerate` to wire `hksi_lua_setfenv` + `luaopen_base`,
+(b) prove `hksi_lua_setfenv` crosses the DLL boundary (else a trampoline hook is
+needed), and (c) collapse `Speech._emit` to a single speech sink before turning
+`tolk` on. Treat as an isolated, separately-validated branch.
+
 ## Consequence for the migration (decided: per-state)
 
 - `CivBEAccess_Screen.lua` — per-state stack only. `_have_c()` is always false

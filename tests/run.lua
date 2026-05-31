@@ -740,6 +740,7 @@ local _subfiles = {
     "tests/test_handlerstack.lua",
     "tests/test_screen_stack.lua",
     "tests/test_tick_pump.lua",
+    "tests/test_foreground.lua",
     "tests/test_speech_pipeline.lua",
     "tests/test_basemenu_core.lua",
     "tests/test_basemenu_keys.lua",
