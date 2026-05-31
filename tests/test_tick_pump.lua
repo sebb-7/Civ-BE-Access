@@ -22,26 +22,20 @@ expect("run_once fires on tick",         _fired_a == true)
 expect("queue drained",                  CivBEAccess_TickPump.queue_depth() == 0)
 
 -- ── run_once with delay does NOT fire immediately ────────────────────────────
--- Install a deterministic clock for this section. The ambient harness
--- GetTickCount granularity is not fixed (run.lua mutates it to +800 ms/call for
--- the GameEvents debounce tests), so the delay deadline must be driven by a
--- clock this test fully controls — otherwise a single tick can leap past the
--- 10 ms threshold and fire prematurely.
+-- The clock is the accumulated SetUpdate delta (seconds → ms), driven here by
+-- passing real deltas to tick(). This exercises the exact in-game mechanism:
+-- CivBEAccess.GetTickCount is nil in every UI VM, so the frame delta is the
+-- only clock TickPump can use.
 CivBEAccess_TickPump._reset()
-local _saved_gtc = CivBEAccess.GetTickCount
-local _fake_ms   = 1000
-CivBEAccess.GetTickCount = function() return _fake_ms end
-
 local _fired_b = false
-CivBEAccess_TickPump.run_once(function() _fired_b = true end, 10)  -- deadline = 1010
-CivBEAccess_TickPump.tick(0)                                       -- now = 1000 < 1010
+CivBEAccess_TickPump.run_once(function() _fired_b = true end, 10)  -- deadline = now(0) + 10 ms
+CivBEAccess_TickPump.tick(0.005)                                   -- +5 ms → now = 5 < 10
 expect("delayed run_once not fired before deadline",
     _fired_b == false and CivBEAccess_TickPump.queue_depth() == 1)
-_fake_ms = 1010                                                    -- reach the deadline
-CivBEAccess_TickPump.tick(0)
+CivBEAccess_TickPump.tick(0.005)                                   -- +5 ms → now = 10 >= 10
 expect("delayed run_once fires after deadline",
     _fired_b == true and CivBEAccess_TickPump.queue_depth() == 0)
-CivBEAccess.GetTickCount = _saved_gtc
+expect("clock advanced via delta",  CivBEAccess_TickPump.now_ms() == 10)
 
 -- ── Failure in one one-shot doesn't break others ─────────────────────────────
 CivBEAccess_TickPump._reset()

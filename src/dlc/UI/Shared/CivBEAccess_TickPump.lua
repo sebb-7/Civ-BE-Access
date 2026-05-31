@@ -17,6 +17,13 @@ local _installed = false
 local _one_shots = {}   -- list of { tick_at_ms, fn } — FIFO drain
 local _frame_n = 0
 
+-- Monotonic millisecond clock advanced by the SetUpdate delta (seconds → ms).
+-- We do NOT use CivBEAccess.GetTickCount: it is nil in every UI Lua state
+-- (the proxy injects the CivBEAccess global only into the one bootstrap state,
+-- never the per-Context UI VMs), so a GetTickCount-based deadline would never
+-- advance in-game. The frame delta is the only clock that exists in a UI VM.
+local _now_ms = 0
+
 -- ── Public API ────────────────────────────────────────────────────────────────
 
 --- Queue fn to run on the next tick (or after delay_ms).
@@ -25,8 +32,12 @@ local _frame_n = 0
 function CivBEAccess_TickPump.run_once(fn, delay_ms)
     if type(fn) ~= "function" then return end
     delay_ms = tonumber(delay_ms) or 0
-    local now = (CivBEAccess and CivBEAccess.GetTickCount and CivBEAccess.GetTickCount()) or 0
-    _one_shots[#_one_shots + 1] = { tick_at_ms = now + delay_ms, fn = fn }
+    _one_shots[#_one_shots + 1] = { tick_at_ms = _now_ms + delay_ms, fn = fn }
+end
+
+--- Current value of the monotonic clock (ms). Exposed for tests/diagnostics.
+function CivBEAccess_TickPump.now_ms()
+    return _now_ms
 end
 
 function CivBEAccess_TickPump.queue_depth()
@@ -41,9 +52,15 @@ end
 function CivBEAccess_TickPump.tick(delta)
     _frame_n = _frame_n + 1
 
+    -- Advance the monotonic clock. ContextPtr:SetUpdate passes the frame delta
+    -- in SECONDS (confirmed: LegalScreen accumulates dTime until > 0.5 for half
+    -- a second). Convert to ms. Guard against nil/negative deltas.
+    local d = tonumber(delta) or 0
+    if d > 0 then _now_ms = _now_ms + d * 1000 end
+
     -- 1. One-shots
     if #_one_shots > 0 then
-        local now = (CivBEAccess and CivBEAccess.GetTickCount and CivBEAccess.GetTickCount()) or 0
+        local now = _now_ms
         local i = 1
         while i <= #_one_shots do
             local entry = _one_shots[i]
@@ -103,4 +120,5 @@ function CivBEAccess_TickPump._reset()
     _installed = false
     _one_shots = {}
     _frame_n = 0
+    _now_ms = 0
 end
