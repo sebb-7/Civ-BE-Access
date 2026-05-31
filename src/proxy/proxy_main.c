@@ -40,6 +40,7 @@ typedef const char *(*PFN_lua_pushfstring)(lua_State *L, const char *fmt, ...);
 typedef double      (*PFN_lua_tonumber)  (lua_State *L, int idx);
 typedef int         (*PFN_lua_type)     (lua_State *L, int idx);
 typedef void        (*PFN_lua_settop)    (lua_State *L, int idx);
+typedef void       *(*PFN_lua_touserdata)(lua_State *L, int idx);
 
 static PFN_luaL_openlibs g_real_luaL_openlibs = NULL;
 static PFN_luaopen_base   g_real_luaopen_base   = NULL;
@@ -48,6 +49,7 @@ static PFN_lua_tolstring  g_real_lua_tolstring  = NULL;
 static PFN_lua_toboolean  g_real_lua_toboolean  = NULL;
 static PFN_lua_gettop     g_real_lua_gettop     = NULL;
 static PFN_lua_setfenv    g_real_lua_setfenv    = NULL;
+static PFN_lua_setfenv    g_real_hksi_lua_setfenv = NULL;
 static PFN_lua_getfield   g_real_lua_getfield   = NULL;
 static PFN_lua_setfield   g_real_lua_setfield   = NULL;
 static PFN_lua_pushnumber g_real_lua_pushnumber = NULL;
@@ -55,6 +57,7 @@ static PFN_lua_pushfstring g_real_lua_pushfstring = NULL;
 static PFN_lua_tonumber   g_real_lua_tonumber   = NULL;
 static PFN_lua_type       g_real_lua_type       = NULL;
 static PFN_lua_settop      g_real_lua_settop      = NULL;
+static PFN_lua_touserdata g_real_lua_touserdata = NULL;
 
 /* ── Tolk function pointers ─────────────────────────────────────────────────── */
 typedef void   (*PFN_Tolk_Load)(void);
@@ -400,6 +403,11 @@ static void inject_civbeaccess_global(lua_State *L) {
     cfg.SpeechEnqueueUtf8   = NULL;
     cfg.tolk_loaded         = NULL;
     cfg.utf8_to_wide        = NULL;
+    cfg.lua_getfield        = NULL;
+    cfg.lua_type            = NULL;
+    cfg.lua_settop          = NULL;
+    cfg.lua_touserdata      = NULL;
+    cfg.log_write           = NULL;
     /* Cast luaL_register: third param differs (luaL_Reg* vs void*) but layout is identical */
     cfg.luaL_register  = (void (*)(lua_State *, const char *, const void *))g_real_luaL_register;
     cfg.lua_tolstring  = g_real_lua_tolstring;
@@ -412,12 +420,18 @@ static void inject_civbeaccess_global(lua_State *L) {
     cfg.Tolk_IsLoaded     = g_Tolk_IsLoaded;
     cfg.tolk_loaded       = &g_tolkLoaded;
     cfg.utf8_to_wide   = proxy_utf8_to_wide;
+    cfg.lua_getfield   = g_real_lua_getfield;
+    cfg.lua_type       = g_real_lua_type;
+    cfg.lua_settop     = g_real_lua_settop;
+    cfg.lua_touserdata = g_real_lua_touserdata;
+    cfg.log_write      = log_write;
     civbeaccess_lib_register(L, &cfg);
     log_write("[proxy] inject_civbeaccess: CivBEAccess global registered");
 }
 
 #define LUA_GLOBALSINDEX (-10002)
-/* Lua 5.1 / HavokScript: LUA_TTABLE == 5 */
+/* Lua 5.1 / HavokScript: LUA_TNIL == 0, LUA_TTABLE == 5 */
+#define LUA_TNIL 0
 #define LUA_TTABLE 5
 
 static const luaL_Reg g_accbe_planet_vk_empty[] = {
@@ -764,18 +778,71 @@ int proxy_luaopen_base(lua_State *L) {
  * When CivBE creates a new script context it calls lua_setfenv(L, idx) with     *
  * the new env table at the top of the stack.  We copy _G.tolk into it before    *
  * delegating, so scripts running in the sandbox can see tolk.                   */
-int proxy_lua_setfenv(lua_State *L, int idx) {
-    if (g_real_lua_getfield && g_real_lua_setfield) {
-        /* Copy tolk and CivBEAccess from _G into the sandboxed environment.
-         * Each getfield push is immediately consumed by setfield — stack is balanced. */
+/* Copy tolk/CivBEAccess/ACCBEPlanetVkQueue from _G into the sandbox env table
+ * that sits at the top of the stack (-1). Some sibling VMs never ran
+ * luaL_openlibs, so their _G lacks our globals — copying nil would leave
+ * CivBEAccess unreachable and the TryClaimInstall guard silently disabled.
+ * Inject into _G first when missing, then copy into the env. luaL_register
+ * leaves a table on the stack, so save/restore top to keep the env at -1. */
+static LONG g_setfenv_diag_n = 0;
+
+static void inject_globals_into_env(lua_State *L, const char *variant, int idx) {
+    int saved_top;
+    int has_civbe;
+    int top_type;
+    LONG dn;
+    char dbg[160];
+    if (!(g_real_lua_getfield && g_real_lua_setfield
+          && g_real_lua_type && g_real_lua_settop && g_real_lua_gettop)) {
+        return;
+    }
+    saved_top = g_real_lua_gettop(L);
+    top_type  = g_real_lua_type(L, -1);
+
+    g_real_lua_getfield(L, LUA_GLOBALSINDEX, "CivBEAccess");
+    has_civbe = (g_real_lua_type(L, -1) != LUA_TNIL);
+    g_real_lua_settop(L, saved_top);   /* drop probe; env back at top */
+
+    dn = InterlockedIncrement(&g_setfenv_diag_n);
+    if (dn <= 24 && log_write) {
+        wsprintfA(dbg, "[proxy] %s call#%ld idx=%d top=%d topType=%d hasCivBE=%d",
+                  variant, dn, idx, saved_top, top_type, has_civbe);
+        log_write(dbg);
+    }
+
+    if (!has_civbe) {
+        inject_tolk_global(L);
+        inject_civbeaccess_global(L);
+        inject_shared_accbe_pvqueue(L);
+        g_real_lua_settop(L, saved_top); /* drop tables luaL_register left */
+    }
+
+    /* Only copy into the value at idx when it is actually a table (the sandbox
+     * env). For non-table idx the copy targets garbage; skip it. We copy by
+     * pushing each global then setfield onto the value at idx. */
+    if (top_type == 5) {   /* LUA_TTABLE; macro #undef'd above */
         g_real_lua_getfield(L, LUA_GLOBALSINDEX, "tolk");
         g_real_lua_setfield(L, -2, "tolk");
         g_real_lua_getfield(L, LUA_GLOBALSINDEX, "CivBEAccess");
         g_real_lua_setfield(L, -2, "CivBEAccess");
         g_real_lua_getfield(L, LUA_GLOBALSINDEX, "ACCBEPlanetVkQueue");
         g_real_lua_setfield(L, -2, "ACCBEPlanetVkQueue");
+    } else if (dn <= 24 && log_write) {
+        log_write("[proxy]   (top not a table; env copy skipped)");
     }
+}
+
+int proxy_lua_setfenv(lua_State *L, int idx) {
+    inject_globals_into_env(L, "lua_setfenv", idx);
     return g_real_lua_setfenv ? g_real_lua_setfenv(L, idx) : 0;
+}
+
+/* HavokScript's internal env-setter. CivBE's sandbox-VM creation calls THIS
+ * (not the public lua_setfenv), so the inject must happen here too or sibling
+ * VMs never see CivBEAccess.TryClaimInstall and all call SetInputHandler. */
+int proxy_hksi_lua_setfenv(lua_State *L, int idx) {
+    inject_globals_into_env(L, "hksi_lua_setfenv", idx);
+    return g_real_hksi_lua_setfenv ? g_real_hksi_lua_setfenv(L, idx) : 0;
 }
 
 /* ── Helpers: find EXE directory ────────────────────────────────────────────── */
@@ -839,6 +906,8 @@ static void load_real_dll(const char *dir) {
         "?lua_gettop@@YAHPAUlua_State@@@Z");
     g_real_lua_setfenv  = (PFN_lua_setfenv) GetProcAddress(g_hReal,
         "?lua_setfenv@@YAHPAUlua_State@@H@Z");
+    g_real_hksi_lua_setfenv = (PFN_lua_setfenv) GetProcAddress(g_hReal,
+        "?hksi_lua_setfenv@@YAHPAUlua_State@@H@Z");
     g_real_lua_getfield = (PFN_lua_getfield)GetProcAddress(g_hReal,
         "?lua_getfield@@YAXPAUlua_State@@HPBD@Z");
     g_real_lua_setfield = (PFN_lua_setfield)GetProcAddress(g_hReal,
@@ -853,11 +922,14 @@ static void load_real_dll(const char *dir) {
         "?lua_type@@YAHPAUlua_State@@H@Z");
     g_real_lua_settop     = (PFN_lua_settop)GetProcAddress(g_hReal,
         "?lua_settop@@YAXPAUlua_State@@H@Z");
+    g_real_lua_touserdata = (PFN_lua_touserdata)GetProcAddress(g_hReal,
+        "?lua_touserdata@@YAPAXPAUlua_State@@H@Z");
 
     log_ptr("[proxy] openlibs",     (void *)g_real_luaL_openlibs);
     log_ptr("[proxy] luaopen_base", (void *)g_real_luaopen_base);
     log_ptr("[proxy] register",     (void *)g_real_luaL_register);
     log_ptr("[proxy] lua_setfenv",  (void *)g_real_lua_setfenv);
+    log_ptr("[proxy] hksi_lua_setfenv", (void *)g_real_hksi_lua_setfenv);
     log_ptr("[proxy] lua_getfield", (void *)g_real_lua_getfield);
     log_ptr("[proxy] lua_setfield", (void *)g_real_lua_setfield);
     log_ptr("[proxy] lua_tonumber",   (void *)g_real_lua_tonumber);
@@ -865,12 +937,14 @@ static void load_real_dll(const char *dir) {
     log_ptr("[proxy] pushfstring",    (void *)g_real_lua_pushfstring);
     log_ptr("[proxy] lua_type",       (void *)g_real_lua_type);
     log_ptr("[proxy] lua_settop",     (void *)g_real_lua_settop);
+    log_ptr("[proxy] lua_touserdata", (void *)g_real_lua_touserdata);
 }
 
 /* Proxy intercept functions — referenced by proxy_stubs.asm */
 void proxy_luaL_openlibs(lua_State *L);
 int  proxy_luaopen_base(lua_State *L);
 int  proxy_lua_setfenv(lua_State *L, int idx);
+int  proxy_hksi_lua_setfenv(lua_State *L, int idx);
 
 /* Initialises the stub function-pointer table — defined in proxy_stubs.c */
 void proxy_init_stubs(void);

@@ -32,6 +32,15 @@ typedef struct {
     double      (*lua_tonumber)   (lua_State *L, int idx);
     const char *(*lua_pushfstring)(lua_State *L, const char *fmt, ...);
 
+    /* Used by TryClaimInstall to read & dedup the ContextPtr C++ pointer. */
+    void        (*lua_getfield)   (lua_State *L, int idx, const char *k);
+    int         (*lua_type)       (lua_State *L, int idx);
+    void        (*lua_settop)     (lua_State *L, int idx);
+    void       *(*lua_touserdata) (lua_State *L, int idx);
+
+    /* Diagnostic line writer (proxy_console.log etc.); may be NULL. */
+    void        (*log_write)      (const char *msg);
+
     /* Tolk speak path (may be NULL if Tolk.dll not found) */
     int  (*Tolk_Speak)   (const wchar_t *str, int interrupt);
     int  (*Tolk_IsLoaded)(void);

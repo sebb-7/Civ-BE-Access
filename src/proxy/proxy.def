@@ -684,7 +684,7 @@ EXPORTS
     "?lua_replace@@YAXPAUlua_State@@H@Z" = stub_682
     "?lua_resume@@YAHPAUlua_State@@H@Z" = stub_683
     "?lua_setallocf@@YAXPAUlua_State@@P6APAXPAX1II@Z1@Z" = stub_684
-    "?lua_setfenv@@YAHPAUlua_State@@H@Z" = stub_685
+    "?lua_setfenv@@YAHPAUlua_State@@H@Z" = proxy_lua_setfenv
     "?lua_setfield@@YAXPAUlua_State@@HPBD@Z" = stub_686
     "?lua_sethook@@YAHPAUlua_State@@P6AX0PAUlua_Debug@@@ZHH@Z" = stub_687
     "?lua_setlocal@@YAPBDPAUlua_State@@PAUlua_Debug@@H@Z" = stub_688

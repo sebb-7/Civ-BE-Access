@@ -25,6 +25,7 @@ INTERCEPTS = {
     "?luaL_openlibs@@YAXPAUlua_State@@@Z": "_proxy_luaL_openlibs",
     "?luaopen_base@@YAHPAUlua_State@@@Z":   "_proxy_luaopen_base",
     "?lua_setfenv@@YAHPAUlua_State@@H@Z":   "_proxy_lua_setfenv",
+    "?hksi_lua_setfenv@@YAHPAUlua_State@@H@Z": "_proxy_hksi_lua_setfenv",
 }
 
 exports = [line.strip() for line in EXPORTS_FILE.read_text(encoding="utf-8").splitlines() if line.strip()]

@@ -2862,758 +2862,753 @@ PUBLIC ?hksi_lua_resume@@YAHPAUlua_State@@H@Z
 ?hksi_lua_setallocf@@YAXPAUlua_State@@P6APAXPAX1II@Z1@Z ENDP
 PUBLIC ?hksi_lua_setallocf@@YAXPAUlua_State@@P6APAXPAX1II@Z1@Z
 
-?hksi_lua_setfenv@@YAHPAUlua_State@@H@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2284]
-?hksi_lua_setfenv@@YAHPAUlua_State@@H@Z ENDP
-PUBLIC ?hksi_lua_setfenv@@YAHPAUlua_State@@H@Z
-
 ?hksi_lua_setfield@@YAXPAUlua_State@@HPBD@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2288]
+    jmp DWORD PTR [_fp_table + 2284]
 ?hksi_lua_setfield@@YAXPAUlua_State@@HPBD@Z ENDP
 PUBLIC ?hksi_lua_setfield@@YAXPAUlua_State@@HPBD@Z
 
 ?hksi_lua_sethook@@YAHPAUlua_State@@P6AX0PAUlua_Debug@@@ZHH@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2292]
+    jmp DWORD PTR [_fp_table + 2288]
 ?hksi_lua_sethook@@YAHPAUlua_State@@P6AX0PAUlua_Debug@@@ZHH@Z ENDP
 PUBLIC ?hksi_lua_sethook@@YAHPAUlua_State@@P6AX0PAUlua_Debug@@@ZHH@Z
 
 ?hksi_lua_setlocal@@YAPBDPAUlua_State@@PAUlua_Debug@@H@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2296]
+    jmp DWORD PTR [_fp_table + 2292]
 ?hksi_lua_setlocal@@YAPBDPAUlua_State@@PAUlua_Debug@@H@Z ENDP
 PUBLIC ?hksi_lua_setlocal@@YAPBDPAUlua_State@@PAUlua_Debug@@H@Z
 
 ?hksi_lua_setmetatable@@YAHPAUlua_State@@H@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2300]
+    jmp DWORD PTR [_fp_table + 2296]
 ?hksi_lua_setmetatable@@YAHPAUlua_State@@H@Z ENDP
 PUBLIC ?hksi_lua_setmetatable@@YAHPAUlua_State@@H@Z
 
 ?hksi_lua_settop@@YAXPAUlua_State@@H@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2304]
+    jmp DWORD PTR [_fp_table + 2300]
 ?hksi_lua_settop@@YAXPAUlua_State@@H@Z ENDP
 PUBLIC ?hksi_lua_settop@@YAXPAUlua_State@@H@Z
 
 ?hksi_lua_setupvalue@@YAPBDPAUlua_State@@HH@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2308]
+    jmp DWORD PTR [_fp_table + 2304]
 ?hksi_lua_setupvalue@@YAPBDPAUlua_State@@HH@Z ENDP
 PUBLIC ?hksi_lua_setupvalue@@YAPBDPAUlua_State@@HH@Z
 
 ?hksi_lua_toboolean@@YAHPAUlua_State@@H@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2312]
+    jmp DWORD PTR [_fp_table + 2308]
 ?hksi_lua_toboolean@@YAHPAUlua_State@@H@Z ENDP
 PUBLIC ?hksi_lua_toboolean@@YAHPAUlua_State@@H@Z
 
 ?hksi_lua_tocfunction@@YAP6AHPAUlua_State@@@Z0H@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2316]
+    jmp DWORD PTR [_fp_table + 2312]
 ?hksi_lua_tocfunction@@YAP6AHPAUlua_State@@@Z0H@Z ENDP
 PUBLIC ?hksi_lua_tocfunction@@YAP6AHPAUlua_State@@@Z0H@Z
 
 ?hksi_lua_tointeger@@YAHPAUlua_State@@H@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2320]
+    jmp DWORD PTR [_fp_table + 2316]
 ?hksi_lua_tointeger@@YAHPAUlua_State@@H@Z ENDP
 PUBLIC ?hksi_lua_tointeger@@YAHPAUlua_State@@H@Z
 
 ?hksi_lua_tolstring@@YAPBDPAUlua_State@@HPAI@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2324]
+    jmp DWORD PTR [_fp_table + 2320]
 ?hksi_lua_tolstring@@YAPBDPAUlua_State@@HPAI@Z ENDP
 PUBLIC ?hksi_lua_tolstring@@YAPBDPAUlua_State@@HPAI@Z
 
 ?hksi_lua_tonumber@@YANPAUlua_State@@H@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2328]
+    jmp DWORD PTR [_fp_table + 2324]
 ?hksi_lua_tonumber@@YANPAUlua_State@@H@Z ENDP
 PUBLIC ?hksi_lua_tonumber@@YANPAUlua_State@@H@Z
 
 ?hksi_lua_topointer@@YAPBXPAUlua_State@@H@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2332]
+    jmp DWORD PTR [_fp_table + 2328]
 ?hksi_lua_topointer@@YAPBXPAUlua_State@@H@Z ENDP
 PUBLIC ?hksi_lua_topointer@@YAPBXPAUlua_State@@H@Z
 
 ?hksi_lua_tothread@@YAPAUlua_State@@PAU1@H@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2336]
+    jmp DWORD PTR [_fp_table + 2332]
 ?hksi_lua_tothread@@YAPAUlua_State@@PAU1@H@Z ENDP
 PUBLIC ?hksi_lua_tothread@@YAPAUlua_State@@PAU1@H@Z
 
 ?hksi_lua_touserdata@@YAPAXPAUlua_State@@H@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2340]
+    jmp DWORD PTR [_fp_table + 2336]
 ?hksi_lua_touserdata@@YAPAXPAUlua_State@@H@Z ENDP
 PUBLIC ?hksi_lua_touserdata@@YAPAXPAUlua_State@@H@Z
 
 ?hksi_lua_type@@YAHPAUlua_State@@H@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2344]
+    jmp DWORD PTR [_fp_table + 2340]
 ?hksi_lua_type@@YAHPAUlua_State@@H@Z ENDP
 PUBLIC ?hksi_lua_type@@YAHPAUlua_State@@H@Z
 
 ?hksi_lua_typename@@YAPBDPAUlua_State@@H@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2348]
+    jmp DWORD PTR [_fp_table + 2344]
 ?hksi_lua_typename@@YAPBDPAUlua_State@@H@Z ENDP
 PUBLIC ?hksi_lua_typename@@YAPBDPAUlua_State@@H@Z
 
 ?hksi_lua_yield@@YAHPAUlua_State@@H@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2352]
+    jmp DWORD PTR [_fp_table + 2348]
 ?hksi_lua_yield@@YAHPAUlua_State@@H@Z ENDP
 PUBLIC ?hksi_lua_yield@@YAHPAUlua_State@@H@Z
 
 ?internHashed@StringTable@hks@@QAEPAVInternString@2@PAUlua_State@@PBDII@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2356]
+    jmp DWORD PTR [_fp_table + 2352]
 ?internHashed@StringTable@hks@@QAEPAVInternString@2@PAUlua_State@@PBDII@Z ENDP
 PUBLIC ?internHashed@StringTable@hks@@QAEPAVInternString@2@PAUlua_State@@PBDII@Z
 
 ?isEmitStruct@HksCompilerSettings@@QBEHXZ PROC NEAR
-    jmp DWORD PTR [_fp_table + 2360]
+    jmp DWORD PTR [_fp_table + 2356]
 ?isEmitStruct@HksCompilerSettings@@QBEHXZ ENDP
 PUBLIC ?isEmitStruct@HksCompilerSettings@@QBEHXZ
 
 ?isGlobalMemoization@HksCompilerSettings@@QBEHXZ PROC NEAR
-    jmp DWORD PTR [_fp_table + 2364]
+    jmp DWORD PTR [_fp_table + 2360]
 ?isGlobalMemoization@HksCompilerSettings@@QBEHXZ ENDP
 PUBLIC ?isGlobalMemoization@HksCompilerSettings@@QBEHXZ
 
 ?luaI_openlib@@YAXPAUlua_State@@PBDPBUluaL_Reg@@H@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2368]
+    jmp DWORD PTR [_fp_table + 2364]
 ?luaI_openlib@@YAXPAUlua_State@@PBDPBUluaL_Reg@@H@Z ENDP
 PUBLIC ?luaI_openlib@@YAXPAUlua_State@@PBDPBUluaL_Reg@@H@Z
 
 ?luaL_addchar@@YAXPAUluaL_Buffer@@D@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2372]
+    jmp DWORD PTR [_fp_table + 2368]
 ?luaL_addchar@@YAXPAUluaL_Buffer@@D@Z ENDP
 PUBLIC ?luaL_addchar@@YAXPAUluaL_Buffer@@D@Z
 
 ?luaL_addlstring@@YAXPAUluaL_Buffer@@PBDI@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2376]
+    jmp DWORD PTR [_fp_table + 2372]
 ?luaL_addlstring@@YAXPAUluaL_Buffer@@PBDI@Z ENDP
 PUBLIC ?luaL_addlstring@@YAXPAUluaL_Buffer@@PBDI@Z
 
 ?luaL_addsize@@YAXPAUluaL_Buffer@@I@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2380]
+    jmp DWORD PTR [_fp_table + 2376]
 ?luaL_addsize@@YAXPAUluaL_Buffer@@I@Z ENDP
 PUBLIC ?luaL_addsize@@YAXPAUluaL_Buffer@@I@Z
 
 ?luaL_addstring@@YAXPAUluaL_Buffer@@PBD@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2384]
+    jmp DWORD PTR [_fp_table + 2380]
 ?luaL_addstring@@YAXPAUluaL_Buffer@@PBD@Z ENDP
 PUBLIC ?luaL_addstring@@YAXPAUluaL_Buffer@@PBD@Z
 
 ?luaL_addvalue@@YAXPAUluaL_Buffer@@@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2388]
+    jmp DWORD PTR [_fp_table + 2384]
 ?luaL_addvalue@@YAXPAUluaL_Buffer@@@Z ENDP
 PUBLIC ?luaL_addvalue@@YAXPAUluaL_Buffer@@@Z
 
 ?luaL_argcheck@@YAXPAUlua_State@@HHPBD@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2392]
+    jmp DWORD PTR [_fp_table + 2388]
 ?luaL_argcheck@@YAXPAUlua_State@@HHPBD@Z ENDP
 PUBLIC ?luaL_argcheck@@YAXPAUlua_State@@HHPBD@Z
 
 ?luaL_argerror@@YAHPAUlua_State@@HPBD@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2396]
+    jmp DWORD PTR [_fp_table + 2392]
 ?luaL_argerror@@YAHPAUlua_State@@HPBD@Z ENDP
 PUBLIC ?luaL_argerror@@YAHPAUlua_State@@HPBD@Z
 
 ?luaL_buffinit@@YAXPAUlua_State@@PAUluaL_Buffer@@@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2400]
+    jmp DWORD PTR [_fp_table + 2396]
 ?luaL_buffinit@@YAXPAUlua_State@@PAUluaL_Buffer@@@Z ENDP
 PUBLIC ?luaL_buffinit@@YAXPAUlua_State@@PAUluaL_Buffer@@@Z
 
 ?luaL_callmeta@@YAHPAUlua_State@@HPBD@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2404]
+    jmp DWORD PTR [_fp_table + 2400]
 ?luaL_callmeta@@YAHPAUlua_State@@HPBD@Z ENDP
 PUBLIC ?luaL_callmeta@@YAHPAUlua_State@@HPBD@Z
 
 ?luaL_checkany@@YAXPAUlua_State@@H@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2408]
+    jmp DWORD PTR [_fp_table + 2404]
 ?luaL_checkany@@YAXPAUlua_State@@H@Z ENDP
 PUBLIC ?luaL_checkany@@YAXPAUlua_State@@H@Z
 
 ?luaL_checkinteger@@YAHPAUlua_State@@H@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2412]
+    jmp DWORD PTR [_fp_table + 2408]
 ?luaL_checkinteger@@YAHPAUlua_State@@H@Z ENDP
 PUBLIC ?luaL_checkinteger@@YAHPAUlua_State@@H@Z
 
 ?luaL_checklstring@@YAPBDPAUlua_State@@HPAI@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2416]
+    jmp DWORD PTR [_fp_table + 2412]
 ?luaL_checklstring@@YAPBDPAUlua_State@@HPAI@Z ENDP
 PUBLIC ?luaL_checklstring@@YAPBDPAUlua_State@@HPAI@Z
 
 ?luaL_checknumber@@YANPAUlua_State@@H@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2420]
+    jmp DWORD PTR [_fp_table + 2416]
 ?luaL_checknumber@@YANPAUlua_State@@H@Z ENDP
 PUBLIC ?luaL_checknumber@@YANPAUlua_State@@H@Z
 
 ?luaL_checkoption@@YAHPAUlua_State@@HPBDQBQBD@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2424]
+    jmp DWORD PTR [_fp_table + 2420]
 ?luaL_checkoption@@YAHPAUlua_State@@HPBDQBQBD@Z ENDP
 PUBLIC ?luaL_checkoption@@YAHPAUlua_State@@HPBDQBQBD@Z
 
 ?luaL_checkstack@@YAXPAUlua_State@@HPBD@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2428]
+    jmp DWORD PTR [_fp_table + 2424]
 ?luaL_checkstack@@YAXPAUlua_State@@HPBD@Z ENDP
 PUBLIC ?luaL_checkstack@@YAXPAUlua_State@@HPBD@Z
 
 ?luaL_checktype@@YAXPAUlua_State@@HH@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2432]
+    jmp DWORD PTR [_fp_table + 2428]
 ?luaL_checktype@@YAXPAUlua_State@@HH@Z ENDP
 PUBLIC ?luaL_checktype@@YAXPAUlua_State@@HH@Z
 
 ?luaL_checkudata@@YAPAXPAUlua_State@@HPBD@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2436]
+    jmp DWORD PTR [_fp_table + 2432]
 ?luaL_checkudata@@YAPAXPAUlua_State@@HPBD@Z ENDP
 PUBLIC ?luaL_checkudata@@YAPAXPAUlua_State@@HPBD@Z
 
 ?luaL_error@@YAHPAUlua_State@@PBDZZ PROC NEAR
-    jmp DWORD PTR [_fp_table + 2440]
+    jmp DWORD PTR [_fp_table + 2436]
 ?luaL_error@@YAHPAUlua_State@@PBDZZ ENDP
 PUBLIC ?luaL_error@@YAHPAUlua_State@@PBDZZ
 
 ?luaL_findtable@@YAPBDPAUlua_State@@HPBDH@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2444]
+    jmp DWORD PTR [_fp_table + 2440]
 ?luaL_findtable@@YAPBDPAUlua_State@@HPBDH@Z ENDP
 PUBLIC ?luaL_findtable@@YAPBDPAUlua_State@@HPBDH@Z
 
 ?luaL_getmetafield@@YAHPAUlua_State@@HPBD@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2448]
+    jmp DWORD PTR [_fp_table + 2444]
 ?luaL_getmetafield@@YAHPAUlua_State@@HPBD@Z ENDP
 PUBLIC ?luaL_getmetafield@@YAHPAUlua_State@@HPBD@Z
 
 ?luaL_getmetatable@@YAXPAUlua_State@@PBD@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2452]
+    jmp DWORD PTR [_fp_table + 2448]
 ?luaL_getmetatable@@YAXPAUlua_State@@PBD@Z ENDP
 PUBLIC ?luaL_getmetatable@@YAXPAUlua_State@@PBD@Z
 
 ?luaL_gsub@@YAPBDPAUlua_State@@PBD11@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2456]
+    jmp DWORD PTR [_fp_table + 2452]
 ?luaL_gsub@@YAPBDPAUlua_State@@PBD11@Z ENDP
 PUBLIC ?luaL_gsub@@YAPBDPAUlua_State@@PBD11@Z
 
 ?luaL_loadbuffer@@YAHPAUlua_State@@PBDI1@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2460]
+    jmp DWORD PTR [_fp_table + 2456]
 ?luaL_loadbuffer@@YAHPAUlua_State@@PBDI1@Z ENDP
 PUBLIC ?luaL_loadbuffer@@YAHPAUlua_State@@PBDI1@Z
 
 ?luaL_loadfile@@YAHPAUlua_State@@PBD@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2464]
+    jmp DWORD PTR [_fp_table + 2460]
 ?luaL_loadfile@@YAHPAUlua_State@@PBD@Z ENDP
 PUBLIC ?luaL_loadfile@@YAHPAUlua_State@@PBD@Z
 
 ?luaL_loadstring@@YAHPAUlua_State@@PBD@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2468]
+    jmp DWORD PTR [_fp_table + 2464]
 ?luaL_loadstring@@YAHPAUlua_State@@PBD@Z ENDP
 PUBLIC ?luaL_loadstring@@YAHPAUlua_State@@PBD@Z
 
 ?luaL_newmetatable@@YAHPAUlua_State@@PBD@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2472]
+    jmp DWORD PTR [_fp_table + 2468]
 ?luaL_newmetatable@@YAHPAUlua_State@@PBD@Z ENDP
 PUBLIC ?luaL_newmetatable@@YAHPAUlua_State@@PBD@Z
 
 ?luaL_newstate@@YAPAUlua_State@@XZ PROC NEAR
-    jmp DWORD PTR [_fp_table + 2476]
+    jmp DWORD PTR [_fp_table + 2472]
 ?luaL_newstate@@YAPAUlua_State@@XZ ENDP
 PUBLIC ?luaL_newstate@@YAPAUlua_State@@XZ
 
 ?luaL_optinteger@@YAHPAUlua_State@@HH@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2480]
+    jmp DWORD PTR [_fp_table + 2476]
 ?luaL_optinteger@@YAHPAUlua_State@@HH@Z ENDP
 PUBLIC ?luaL_optinteger@@YAHPAUlua_State@@HH@Z
 
 ?luaL_optlstring@@YAPBDPAUlua_State@@HPBDPAI@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2484]
+    jmp DWORD PTR [_fp_table + 2480]
 ?luaL_optlstring@@YAPBDPAUlua_State@@HPBDPAI@Z ENDP
 PUBLIC ?luaL_optlstring@@YAPBDPAUlua_State@@HPBDPAI@Z
 
 ?luaL_optnumber@@YANPAUlua_State@@HN@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2488]
+    jmp DWORD PTR [_fp_table + 2484]
 ?luaL_optnumber@@YANPAUlua_State@@HN@Z ENDP
 PUBLIC ?luaL_optnumber@@YANPAUlua_State@@HN@Z
 
 ?luaL_prepbuffer@@YAPADPAUluaL_Buffer@@@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2492]
+    jmp DWORD PTR [_fp_table + 2488]
 ?luaL_prepbuffer@@YAPADPAUluaL_Buffer@@@Z ENDP
 PUBLIC ?luaL_prepbuffer@@YAPADPAUluaL_Buffer@@@Z
 
 ?luaL_pushresult@@YAXPAUluaL_Buffer@@@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2496]
+    jmp DWORD PTR [_fp_table + 2492]
 ?luaL_pushresult@@YAXPAUluaL_Buffer@@@Z ENDP
 PUBLIC ?luaL_pushresult@@YAXPAUluaL_Buffer@@@Z
 
 ?luaL_ref@@YAHPAUlua_State@@H@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2500]
+    jmp DWORD PTR [_fp_table + 2496]
 ?luaL_ref@@YAHPAUlua_State@@H@Z ENDP
 PUBLIC ?luaL_ref@@YAHPAUlua_State@@H@Z
 
 ?luaL_register@@YAXPAUlua_State@@PBDPBUluaL_Reg@@@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2504]
+    jmp DWORD PTR [_fp_table + 2500]
 ?luaL_register@@YAXPAUlua_State@@PBDPBUluaL_Reg@@@Z ENDP
 PUBLIC ?luaL_register@@YAXPAUlua_State@@PBDPBUluaL_Reg@@@Z
 
 ?luaL_typename@@YAPBDPAUlua_State@@H@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2508]
+    jmp DWORD PTR [_fp_table + 2504]
 ?luaL_typename@@YAPBDPAUlua_State@@H@Z ENDP
 PUBLIC ?luaL_typename@@YAPBDPAUlua_State@@H@Z
 
 ?luaL_typerror@@YAHPAUlua_State@@HPBD@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2512]
+    jmp DWORD PTR [_fp_table + 2508]
 ?luaL_typerror@@YAHPAUlua_State@@HPBD@Z ENDP
 PUBLIC ?luaL_typerror@@YAHPAUlua_State@@HPBD@Z
 
 ?luaL_unref@@YAXPAUlua_State@@HH@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2516]
+    jmp DWORD PTR [_fp_table + 2512]
 ?luaL_unref@@YAXPAUlua_State@@HH@Z ENDP
 PUBLIC ?luaL_unref@@YAXPAUlua_State@@HH@Z
 
 ?luaL_where@@YAXPAUlua_State@@H@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2520]
+    jmp DWORD PTR [_fp_table + 2516]
 ?luaL_where@@YAXPAUlua_State@@H@Z ENDP
 PUBLIC ?luaL_where@@YAXPAUlua_State@@H@Z
 
 ?lua_atpanic@@YAP6AHPAUlua_State@@@Z0P6AH0@Z@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2524]
+    jmp DWORD PTR [_fp_table + 2520]
 ?lua_atpanic@@YAP6AHPAUlua_State@@@Z0P6AH0@Z@Z ENDP
 PUBLIC ?lua_atpanic@@YAP6AHPAUlua_State@@@Z0P6AH0@Z@Z
 
 ?lua_call@@YAXPAUlua_State@@HH@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2528]
+    jmp DWORD PTR [_fp_table + 2524]
 ?lua_call@@YAXPAUlua_State@@HH@Z ENDP
 PUBLIC ?lua_call@@YAXPAUlua_State@@HH@Z
 
 ?lua_close@@YAXPAUlua_State@@@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2532]
+    jmp DWORD PTR [_fp_table + 2528]
 ?lua_close@@YAXPAUlua_State@@@Z ENDP
 PUBLIC ?lua_close@@YAXPAUlua_State@@@Z
 
 ?lua_concat@@YAXPAUlua_State@@H@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2536]
+    jmp DWORD PTR [_fp_table + 2532]
 ?lua_concat@@YAXPAUlua_State@@H@Z ENDP
 PUBLIC ?lua_concat@@YAXPAUlua_State@@H@Z
 
 ?lua_cpcall@@YAHPAUlua_State@@P6AH0@ZPAX@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2540]
+    jmp DWORD PTR [_fp_table + 2536]
 ?lua_cpcall@@YAHPAUlua_State@@P6AH0@ZPAX@Z ENDP
 PUBLIC ?lua_cpcall@@YAHPAUlua_State@@P6AH0@ZPAX@Z
 
 ?lua_createtable@@YAXPAUlua_State@@HH@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2544]
+    jmp DWORD PTR [_fp_table + 2540]
 ?lua_createtable@@YAXPAUlua_State@@HH@Z ENDP
 PUBLIC ?lua_createtable@@YAXPAUlua_State@@HH@Z
 
 ?lua_dump@@YAHPAUlua_State@@P6AH0PBXIPAX@Z2@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2548]
+    jmp DWORD PTR [_fp_table + 2544]
 ?lua_dump@@YAHPAUlua_State@@P6AH0PBXIPAX@Z2@Z ENDP
 PUBLIC ?lua_dump@@YAHPAUlua_State@@P6AH0PBXIPAX@Z2@Z
 
 ?lua_equal@@YAHPAUlua_State@@HH@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2552]
+    jmp DWORD PTR [_fp_table + 2548]
 ?lua_equal@@YAHPAUlua_State@@HH@Z ENDP
 PUBLIC ?lua_equal@@YAHPAUlua_State@@HH@Z
 
 ?lua_error@@YAHPAUlua_State@@@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2556]
+    jmp DWORD PTR [_fp_table + 2552]
 ?lua_error@@YAHPAUlua_State@@@Z ENDP
 PUBLIC ?lua_error@@YAHPAUlua_State@@@Z
 
 ?lua_gc@@YAHPAUlua_State@@HH@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2560]
+    jmp DWORD PTR [_fp_table + 2556]
 ?lua_gc@@YAHPAUlua_State@@HH@Z ENDP
 PUBLIC ?lua_gc@@YAHPAUlua_State@@HH@Z
 
 ?lua_getallocf@@YAP6APAXPAX0II@ZPAUlua_State@@PAPAX@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2564]
+    jmp DWORD PTR [_fp_table + 2560]
 ?lua_getallocf@@YAP6APAXPAX0II@ZPAUlua_State@@PAPAX@Z ENDP
 PUBLIC ?lua_getallocf@@YAP6APAXPAX0II@ZPAUlua_State@@PAPAX@Z
 
 ?lua_getfenv@@YAXPAUlua_State@@H@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2568]
+    jmp DWORD PTR [_fp_table + 2564]
 ?lua_getfenv@@YAXPAUlua_State@@H@Z ENDP
 PUBLIC ?lua_getfenv@@YAXPAUlua_State@@H@Z
 
 ?lua_getfield@@YAXPAUlua_State@@HPBD@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2572]
+    jmp DWORD PTR [_fp_table + 2568]
 ?lua_getfield@@YAXPAUlua_State@@HPBD@Z ENDP
 PUBLIC ?lua_getfield@@YAXPAUlua_State@@HPBD@Z
 
 ?lua_gethook@@YAP6AXPAUlua_State@@PAUlua_Debug@@@Z0@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2576]
+    jmp DWORD PTR [_fp_table + 2572]
 ?lua_gethook@@YAP6AXPAUlua_State@@PAUlua_Debug@@@Z0@Z ENDP
 PUBLIC ?lua_gethook@@YAP6AXPAUlua_State@@PAUlua_Debug@@@Z0@Z
 
 ?lua_gethookcount@@YAHPAUlua_State@@@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2580]
+    jmp DWORD PTR [_fp_table + 2576]
 ?lua_gethookcount@@YAHPAUlua_State@@@Z ENDP
 PUBLIC ?lua_gethookcount@@YAHPAUlua_State@@@Z
 
 ?lua_gethookmask@@YAHPAUlua_State@@@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2584]
+    jmp DWORD PTR [_fp_table + 2580]
 ?lua_gethookmask@@YAHPAUlua_State@@@Z ENDP
 PUBLIC ?lua_gethookmask@@YAHPAUlua_State@@@Z
 
 ?lua_getinfo@@YAHPAUlua_State@@PBDPAUlua_Debug@@@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2588]
+    jmp DWORD PTR [_fp_table + 2584]
 ?lua_getinfo@@YAHPAUlua_State@@PBDPAUlua_Debug@@@Z ENDP
 PUBLIC ?lua_getinfo@@YAHPAUlua_State@@PBDPAUlua_Debug@@@Z
 
 ?lua_getlocal@@YAPBDPAUlua_State@@PAUlua_Debug@@H@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2592]
+    jmp DWORD PTR [_fp_table + 2588]
 ?lua_getlocal@@YAPBDPAUlua_State@@PAUlua_Debug@@H@Z ENDP
 PUBLIC ?lua_getlocal@@YAPBDPAUlua_State@@PAUlua_Debug@@H@Z
 
 ?lua_getmetatable@@YAHPAUlua_State@@H@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2596]
+    jmp DWORD PTR [_fp_table + 2592]
 ?lua_getmetatable@@YAHPAUlua_State@@H@Z ENDP
 PUBLIC ?lua_getmetatable@@YAHPAUlua_State@@H@Z
 
 ?lua_getstack@@YAHPAUlua_State@@HPAUlua_Debug@@@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2600]
+    jmp DWORD PTR [_fp_table + 2596]
 ?lua_getstack@@YAHPAUlua_State@@HPAUlua_Debug@@@Z ENDP
 PUBLIC ?lua_getstack@@YAHPAUlua_State@@HPAUlua_Debug@@@Z
 
 ?lua_gettable@@YAXPAUlua_State@@H@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2604]
+    jmp DWORD PTR [_fp_table + 2600]
 ?lua_gettable@@YAXPAUlua_State@@H@Z ENDP
 PUBLIC ?lua_gettable@@YAXPAUlua_State@@H@Z
 
 ?lua_gettop@@YAHPAUlua_State@@@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2608]
+    jmp DWORD PTR [_fp_table + 2604]
 ?lua_gettop@@YAHPAUlua_State@@@Z ENDP
 PUBLIC ?lua_gettop@@YAHPAUlua_State@@@Z
 
 ?lua_getupvalue@@YAPBDPAUlua_State@@HH@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2612]
+    jmp DWORD PTR [_fp_table + 2608]
 ?lua_getupvalue@@YAPBDPAUlua_State@@HH@Z ENDP
 PUBLIC ?lua_getupvalue@@YAPBDPAUlua_State@@HH@Z
 
 ?lua_insert@@YAXPAUlua_State@@H@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2616]
+    jmp DWORD PTR [_fp_table + 2612]
 ?lua_insert@@YAXPAUlua_State@@H@Z ENDP
 PUBLIC ?lua_insert@@YAXPAUlua_State@@H@Z
 
 ?lua_iscfunction@@YAHPAUlua_State@@H@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2620]
+    jmp DWORD PTR [_fp_table + 2616]
 ?lua_iscfunction@@YAHPAUlua_State@@H@Z ENDP
 PUBLIC ?lua_iscfunction@@YAHPAUlua_State@@H@Z
 
 ?lua_isnumber@@YAHPAUlua_State@@H@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2624]
+    jmp DWORD PTR [_fp_table + 2620]
 ?lua_isnumber@@YAHPAUlua_State@@H@Z ENDP
 PUBLIC ?lua_isnumber@@YAHPAUlua_State@@H@Z
 
 ?lua_isstring@@YAHPAUlua_State@@H@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2628]
+    jmp DWORD PTR [_fp_table + 2624]
 ?lua_isstring@@YAHPAUlua_State@@H@Z ENDP
 PUBLIC ?lua_isstring@@YAHPAUlua_State@@H@Z
 
 ?lua_isuserdata@@YAHPAUlua_State@@H@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2632]
+    jmp DWORD PTR [_fp_table + 2628]
 ?lua_isuserdata@@YAHPAUlua_State@@H@Z ENDP
 PUBLIC ?lua_isuserdata@@YAHPAUlua_State@@H@Z
 
 ?lua_lessthan@@YAHPAUlua_State@@HH@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2636]
+    jmp DWORD PTR [_fp_table + 2632]
 ?lua_lessthan@@YAHPAUlua_State@@HH@Z ENDP
 PUBLIC ?lua_lessthan@@YAHPAUlua_State@@HH@Z
 
 ?lua_load@@YAHPAUlua_State@@P6APBD0PAXPAI@Z1PBD@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2640]
+    jmp DWORD PTR [_fp_table + 2636]
 ?lua_load@@YAHPAUlua_State@@P6APBD0PAXPAI@Z1PBD@Z ENDP
 PUBLIC ?lua_load@@YAHPAUlua_State@@P6APBD0PAXPAI@Z1PBD@Z
 
 ?lua_newstate@@YAPAUlua_State@@P6APAXPAX0II@Z0@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2644]
+    jmp DWORD PTR [_fp_table + 2640]
 ?lua_newstate@@YAPAUlua_State@@P6APAXPAX0II@Z0@Z ENDP
 PUBLIC ?lua_newstate@@YAPAUlua_State@@P6APAXPAX0II@Z0@Z
 
 ?lua_newthread@@YAPAUlua_State@@PAU1@@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2648]
+    jmp DWORD PTR [_fp_table + 2644]
 ?lua_newthread@@YAPAUlua_State@@PAU1@@Z ENDP
 PUBLIC ?lua_newthread@@YAPAUlua_State@@PAU1@@Z
 
 ?lua_newuserdata@@YAPAXPAUlua_State@@I@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2652]
+    jmp DWORD PTR [_fp_table + 2648]
 ?lua_newuserdata@@YAPAXPAUlua_State@@I@Z ENDP
 PUBLIC ?lua_newuserdata@@YAPAXPAUlua_State@@I@Z
 
 ?lua_next@@YAHPAUlua_State@@H@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2656]
+    jmp DWORD PTR [_fp_table + 2652]
 ?lua_next@@YAHPAUlua_State@@H@Z ENDP
 PUBLIC ?lua_next@@YAHPAUlua_State@@H@Z
 
 ?lua_objlen@@YAIPAUlua_State@@H@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2660]
+    jmp DWORD PTR [_fp_table + 2656]
 ?lua_objlen@@YAIPAUlua_State@@H@Z ENDP
 PUBLIC ?lua_objlen@@YAIPAUlua_State@@H@Z
 
 ?lua_pcall@@YAHPAUlua_State@@HHH@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2664]
+    jmp DWORD PTR [_fp_table + 2660]
 ?lua_pcall@@YAHPAUlua_State@@HHH@Z ENDP
 PUBLIC ?lua_pcall@@YAHPAUlua_State@@HHH@Z
 
 ?lua_pushfstring@@YAPBDPAUlua_State@@PBDZZ PROC NEAR
-    jmp DWORD PTR [_fp_table + 2668]
+    jmp DWORD PTR [_fp_table + 2664]
 ?lua_pushfstring@@YAPBDPAUlua_State@@PBDZZ ENDP
 PUBLIC ?lua_pushfstring@@YAPBDPAUlua_State@@PBDZZ
 
 ?lua_pushinteger@@YAXPAUlua_State@@H@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2672]
+    jmp DWORD PTR [_fp_table + 2668]
 ?lua_pushinteger@@YAXPAUlua_State@@H@Z ENDP
 PUBLIC ?lua_pushinteger@@YAXPAUlua_State@@H@Z
 
 ?lua_pushlightuserdata@@YAXPAUlua_State@@PAX@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2676]
+    jmp DWORD PTR [_fp_table + 2672]
 ?lua_pushlightuserdata@@YAXPAUlua_State@@PAX@Z ENDP
 PUBLIC ?lua_pushlightuserdata@@YAXPAUlua_State@@PAX@Z
 
 ?lua_pushnil@@YAXPAUlua_State@@@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2680]
+    jmp DWORD PTR [_fp_table + 2676]
 ?lua_pushnil@@YAXPAUlua_State@@@Z ENDP
 PUBLIC ?lua_pushnil@@YAXPAUlua_State@@@Z
 
 ?lua_pushnumber@@YAXPAUlua_State@@N@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2684]
+    jmp DWORD PTR [_fp_table + 2680]
 ?lua_pushnumber@@YAXPAUlua_State@@N@Z ENDP
 PUBLIC ?lua_pushnumber@@YAXPAUlua_State@@N@Z
 
 ?lua_pushthread@@YAHPAUlua_State@@@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2688]
+    jmp DWORD PTR [_fp_table + 2684]
 ?lua_pushthread@@YAHPAUlua_State@@@Z ENDP
 PUBLIC ?lua_pushthread@@YAHPAUlua_State@@@Z
 
 ?lua_pushvalue@@YAXPAUlua_State@@H@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2692]
+    jmp DWORD PTR [_fp_table + 2688]
 ?lua_pushvalue@@YAXPAUlua_State@@H@Z ENDP
 PUBLIC ?lua_pushvalue@@YAXPAUlua_State@@H@Z
 
 ?lua_pushvfstring@@YAPBDPAUlua_State@@PBDPAD@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2696]
+    jmp DWORD PTR [_fp_table + 2692]
 ?lua_pushvfstring@@YAPBDPAUlua_State@@PBDPAD@Z ENDP
 PUBLIC ?lua_pushvfstring@@YAPBDPAUlua_State@@PBDPAD@Z
 
 ?lua_rawequal@@YAHPAUlua_State@@HH@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2700]
+    jmp DWORD PTR [_fp_table + 2696]
 ?lua_rawequal@@YAHPAUlua_State@@HH@Z ENDP
 PUBLIC ?lua_rawequal@@YAHPAUlua_State@@HH@Z
 
 ?lua_rawget@@YAXPAUlua_State@@H@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2704]
+    jmp DWORD PTR [_fp_table + 2700]
 ?lua_rawget@@YAXPAUlua_State@@H@Z ENDP
 PUBLIC ?lua_rawget@@YAXPAUlua_State@@H@Z
 
 ?lua_rawgeti@@YAXPAUlua_State@@HH@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2708]
+    jmp DWORD PTR [_fp_table + 2704]
 ?lua_rawgeti@@YAXPAUlua_State@@HH@Z ENDP
 PUBLIC ?lua_rawgeti@@YAXPAUlua_State@@HH@Z
 
 ?lua_rawset@@YAXPAUlua_State@@H@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2712]
+    jmp DWORD PTR [_fp_table + 2708]
 ?lua_rawset@@YAXPAUlua_State@@H@Z ENDP
 PUBLIC ?lua_rawset@@YAXPAUlua_State@@H@Z
 
 ?lua_rawseti@@YAXPAUlua_State@@HH@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2716]
+    jmp DWORD PTR [_fp_table + 2712]
 ?lua_rawseti@@YAXPAUlua_State@@HH@Z ENDP
 PUBLIC ?lua_rawseti@@YAXPAUlua_State@@HH@Z
 
 ?lua_remove@@YAXPAUlua_State@@H@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2720]
+    jmp DWORD PTR [_fp_table + 2716]
 ?lua_remove@@YAXPAUlua_State@@H@Z ENDP
 PUBLIC ?lua_remove@@YAXPAUlua_State@@H@Z
 
 ?lua_replace@@YAXPAUlua_State@@H@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2724]
+    jmp DWORD PTR [_fp_table + 2720]
 ?lua_replace@@YAXPAUlua_State@@H@Z ENDP
 PUBLIC ?lua_replace@@YAXPAUlua_State@@H@Z
 
 ?lua_resume@@YAHPAUlua_State@@H@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2728]
+    jmp DWORD PTR [_fp_table + 2724]
 ?lua_resume@@YAHPAUlua_State@@H@Z ENDP
 PUBLIC ?lua_resume@@YAHPAUlua_State@@H@Z
 
 ?lua_setallocf@@YAXPAUlua_State@@P6APAXPAX1II@Z1@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2732]
+    jmp DWORD PTR [_fp_table + 2728]
 ?lua_setallocf@@YAXPAUlua_State@@P6APAXPAX1II@Z1@Z ENDP
 PUBLIC ?lua_setallocf@@YAXPAUlua_State@@P6APAXPAX1II@Z1@Z
 
 ?lua_setfield@@YAXPAUlua_State@@HPBD@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2736]
+    jmp DWORD PTR [_fp_table + 2732]
 ?lua_setfield@@YAXPAUlua_State@@HPBD@Z ENDP
 PUBLIC ?lua_setfield@@YAXPAUlua_State@@HPBD@Z
 
 ?lua_sethook@@YAHPAUlua_State@@P6AX0PAUlua_Debug@@@ZHH@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2740]
+    jmp DWORD PTR [_fp_table + 2736]
 ?lua_sethook@@YAHPAUlua_State@@P6AX0PAUlua_Debug@@@ZHH@Z ENDP
 PUBLIC ?lua_sethook@@YAHPAUlua_State@@P6AX0PAUlua_Debug@@@ZHH@Z
 
 ?lua_setlocal@@YAPBDPAUlua_State@@PAUlua_Debug@@H@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2744]
+    jmp DWORD PTR [_fp_table + 2740]
 ?lua_setlocal@@YAPBDPAUlua_State@@PAUlua_Debug@@H@Z ENDP
 PUBLIC ?lua_setlocal@@YAPBDPAUlua_State@@PAUlua_Debug@@H@Z
 
 ?lua_setmetatable@@YAHPAUlua_State@@H@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2748]
+    jmp DWORD PTR [_fp_table + 2744]
 ?lua_setmetatable@@YAHPAUlua_State@@H@Z ENDP
 PUBLIC ?lua_setmetatable@@YAHPAUlua_State@@H@Z
 
 ?lua_settop@@YAXPAUlua_State@@H@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2752]
+    jmp DWORD PTR [_fp_table + 2748]
 ?lua_settop@@YAXPAUlua_State@@H@Z ENDP
 PUBLIC ?lua_settop@@YAXPAUlua_State@@H@Z
 
 ?lua_setupvalue@@YAPBDPAUlua_State@@HH@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2756]
+    jmp DWORD PTR [_fp_table + 2752]
 ?lua_setupvalue@@YAPBDPAUlua_State@@HH@Z ENDP
 PUBLIC ?lua_setupvalue@@YAPBDPAUlua_State@@HH@Z
 
 ?lua_toboolean@@YA_NPAUlua_State@@H@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2760]
+    jmp DWORD PTR [_fp_table + 2756]
 ?lua_toboolean@@YA_NPAUlua_State@@H@Z ENDP
 PUBLIC ?lua_toboolean@@YA_NPAUlua_State@@H@Z
 
 ?lua_tocfunction@@YAP6AHPAUlua_State@@@Z0H@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2764]
+    jmp DWORD PTR [_fp_table + 2760]
 ?lua_tocfunction@@YAP6AHPAUlua_State@@@Z0H@Z ENDP
 PUBLIC ?lua_tocfunction@@YAP6AHPAUlua_State@@@Z0H@Z
 
 ?lua_tointeger@@YAHPAUlua_State@@H@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2768]
+    jmp DWORD PTR [_fp_table + 2764]
 ?lua_tointeger@@YAHPAUlua_State@@H@Z ENDP
 PUBLIC ?lua_tointeger@@YAHPAUlua_State@@H@Z
 
 ?lua_tolstring@@YAPBDPAUlua_State@@HPAI@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2772]
+    jmp DWORD PTR [_fp_table + 2768]
 ?lua_tolstring@@YAPBDPAUlua_State@@HPAI@Z ENDP
 PUBLIC ?lua_tolstring@@YAPBDPAUlua_State@@HPAI@Z
 
 ?lua_tonumber@@YANPAUlua_State@@H@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2776]
+    jmp DWORD PTR [_fp_table + 2772]
 ?lua_tonumber@@YANPAUlua_State@@H@Z ENDP
 PUBLIC ?lua_tonumber@@YANPAUlua_State@@H@Z
 
 ?lua_topointer@@YAPBXPAUlua_State@@H@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2780]
+    jmp DWORD PTR [_fp_table + 2776]
 ?lua_topointer@@YAPBXPAUlua_State@@H@Z ENDP
 PUBLIC ?lua_topointer@@YAPBXPAUlua_State@@H@Z
 
 ?lua_tothread@@YAPAUlua_State@@PAU1@H@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2784]
+    jmp DWORD PTR [_fp_table + 2780]
 ?lua_tothread@@YAPAUlua_State@@PAU1@H@Z ENDP
 PUBLIC ?lua_tothread@@YAPAUlua_State@@PAU1@H@Z
 
 ?lua_touserdata@@YAPAXPAUlua_State@@H@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2788]
+    jmp DWORD PTR [_fp_table + 2784]
 ?lua_touserdata@@YAPAXPAUlua_State@@H@Z ENDP
 PUBLIC ?lua_touserdata@@YAPAXPAUlua_State@@H@Z
 
 ?lua_type@@YAHPAUlua_State@@H@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2792]
+    jmp DWORD PTR [_fp_table + 2788]
 ?lua_type@@YAHPAUlua_State@@H@Z ENDP
 PUBLIC ?lua_type@@YAHPAUlua_State@@H@Z
 
 ?lua_typename@@YAPBDPAUlua_State@@H@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2796]
+    jmp DWORD PTR [_fp_table + 2792]
 ?lua_typename@@YAPBDPAUlua_State@@H@Z ENDP
 PUBLIC ?lua_typename@@YAPBDPAUlua_State@@H@Z
 
 ?lua_yield@@YAHPAUlua_State@@H@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2800]
+    jmp DWORD PTR [_fp_table + 2796]
 ?lua_yield@@YAHPAUlua_State@@H@Z ENDP
 PUBLIC ?lua_yield@@YAHPAUlua_State@@H@Z
 
 ?luaopen_coroutine@@YAHPAUlua_State@@@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2804]
+    jmp DWORD PTR [_fp_table + 2800]
 ?luaopen_coroutine@@YAHPAUlua_State@@@Z ENDP
 PUBLIC ?luaopen_coroutine@@YAHPAUlua_State@@@Z
 
 ?luaopen_debug@@YAHPAUlua_State@@@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2808]
+    jmp DWORD PTR [_fp_table + 2804]
 ?luaopen_debug@@YAHPAUlua_State@@@Z ENDP
 PUBLIC ?luaopen_debug@@YAHPAUlua_State@@@Z
 
 ?luaopen_hks@@YAHPAUlua_State@@@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2812]
+    jmp DWORD PTR [_fp_table + 2808]
 ?luaopen_hks@@YAHPAUlua_State@@@Z ENDP
 PUBLIC ?luaopen_hks@@YAHPAUlua_State@@@Z
 
 ?luaopen_io@@YAHPAUlua_State@@@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2816]
+    jmp DWORD PTR [_fp_table + 2812]
 ?luaopen_io@@YAHPAUlua_State@@@Z ENDP
 PUBLIC ?luaopen_io@@YAHPAUlua_State@@@Z
 
 ?luaopen_math@@YAHPAUlua_State@@@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2820]
+    jmp DWORD PTR [_fp_table + 2816]
 ?luaopen_math@@YAHPAUlua_State@@@Z ENDP
 PUBLIC ?luaopen_math@@YAHPAUlua_State@@@Z
 
 ?luaopen_os@@YAHPAUlua_State@@@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2824]
+    jmp DWORD PTR [_fp_table + 2820]
 ?luaopen_os@@YAHPAUlua_State@@@Z ENDP
 PUBLIC ?luaopen_os@@YAHPAUlua_State@@@Z
 
 ?luaopen_package@@YAHPAUlua_State@@@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2828]
+    jmp DWORD PTR [_fp_table + 2824]
 ?luaopen_package@@YAHPAUlua_State@@@Z ENDP
 PUBLIC ?luaopen_package@@YAHPAUlua_State@@@Z
 
 ?luaopen_profile@@YAHPAUlua_State@@@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2832]
+    jmp DWORD PTR [_fp_table + 2828]
 ?luaopen_profile@@YAHPAUlua_State@@@Z ENDP
 PUBLIC ?luaopen_profile@@YAHPAUlua_State@@@Z
 
 ?luaopen_serialize@@YAHPAUlua_State@@@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2836]
+    jmp DWORD PTR [_fp_table + 2832]
 ?luaopen_serialize@@YAHPAUlua_State@@@Z ENDP
 PUBLIC ?luaopen_serialize@@YAHPAUlua_State@@@Z
 
 ?luaopen_string@@YAHPAUlua_State@@@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2840]
+    jmp DWORD PTR [_fp_table + 2836]
 ?luaopen_string@@YAHPAUlua_State@@@Z ENDP
 PUBLIC ?luaopen_string@@YAHPAUlua_State@@@Z
 
 ?luaopen_struct@@YAHPAUlua_State@@@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2844]
+    jmp DWORD PTR [_fp_table + 2840]
 ?luaopen_struct@@YAHPAUlua_State@@@Z ENDP
 PUBLIC ?luaopen_struct@@YAHPAUlua_State@@@Z
 
 ?luaopen_table@@YAHPAUlua_State@@@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2848]
+    jmp DWORD PTR [_fp_table + 2844]
 ?luaopen_table@@YAHPAUlua_State@@@Z ENDP
 PUBLIC ?luaopen_table@@YAHPAUlua_State@@@Z
 
 ?run@HeapAssertions@hks@@AAEXXZ PROC NEAR
-    jmp DWORD PTR [_fp_table + 2852]
+    jmp DWORD PTR [_fp_table + 2848]
 ?run@HeapAssertions@hks@@AAEXXZ ENDP
 PUBLIC ?run@HeapAssertions@hks@@AAEXXZ
 
 ?setBytecodeSharingFormat@HksCompilerSettings@@QAEXW4BytecodeSharingFormat@1@@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2856]
+    jmp DWORD PTR [_fp_table + 2852]
 ?setBytecodeSharingFormat@HksCompilerSettings@@QAEXW4BytecodeSharingFormat@1@@Z ENDP
 PUBLIC ?setBytecodeSharingFormat@HksCompilerSettings@@QAEXW4BytecodeSharingFormat@1@@Z
 
 ?setDefaultCompilerSettings@HksStateSettings@@SAXUHksCompilerSettings@@@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2860]
+    jmp DWORD PTR [_fp_table + 2856]
 ?setDefaultCompilerSettings@HksStateSettings@@SAXUHksCompilerSettings@@@Z ENDP
 PUBLIC ?setDefaultCompilerSettings@HksStateSettings@@SAXUHksCompilerSettings@@@Z
 
 ?setEmitStruct@HksCompilerSettings@@QAEXH@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2864]
+    jmp DWORD PTR [_fp_table + 2860]
 ?setEmitStruct@HksCompilerSettings@@QAEXH@Z ENDP
 PUBLIC ?setEmitStruct@HksCompilerSettings@@QAEXH@Z
 
 ?setGlobalMemoization@HksCompilerSettings@@QAEXH@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2868]
+    jmp DWORD PTR [_fp_table + 2864]
 ?setGlobalMemoization@HksCompilerSettings@@QAEXH@Z ENDP
 PUBLIC ?setGlobalMemoization@HksCompilerSettings@@QAEXH@Z
 
 ?setIntLiteralsEnabled@HksCompilerSettings@@QAEXW4IntLiteralOptions@1@@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2872]
+    jmp DWORD PTR [_fp_table + 2868]
 ?setIntLiteralsEnabled@HksCompilerSettings@@QAEXW4IntLiteralOptions@1@@Z ENDP
 PUBLIC ?setIntLiteralsEnabled@HksCompilerSettings@@QAEXW4IntLiteralOptions@1@@Z
 
 ?setStrip@HksCompilerSettings@@QAEXPAPBD@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2876]
+    jmp DWORD PTR [_fp_table + 2872]
 ?setStrip@HksCompilerSettings@@QAEXPAPBD@Z ENDP
 PUBLIC ?setStrip@HksCompilerSettings@@QAEXPAPBD@Z
 
 ?vm_intern_inext@@YAHPAUlua_State@@@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2880]
+    jmp DWORD PTR [_fp_table + 2876]
 ?vm_intern_inext@@YAHPAUlua_State@@@Z ENDP
 PUBLIC ?vm_intern_inext@@YAHPAUlua_State@@@Z
 
 ?vm_intern_next@@YAHPAUlua_State@@@Z PROC NEAR
-    jmp DWORD PTR [_fp_table + 2884]
+    jmp DWORD PTR [_fp_table + 2880]
 ?vm_intern_next@@YAHPAUlua_State@@@Z ENDP
 PUBLIC ?vm_intern_next@@YAHPAUlua_State@@@Z
 
@@ -3634,5 +3629,11 @@ EXTERN _proxy_lua_setfenv:PROC
     jmp _proxy_lua_setfenv
 ?lua_setfenv@@YAHPAUlua_State@@H@Z ENDP
 PUBLIC ?lua_setfenv@@YAHPAUlua_State@@H@Z
+
+EXTERN _proxy_hksi_lua_setfenv:PROC
+?hksi_lua_setfenv@@YAHPAUlua_State@@H@Z PROC NEAR
+    jmp _proxy_hksi_lua_setfenv
+?hksi_lua_setfenv@@YAHPAUlua_State@@H@Z ENDP
+PUBLIC ?hksi_lua_setfenv@@YAHPAUlua_State@@H@Z
 
 END

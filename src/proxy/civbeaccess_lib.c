@@ -47,6 +47,27 @@ static int l_GetTickCount           (lua_State *L);
 static int l_PublishPlanetSetupKey  (lua_State *L);
 static int l_ConsumePlanetSetupKey  (lua_State *L);
 static int l_SpeakDirect     (lua_State *L);
+static int l_TryClaimInstall (lua_State *L);
+
+/* ── Process-global ContextPtr install guard ─────────────────────────────────
+ * CivBE pre-creates 3 Lua VMs per FrontEnd popup context; all 3 share one C++
+ * ContextPtr object. If all 3 call ContextPtr:SetInputHandler the UIManager
+ * input-preprocessor linked list gets corrupted → EXCEPTION_ACCESS_VIOLATION.
+ * TryClaimInstall() extracts the C++ pointer (same in every sibling VM) and
+ * returns true only for the FIRST VM that claims it for a given pointer.       */
+enum { CTX_INSTALL_CAP = 64 };
+static void            *g_installed_ctx[CTX_INSTALL_CAP];
+static int              g_installed_ctx_n = 0;
+static DWORD            g_last_claim_tick = 0;
+static CRITICAL_SECTION g_ctx_cs;
+static volatile LONG    g_ctx_cs_ready = 0;
+
+static void ctx_cs_enter(void) {
+    if (!InterlockedCompareExchange(&g_ctx_cs_ready, 1, 0))
+        InitializeCriticalSection(&g_ctx_cs);
+    EnterCriticalSection(&g_ctx_cs);
+}
+static void ctx_cs_leave(void) { LeaveCriticalSection(&g_ctx_cs); }
 
 /* Queue Win32 virtual-key codes from PreGameScreen (Lua A) → SelectPlanet (Lua B). */
 enum { PLANET_KEY_CAP = 32 };
@@ -323,6 +344,84 @@ static int l_SpeakDirect(lua_State *L)
     return 0;
 }
 
+/* Safely dereference the first machine word of a full-userdata block.
+ * Firaxis ForgeUI userdata holds the C++ object pointer at offset 0.
+ * Guarded so a malformed block can never fault the host process.              */
+static void *safe_deref_first_word(void *block)
+{
+    if (!block) return NULL;
+    /* IsBadReadPtr avoids a CRT SEH dependency in this /NODEFAULTLIB build. */
+    if (IsBadReadPtr(block, sizeof(void *))) return NULL;
+    return *(void **)block;
+}
+
+/* ── CivBEAccess.TryClaimInstall() → 1 (claim) | 0 (already claimed) ─────────
+ * Idempotency guard for ContextPtr:SetInputHandler across sibling Lua VMs.
+ *
+ * Layer 1 (preferred): extract the C++ pointer behind _G.ContextPtr.
+ *   light userdata → lua_touserdata IS the pointer.
+ *   full  userdata → dereference the data block's first word.
+ *   First VM to present a given pointer claims it; later VMs are rejected.
+ *
+ * Layer 2 (fallback, only when no pointer can be extracted): a 30 ms time
+ *   window. Sibling VMs fire within the same millisecond; sequential context
+ *   opens are seconds apart, so a tight window separates them safely.        */
+static int l_TryClaimInstall(lua_State *L)
+{
+    void *cpp_ptr = NULL;
+    int   typ     = -1;
+    int   claim   = 1;
+    int   i;
+    char  logbuf[96];
+
+#define _LUA_GLOBALSINDEX    (-10002)
+#define _LUA_TLIGHTUSERDATA  2
+#define _LUA_TUSERDATA       7
+
+    if (!g_cfg.lua_pushnumber) return 0;
+
+    /* Layer 1: pull the C++ pointer out of _G.ContextPtr. */
+    if (g_cfg.lua_getfield && g_cfg.lua_type && g_cfg.lua_settop
+        && g_cfg.lua_gettop && g_cfg.lua_touserdata) {
+        int base = g_cfg.lua_gettop(L);
+        g_cfg.lua_getfield(L, _LUA_GLOBALSINDEX, "ContextPtr");
+        typ = g_cfg.lua_type(L, -1);
+        if (typ == _LUA_TLIGHTUSERDATA) {
+            cpp_ptr = g_cfg.lua_touserdata(L, -1);
+        } else if (typ == _LUA_TUSERDATA) {
+            cpp_ptr = safe_deref_first_word(g_cfg.lua_touserdata(L, -1));
+        }
+        g_cfg.lua_settop(L, base);   /* restore stack */
+    }
+
+    ctx_cs_enter();
+    if (cpp_ptr != NULL) {
+        for (i = 0; i < g_installed_ctx_n; i++) {
+            if (g_installed_ctx[i] == cpp_ptr) { claim = 0; break; }
+        }
+        if (claim && g_installed_ctx_n < CTX_INSTALL_CAP) {
+            g_installed_ctx[g_installed_ctx_n++] = cpp_ptr;
+        }
+    } else {
+        /* Layer 2: time window. */
+        DWORD now = GetTickCount();
+        if (g_last_claim_tick != 0 && (now - g_last_claim_tick) < 30) {
+            claim = 0;
+        }
+        g_last_claim_tick = now;
+    }
+    ctx_cs_leave();
+
+    if (g_cfg.log_write) {
+        wsprintfA(logbuf, "[proxy] TryClaimInstall: type=%d ptr=0x%08lX claim=%d",
+                  typ, (unsigned long)cpp_ptr, claim);
+        g_cfg.log_write(logbuf);
+    }
+
+    g_cfg.lua_pushnumber(L, claim ? 1.0 : 0.0);
+    return 1;
+}
+
 static const civbe_Reg g_funcs[] = {
     { "GetVersion",            l_GetVersion            },
     { "IsProxyLoaded",         l_IsProxyLoaded         },
@@ -332,6 +431,7 @@ static const civbe_Reg g_funcs[] = {
     { "PublishPlanetSetupKey", l_PublishPlanetSetupKey },
     { "ConsumePlanetSetupKey", l_ConsumePlanetSetupKey },
     { "SpeakDirect",           l_SpeakDirect           },
+    { "TryClaimInstall",       l_TryClaimInstall       },
     { NULL, NULL }
 };
 
