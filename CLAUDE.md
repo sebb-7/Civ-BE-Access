@@ -430,6 +430,109 @@ All 8 calls now call the correct C++ API methods.
 
 ---
 
+## Critical Fixes (2026-05-28)
+
+### EXCEPTION_ACCESS_VIOLATION — HandlerStack.install() must be called at most once per context
+
+**Symptom:** EXCEPTION_ACCESS_VIOLATION at various heap addresses; call stack always terminates in `ForgeUI::ForgeUI_UIManager::AddInputPreProcessor` (= `ContextPtr:SetInputHandler`) with a long recursive chain of `ForgeUI::ButtonControl::SetTextureOffsetVal` above it, indicating a corrupted doubly-linked list of UI controls.
+
+**Root cause:** `ContextPtr:SetInputHandler` (= `AddInputPreProcessor`) traverses the Scaleform control tree's input-preprocessor linked list to remove the old handler before adding the new one. Calling it a **second time** from the same Lua context corrupts the linked-list pointers, because the removal step operates on a stale or partially-initialized node. Any subsequent traversal — including from the crash call itself — walks into freed or uninitialized memory.
+
+**Trigger pattern:** `HandlerStack.install()` was being called every time a popup re-opened:
+- `CivBEAccess_AdvisorsAccess.lua`: called `HandlerStack.install()` inside `AdvisorOpen()` → fires via `Events.AdvisorDisplayShow` every time the Advisors panel is shown
+- `CivBEAccess_CityViewAccess.lua`: called `HandlerStack.install()` inside `_onEnterCityScreen()` → fires via `Events.SerialEventEnterCityScreen` every time the city screen opens
+
+**Fix:** `HandlerStack.install()` is now idempotent — a local `_isInstalled` flag prevents any second call from reaching `ContextPtr:SetInputHandler`. Since `HandlerStack` is included fresh per Lua context (`if HandlerStack then return end` guard is per-VM), `_isInstalled` is context-local. The first call at safe timing (first show/first event) installs once; all subsequent calls are no-ops.
+
+**Rule:** `HandlerStack.install()` must only reach `ContextPtr:SetInputHandler` once per Lua context. Safe timing for the first call:
+- **Popup contexts with ShowHideHandler** (EconOverview, MilOverview, etc.): call inside ShowHideHandler on first `not isHide` — deferred until the popup is actually shown, not during file load.
+- **Popup contexts with no ShowHideHandler** (CityView, Advisors): call inside the first-show event (`SerialEventEnterCityScreen`, `AdvisorDisplayShow`) — also safe since the control tree is built before these events fire.
+- **Never at file-load time** in contexts where `ContextPtr:SetInputHandler` is already called at load time (InGame.lua line 345, CityView.lua line 284, Advisors.lua line 324, etc.) — a second call during the same load traversal corrupts the tree.
+
+### CityView: SerialEventEnterCityScreen.Add vs. wrapping OnEnterCityScreen global
+
+**Issue:** `CivBEAccess_CityViewAccess.lua` was wrapping the `OnEnterCityScreen` global function, but the city screen never announced on entry.
+
+**Root cause:** `CityView.lua` line 1949: `Events.SerialEventEnterCityScreen.Add(OnEnterCityScreen)` — this call captures the **function reference** at that point, not the global name. Reassigning the global `OnEnterCityScreen` afterwards (our wrapper) has no effect on the event — it still calls the original captured reference.
+
+**Fix:** Use `Events.SerialEventEnterCityScreen.Add(_onEnterCityScreen)` to register our own separate listener alongside the original. Both fire when the city screen opens.
+
+**General rule:** When a CivBE Lua file does `Events.SomeEvent.Add(globalFn)` during file load, wrapping `globalFn` in a DLC injection (which runs later) will NOT intercept the event. Always add a new listener with `.Add` instead.
+
+### InGame context: OnEnterCityScreen is also defined there (different Lua VM)
+
+`InGame.lua` line 368 also defines `OnEnterCityScreen()` — this one hides WorldView and shows the CityView control panel. It is NOT registered via the `SerialEventEnterCityScreen` event (the InGame VM subscribes separately). The CityView VM has its own `OnEnterCityScreen` registered at CityView.lua line 1930. These are in different Lua states and do not interfere.
+
+### Comprehensive InGame Screen Inventory (2026-05-28)
+
+All screens accessible from the InGame HUD, with popup types and accessibility module coverage:
+
+| Screen | Trigger | Popup Type | Acc. Module | Key nav |
+|--------|---------|-----------|-------------|---------|
+| Economic Overview | TopPanel energy icon / F2? | `BUTTONPOPUP_ECONOMIC_OVERVIEW` | `CivBEAccess_EconomicOverviewAccess` | ✓ |
+| Military Overview | DiploCorner menu | `BUTTONPOPUP_MILITARY_OVERVIEW` | `CivBEAccess_MilitaryOverviewAccess` | ✓ |
+| Tech Web | TopPanel science icon / F6? | `BUTTONPOPUP_TECH_TREE` | `CivBEAccess_TechTreeAccess` | ✓ |
+| Virtues | TopPanel culture icon | `BUTTONPOPUP_CHOOSEPOLICY` | `CivBEAccess_VirtuesPopupAccess` | ✓ |
+| Trade Route Overview | TopPanel trade icon | `BUTTONPOPUP_TRADE_ROUTE_OVERVIEW` | `CivBEAccess_TradeRouteOverviewAccess` | ✓ |
+| Diplomacy Overview / Summary | TopPanel diplo icon | `BUTTONPOPUP_DIPLOMACY_OVERVIEW` / `BUTTONPOPUP_DIPLOMACY_SUMMARY` | `CivBEAccess_DiplomacySummaryAccess` | ✓ |
+| Quest Log | DiploCorner menu | `BUTTONPOPUP_QUEST_LOG` | `CivBEAccess_QuestLogAccess` | ✓ |
+| Covert Ops | DiploCorner / button | (ShowHideHandler, no popup type) | `CivBEAccess_CovertOpsAccess` | ✓ |
+| Artifacts Overview | DiploCorner menu | `BUTTONPOPUP_ARTIFACTS_OVERVIEW` | `CivBEAccess_ArtifactsAccess` | ✓ |
+| Unit Upgrade | DiploCorner menu | `BUTTONPOPUP_UNIT_UPGRADE` | `CivBEAccess_UnitUpgradeAccess` | ✓ |
+| City View | Tile Enter → City screen menu item | `SerialEventEnterCityScreen` | `CivBEAccess_CityViewAccess` | ✓ (5 panels) |
+| Advisors Panel | Game fires at turn events | `Events.AdvisorDisplayShow` | `CivBEAccess_AdvisorsAccess` | ✓ |
+| Advisor Info Article | Advisor panel → concept link | `BUTTONPOPUP_ADVISOR_INFO` | `CivBEAccess_AdvisorInfoAccess` | ✓ |
+| Production Popup | City screen / city menu | `BUTTONPOPUP_CHOOSEPRODUCTION` | `CivBEAccess_ProductionPopupAccess` | ✓ |
+| Trade Route Popup | Unit action | (ChooseInternationalTradeRoute) | `CivBEAccess_TradeRouteAccess` | ✓ |
+| Diplomacy State | Leader portrait click | `LuaEvents.DiplomacyUI_StateChanged` | `CivBEAccess_DiplomacyStateAccess` | ✓ |
+| Game Menu | Escape key | `SerialEventShowInGameMenu` | `CivBEAccess_GameMenuAccess` | ✓ |
+| Tutorial Popup | Game events | `BUTTONPOPUP_TUTORIAL` | `CivBEAccess_TutorialAccess` | ✓ |
+| **Affinity Overview** | TopPanel affinity icons | `BUTTONPOPUP_AFFINITY_OVERVIEW` | ❌ **NOT COVERED** | — |
+| **Artifacts Library** | DiploCorner → Artifacts | `BUTTONPOPUP_ARTIFACTS_LIBRARY` | ❌ **NOT COVERED** | — |
+| Religion Overview | TopPanel faith icon | `BUTTONPOPUP_RELIGION_OVERVIEW` | ❌ NOT COVERED (unused in RT) | — |
+
+**F-key mappings:** The C++ engine fires `Events.SerialEventGameMessagePopup` with the appropriate popup type when F-keys are pressed. The Lua InGame.lua InputHandler only handles Escape and debug keys — all other shortcut keys are processed by C++. Actual F-key → popup mappings depend on the game's internal key configuration (not configurable from Lua).
+
+### AdvisorInfo article navigation: keyboard-only
+
+`CivBEAccess_AdvisorInfoAccess.lua` provides keyboard navigation (Up/Down to cycle slots, Enter to activate). Mouse clicks on concept links still work (mouse events bypass the Lua InputHandler). However, mouse navigation does **not** trigger speech — the player must use keyboard to have items announced. After a mouse click, press Ctrl+/ (slash) to re-read the current article.
+
+The related-concept activation uses `ConceptSelected(idx - 2)` where `idx` is 1-based slot number and related concepts start at slot 2. ConceptSelected is 0-based, so slot 2 → `ConceptSelected(0)` (first related concept). This is correct.
+
+---
+
+## Critical Fixes (2026-05-31)
+
+### EXCEPTION_ACCESS_VIOLATION on new game / Setup mode — proxy stub-table drift
+
+**Symptom:** Crash when starting a new game / entering Setup mode. Stack: `AddInputPreProcessor → ButtonControl::GetText → SetTextureOffsetVal` (deep recursion) `→ TextControl::PerspectiveRender → read of corrupted address` — i.e. a corrupted UI control tree, the same signature as the 2026-05-28 `SetInputHandler` double-install crash but from a different cause.
+
+**Root cause:** the proxy DLL forwards 725 HavokScript exports through a naked-JMP table (`fp_table` in `proxy_stubs.c`). `generate_stubs.py` **skips** every export listed in its `INTERCEPTS` set (`continue`), so each added intercept shifts all later `fp_table` indices down by one. The deployed binary had been built from a 3-intercept table (`fp_table[722]`); the source `INTERCEPTS` had since grown to 4 entries (`fp_table[721]`). Every forwarded call past the new intercept therefore jumped one slot off — into an adjacent real function — silently corrupting state (here, the UI control tree during Setup-screen construction).
+
+**Disproved theory:** the crash was first attributed to a sibling-VM `ContextPtr:SetInputHandler` double-install. An INSTALL_PROBE diagnostic showed `CivBEAccess`, `tolk`, and `TryClaimInstall` are **nil / never run in every Lua VM** (FrontEnd and InGame alike), ruling that out.
+
+**Fix:** rebuild with `build-proxy.ps1 -Regenerate` so `proxy_stubs.c`/`proxy.def` are regenerated from the current `INTERCEPTS` set and the table realigns.
+
+**Rule:** **Never add or remove an entry in `generate_stubs.py`'s `INTERCEPTS` set without rebuilding via `build-proxy.ps1 -Regenerate`.** A plain `build-proxy.ps1` reuses the stale generated stubs and silently drifts the forwarding table. Treat any "random" corruption crash after touching intercepts as table drift until proven otherwise.
+
+### Announcements stomping each other — proxy monitor ignored the interrupt hint
+
+**Symptom:** In a burst of announcements only the **last** survived. E.g. "Select landing site. 6 valid locations. Arrow keys to browse…" plus ~5 follow-ups, but only "new victories updated" was heard. The Options menu stopped announcing the category (gameplay/graphics/general) because the next line cut it off.
+
+**Root cause:** the audible path is the **log-bridge** (`print("ACCESSIBILITY: …")` → `Lua.log` → tailing speaker → Tolk); in-process `tolk.speak` is a no-op because `tolk` is nil in every VM. **Two** speakers tail that log with different semantics:
+- `be_listener.py` — **honors** the per-line interrupt hint.
+- the proxy monitor thread (`gwatch_dispatch_line` in `proxy_main.c`) — was hard-coding `Tolk_Speak(w, 1)`, so **every** line interrupted the previous one.
+
+The Speech module already emits a `CIVBEACCESS_TRACE: [Speech] SPEAK … interrupt=true|false` trace line immediately before each `ACCESSIBILITY:` line; the monitor was discarding it.
+
+**Fix:** the monitor now parses the preceding `[Speech] SPEAK … interrupt=true|false` line and passes that intent into `Tolk_Speak`, and de-dupes exact repeats within 350 ms — matching the `be_listener.py` contract. `Speech.speakNavigation` was re-tagged `interrupt=true` (a focus move should replace the prior announcement, not queue behind it).
+
+**Rule:** the two log-bridge speakers must stay behaviourally identical. Any change to interrupt/dedup semantics in `be_listener.py` must be mirrored in `gwatch_dispatch_line`, and vice versa. The authoritative interrupt intent is the `[Speech] SPEAK … interrupt=` trace line — speakers read it, they do not decide on their own.
+
+**Known feature gap (not a regression):** `SelectSponsorAccess` (and the colonist/loadout screens) announce the *prompt* ("choose colonist") but never emit an explicit selection confirmation ("sponsor 1 selected"). No `ACCESSIBILITY:` line for the confirmation exists at HEAD. If a confirmation is wanted, it must be added as a new announcement.
+
+---
+
 ## CivBE-Specific API Reference
 
 Authoritative discoveries from building the Wave B–D accessibility modules. These are confirmed CivBE API shapes — do not guess or adapt from Civ V equivalents without verifying against the actual game files.
