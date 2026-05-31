@@ -15,16 +15,10 @@ include("CivBEAccess_WorldMapAnnounce")
 include("CivBEAccess_HandlerStack")
 TRACE_LOAD("MilOverview")
 
--- Install input dispatch for this popup's ContextPtr.
-HandlerStack.install()
 
 -- Game-ready guard: suppress ShowHideHandler fires that occur during game
 -- initialization (before "Game loaded. World view active." is announced).
 -- CivBE sometimes shows/hides overlay contexts during the load sequence.
-local _gameReady = false
-pcall(function()
-    LuaEvents.CivBEAccess_GameReady.Add(function() _gameReady = true end)
-end)
 
 local g_units = {}   -- list of cached unit snapshots; rebuilt on show
 local g_row   = 1
@@ -237,8 +231,8 @@ function ShowHideHandler(bIsHide, bInitState)
     -- Re-install _dispatch after calling original SHH in case original re-registered InputHandler.
     if not bInitState then HandlerStack.install() end
     if bInitState then return end
-    -- Ignore fires that occur before the game is fully loaded (init-time noise).
     if not _gameReady then return end
+    -- Ignore fires that occur before the game is fully loaded (init-time noise).
     if not bIsHide then
         if not _pushed then
             HandlerStack.push(_handler)

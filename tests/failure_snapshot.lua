@@ -201,6 +201,12 @@ function SnapshotEngine.report(failedStep, failReason)
         lines[#lines + 1] = "\n=== Log files ===\n  (offline mode — no log files loaded)"
     end
 
+    -- ── Setup flow diagnostics (additive) ───────────────────────────────────
+    if SetupFlowDiag and SetupFlowDiag.isEnabled and SetupFlowDiag.isEnabled() then
+        lines[#lines + 1] = "\n=== SetupFlowDiag summary ==="
+        lines[#lines + 1] = SetupFlowDiag.formatSummary()
+    end
+
     -- ── Reality diffs (additive — only shown when DiffRecorder has entries) ──
     if DiffRecorder and DiffRecorder.count and DiffRecorder.count() > 0 then
         local diffLines = {}

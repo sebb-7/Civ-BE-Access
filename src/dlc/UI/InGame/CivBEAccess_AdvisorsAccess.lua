@@ -1,23 +1,25 @@
 -- CivBEAccess_AdvisorsAccess.lua
--- Rising Tide Advisors panel: first-time "AI advisor" + concept links + Show Me / Thank you.
--- Injected at end of Expansion1 Advisors.lua after vanilla ContextPtr:SetInputHandler(InputHandler).
+-- Rising Tide Advisors panel: advisor message + concept links ("What are cities?") +
+-- Show Me / Thank you. Injected at end of Expansion1 Advisors.lua.
 --
 -- Requires _acc_advisor_last_event set at the start of OnAdvisorDisplayShow (injector).
--- Model: Up/Down cycle logical slots; Enter activates (same as click); Escape dismisses.
-
+-- Up/Down (or Left/Right) cycle slots; Enter activates; Escape dismisses the panel.
 if CivBEAccess_AdvisorsAccess then return end
 CivBEAccess_AdvisorsAccess = true
 
 include("CivBEAccess_Speech")
 include("CivBEAccess_HandlerStack")
 include("CivBEAccess_Shared")
+include("CivBEAccess_Keys")
+
+local SCREEN_ID = "Advisors"
 
 local _nav_idx = 1
 local _slots = {}
 
--- Speech from OnAdvisorDisplayShow payload + GameInfo (same sources vanilla writes
--- into Controls). Never Controls:GetText — native AV in ButtonControl::GetText; pcall
--- cannot catch it.
+local function _sq(text)
+    Speech.speakQueued(text, SCREEN_ID)
+end
 
 local function _ev_header_body(ev)
     if not ev then
@@ -95,28 +97,28 @@ local function _rebuild_slots()
         local h, b = _ev_header_body(_acc_advisor_last_event)
         local msg = "Advisor. " .. h .. ". " .. b
         if h == "" and b == "" then msg = "Advisor message." end
-        Speech.speakQueued(msg)
+        _sq(msg)
     end)
 
     if not Controls.Question1String:IsHidden() then
         push("q1", function()
             local ev = _acc_advisor_last_event
             local q = _question_line(ev and ev.Concept1)
-            return "Question. " .. q .. ". Press Enter for details."
+            return "Question. " .. q .. ". Press Enter for the article."
         end, function() OnQuestion1Clicked() end)
     end
     if not Controls.Question2String:IsHidden() then
         push("q2", function()
             local ev = _acc_advisor_last_event
             local q = _question_line(ev and ev.Concept2)
-            return "Question. " .. q .. ". Press Enter for details."
+            return "Question. " .. q .. ". Press Enter for the article."
         end, function() OnQuestion2Clicked() end)
     end
     if not Controls.Question3String:IsHidden() then
         push("q3", function()
             local ev = _acc_advisor_last_event
             local q = _question_line(ev and ev.Concept3)
-            return "Question. " .. q .. ". Press Enter for details."
+            return "Question. " .. q .. ". Press Enter for the article."
         end, function() OnQuestion3Clicked() end)
     end
 
@@ -142,7 +144,7 @@ local function _rebuild_slots()
 
     push("dismiss", function()
         local ev = _acc_advisor_last_event
-        local lbl = "Dismiss."
+        local lbl = "Thank you."
         pcall(function()
             if ev
                 and ev.Tutorial
@@ -157,7 +159,7 @@ local function _rebuild_slots()
                 lbl = Locale.ConvertTextKey("TXT_KEY_ADVISOR_THANK_YOU")
             end
         end)
-        return lbl .. ". Press Enter to continue. Escape also closes."
+        return lbl .. ". Press Enter to dismiss. Escape also closes."
     end, function() _run_dismiss_like_button() end)
 
     if _nav_idx > #_slots then _nav_idx = #_slots end
@@ -168,8 +170,16 @@ local function _speak_idx()
     if #_slots == 0 then return end
     local s = _slots[_nav_idx]
     if s and s.speak then
-        Speech.speakQueued(s.speak())
+        _sq(s.speak())
     end
+end
+
+local function _intro_hint()
+    local n = #_slots
+    if n <= 1 then return end
+    _sq(string.format(
+        "Advisor panel. %d items. Up and Down to browse. Enter to activate. Escape to dismiss.",
+        n))
 end
 
 local function _move(delta)
@@ -191,26 +201,45 @@ local function _activate()
 end
 
 local _handler = {
-    name = "Advisors",
+    name = SCREEN_ID,
     capturesAllInput = true,
-    passthroughKeys = { [27] = true },
+
+    onActivate = function()
+        Speech.silenceAll()
+        Speech.setActiveScreen(SCREEN_ID)
+        _rebuild_slots()
+        _intro_hint()
+        _speak_idx()
+    end,
+
+    onResume = function()
+        if not IsAdvisorDisplayOpen() then return end
+        _rebuild_slots()
+        _speak_idx()
+    end,
+
+    onDeactivate = function()
+        Speech.clearActiveScreen(SCREEN_ID)
+    end,
+
     handleKey = function(self, nk, ctrl, shift, alt)
         if not IsAdvisorDisplayOpen() then return false end
 
-        -- Escape: passthrough (handled by passthroughKeys)
-        -- Up / Left: previous  (CivBE: Up=84/T, Left=83/S)
+        if KeyIsEsc(nk) then
+            Events.AdvisorDisplayHide()
+            return true
+        end
+
         if KeyIsUp(nk) or KeyIsLeft(nk) then
             _move(-1)
             return true
         end
 
-        -- Down / Right: next  (CivBE: Down=86/V, Right=85/U)
         if KeyIsDown(nk) or KeyIsRight(nk) then
             _move(1)
             return true
         end
 
-        -- Enter / Numpad 5
         if KeyIsEnter(nk) then
             _activate()
             return true
@@ -224,16 +253,29 @@ local _acc_open = AdvisorOpen
 function AdvisorOpen()
     _acc_open()
     _nav_idx = 1
-    _rebuild_slots()
-    _speak_idx()
-    if HandlerStack.active_name() ~= "Advisors" then
+    HandlerStack.install()
+    if HandlerStack.active_name() ~= SCREEN_ID then
         HandlerStack.push(_handler)
+    else
+        _rebuild_slots()
+        _intro_hint()
+        _speak_idx()
     end
 end
 
--- Pop handler when the advisor panel hides.
 Events.AdvisorDisplayHide.Add(function()
-    HandlerStack.pop("Advisors")
+    HandlerStack.pop(SCREEN_ID)
 end)
 
-print("ACCESSIBILITY: AdvisorsAccess loaded.")
+pcall(function()
+    Events.SerialEventGameMessagePopupProcessed.Add(function(popupID)
+        if popupID ~= ButtonPopupTypes.BUTTONPOPUP_ADVISOR_INFO then
+            return
+        end
+        if not IsAdvisorDisplayOpen() then return end
+        _rebuild_slots()
+        _speak_idx()
+    end)
+end)
+
+print("ACCESSIBILITY: AdvisorsAccess loaded (v=2 HandlerStack+speech).")

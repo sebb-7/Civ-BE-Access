@@ -17,7 +17,7 @@ ContextPtr:SetUpdate(function(dTime)
         ContextPtr:SetHide(true)
         ContextPtr:SetUpdate(function(_dt)
             ContextPtr:ClearUpdate()
-            Speech.say("Starting game.", false)
+            Speech.speakQueued("Starting game.")
         end)
 	end
 end)

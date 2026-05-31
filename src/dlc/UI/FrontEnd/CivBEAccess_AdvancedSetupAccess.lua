@@ -12,6 +12,8 @@ CivBEAccess_AdvancedSetupAccess = true
 include("CivBEAccess_Speech")
 include("CivBEAccess_Input")
 include("CivBEAccess_Keys")
+pcall(include, "CivBEAccess_SetupFlowDiag")
+pcall(include, "CivBEAccess_SpeechDiag")
 
 local function _enterLike(wParam)
     if Keys then
@@ -84,7 +86,7 @@ local function _speakReadout()
     if not r then return end
     local ok, val = pcall(r.read)
     local valStr = (ok and val) and val or "Unknown"
-    Speech.say(r.label .. ": " .. valStr .. ".", true)
+    Speech.speakInterrupt(r.label .. ": " .. valStr .. ".")
 end
 
 local function _moveReadout(delta)
@@ -104,7 +106,7 @@ local function _announceScreen()
         end
     end
     local summary = table.concat(parts, ". ")
-    Speech.say("Advanced Setup. " .. summary .. ". Enter to start, Escape to go back, Up and Down to review settings.", false)
+    Speech.speakQueued("Advanced Setup. " .. summary .. ". Enter to start, Escape to go back, Up and Down to review settings.")
 end
 
 -- ── Key handler ───────────────────────────────────────────────────────────────
@@ -116,7 +118,13 @@ local function _onKey(key)
     elseif KeyIsDown(nk) then
         _moveReadout(1)
     elseif _enterLike(key) then
+        if SetupFlowDiag and SetupFlowDiag.isEnabled and SetupFlowDiag.isEnabled() then
+            pcall(SetupFlowDiag.recordEnter, { screen = "AdvancedSetup", consumed = true, category = "Start" })
+        end
         local ok, err = pcall(OnStartClicked)
+        if SetupFlowDiag and SetupFlowDiag.isEnabled and SetupFlowDiag.isEnabled() then
+            pcall(SetupFlowDiag.finishEnter, { recovered = ok })
+        end
         if not ok then
             print("ACCESSIBILITY: ERROR AdvancedSetup OnStartClicked: " .. tostring(err))
         end
@@ -142,6 +150,11 @@ function ShowHideHandler(bIsHide, bIsInit)
         g_readout_focus = 1
         Input.install()
         Input.push(_onKey, "AdvancedSetup")
+        if SetupFlowDiag and SetupFlowDiag.isEnabled and SetupFlowDiag.isEnabled() then
+            if CivBEAccess_SpeechDiag and CivBEAccess_SpeechDiag.install then pcall(CivBEAccess_SpeechDiag.install) end
+            if CivBEAccess_SpeechDiag then CivBEAccess_SpeechDiag.setContext("AdvancedSetup", "AdvancedSetupAccess", nil) end
+            pcall(SetupFlowDiag.stageReached, "AdvancedSetup")
+        end
         _announceScreen()
     else
         Input.pop("AdvancedSetup")

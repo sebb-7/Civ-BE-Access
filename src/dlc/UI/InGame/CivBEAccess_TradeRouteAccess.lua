@@ -169,6 +169,4 @@ function ShowHideHandler(bIsHide, bInitState)
     end
 end
 ContextPtr:SetShowHideHandler(ShowHideHandler)
-HandlerStack.install()
-
 print("ACCESSIBILITY: TradeRouteAccess loaded.")

@@ -15,8 +15,6 @@ include("CivBEAccess_WorldMapAnnounce")
 include("CivBEAccess_HandlerStack")
 TRACE_LOAD("DiplomacySummary")
 
--- Install input dispatch for this panel's own ContextPtr.
-HandlerStack.install()
 
 -- Game-ready guard: suppress ShowHideHandler fires during game initialization.
 local _gameReady = false

@@ -1,6 +1,8 @@
 if CivBEAccess_MainMenu then return end
 CivBEAccess_MainMenu = true
 
+print("CIVBEACCESS_TRACE: [MainMenu] LOAD v=2 boot-defer-dlc")
+
 include("CivBEAccess_Speech")
 include("CivBEAccess_Input")
 include("CivBEAccess_Keys")
@@ -66,7 +68,7 @@ end
 local function SpeakFocus()
     local id = _BUTTONS[g_focus]
     if id then
-        Speech.say(GetButtonLabel(id), true)
+        Speech.speakInterrupt(GetButtonLabel(id))
     end
 end
 
@@ -126,11 +128,17 @@ local function _deferFrames(fn, frameCount)
 	end
 end
 
-local function OnMainMenuAnnounce()
+local function OnMainMenuAnnounce(resume)
 	g_focus = 1
-	Speech.say("Civilization Beyond Earth. Accessibility ready.", false)
+	if not resume then
+		Speech.speakQueued("Civilization Beyond Earth. Accessibility ready.")
+	end
 	SpeakFocus()
-	print("ACCESSIBILITY: Main menu ready.")
+	if Speech.logDev then
+		Speech.logDev("Main menu ready.")
+	else
+		print("CivBEAccess dev: Main menu ready.")
+	end
 end
 
 local function OnMainMenuInstallInput()
@@ -149,18 +157,24 @@ local function OnMainMenuHide()
 	end
 end
 
+local g_menuEverShown = false
+
 local function OnMainMenuShowDeferred(bIsInit)
-	if _orig_ShowHideHandler then
-		local ok, err = pcall(_orig_ShowHideHandler, false, bIsInit)
-		if not ok then
-			print("ACCESSIBILITY: ERROR MainMenu ShowHideHandler: " .. tostring(err))
-		end
-	end
-	-- Speech after ForgeUI settles (ActivateAllowedDLC + ShowWindow animations).
+	-- ActivateAllowedDLC rebuilds ForgeUI — keep it off the same stack as input install.
 	_deferFrames(function()
-		OnMainMenuAnnounce()
-		_deferFrames(OnMainMenuInstallInput, 3)
-	end, 3)
+		if _orig_ShowHideHandler then
+			local ok, err = pcall(_orig_ShowHideHandler, false, bIsInit)
+			if not ok then
+				print("ACCESSIBILITY: ERROR MainMenu ShowHideHandler: " .. tostring(err))
+			end
+		end
+		local resume = g_menuEverShown
+		_deferFrames(function()
+			OnMainMenuAnnounce(resume)
+			g_menuEverShown = true
+			_deferFrames(OnMainMenuInstallInput, 3)
+		end, 3)
+	end, 1)
 end
 
 -- Never run vanilla ShowHide (ActivateAllowedDLC / ShowWindow) inside the show callback stack.

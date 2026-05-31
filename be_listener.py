@@ -142,7 +142,18 @@ def _bind_tolk(lib):
     return load, is_loaded, try_sapi, prefer_sapi, speak, silence
 
 
+def _strip_legacy_tags(text: str) -> str:
+    if text.startswith("[i] "):
+        return text[4:]
+    if text.startswith("[q] "):
+        return text[4:]
+    if text.startswith("[n] "):
+        return text[4:]
+    return text
+
+
 def _extract_speech(line: str) -> str | None:
+    """Return spoken text from an ACCESSIBILITY line (tags stripped)."""
     idx = line.find(TAG)
     if idx < 0:
         return None
@@ -153,7 +164,18 @@ def _extract_speech(line: str) -> str | None:
         return None
     if "ACCESSIBILITY_NDJSON" in line:
         return None
-    return text
+    text = _strip_legacy_tags(text)
+    return text or None
+
+
+def _trace_interrupt(line: str) -> bool | None:
+    if "CIVBEACCESS_TRACE: [Speech] SPEAK" not in line:
+        return None
+    if "interrupt=true" in line:
+        return True
+    if "interrupt=false" in line:
+        return False
+    return None
 
 
 def _tail_loop(log: logging.Logger) -> int:
@@ -175,6 +197,7 @@ def _tail_loop(log: logging.Logger) -> int:
     last_heartbeat = time.monotonic()
     last_spoken_text = ""
     last_spoken_at = 0.0
+    pending_interrupt = True
     pos = 0
 
     if os.path.isfile(lua_path):
@@ -222,17 +245,29 @@ def _tail_loop(log: logging.Logger) -> int:
             line = raw_line.strip()
             if not line:
                 continue
+            trace_intr = _trace_interrupt(line)
+            if trace_intr is not None:
+                pending_interrupt = trace_intr
+                continue
             text = _extract_speech(line)
             if not text:
                 continue
+            interrupt = pending_interrupt
+            silence_before = interrupt
             now_line = time.monotonic()
             if text == last_spoken_text and (now_line - last_spoken_at) < 0.35:
                 continue
             last_spoken_text = text
             last_spoken_at = now_line
-            log.info("Speaking: %s", text)
+            log.info(
+                "Speaking (%s): %s",
+                "interrupt" if interrupt else "queued",
+                text,
+            )
             try:
-                if not speak(text, True):
+                if silence_before:
+                    silence()
+                if not speak(text, interrupt):
                     log.warning("Tolk_Speak returned false for: %s", text)
             except Exception as exc:
                 log.error("Tolk_Speak failed: %s", exc)

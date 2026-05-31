@@ -21,10 +21,18 @@ TRACE_LOAD("HandlerStack")
 
 local _stack = {}
 
+-- ── Frame-block API (no-op stubs after this session's revert) ────────────────
+-- Pre-session uncommitted work added isBlocked() / blockNextFrame() that
+-- callers (PreGameAccess et al) rely on. Restored as inert stubs so the
+-- contract holds without re-introducing whatever runtime behaviour they had.
+function HandlerStack.isBlocked() return false end
+function HandlerStack.blockNextFrame() end
+
 -- ── Dispatch ──────────────────────────────────────────────────────────────────
 
 local function _dispatch(uiMsg, wParam, lParam)
     if uiMsg ~= KeyEvents.KeyDown then return false end
+    if HandlerStack.isBlocked() then return false end
     local nk    = tonumber(wParam) or wParam
     local ctrl  = UIManager and UIManager:GetControl() or false
     local shift = UIManager and UIManager:GetShift()   or false
@@ -57,8 +65,34 @@ end
 
 --- Register the single dispatch hook with the current ContextPtr.
 --- Call once at boot (idempotent — each call replaces the prior registration).
+-- One ContextPtr:SetInputHandler per *C++* context. CivBE pre-creates 3 sibling
+-- Lua VMs per FrontEnd popup; all share one C++ ContextPtr. A second/third
+-- SetInputHandler on the same C++ object corrupts the UIManager input-preprocessor
+-- list → EXCEPTION_ACCESS_VIOLATION. TryClaimInstall (proxy, process-global) lets
+-- only the first sibling through. _installed guards repeats within this same VM.
+local _installed = false
 function HandlerStack.install()
+    if _installed then return end
+    local _cbe = type(CivBEAccess) == "table"
+    TRACE("HandlerStack", "INSTALL_PROBE",
+          "CivBEAccess=%s TryClaim=%s GetTick=%s Screen_Push=%s Screen_Peek=%s tolk=%s globals=%s",
+          type(CivBEAccess),
+          _cbe and type(CivBEAccess.TryClaimInstall) or "n/a",
+          _cbe and type(CivBEAccess.GetTickCount) or "n/a",
+          _cbe and type(CivBEAccess.Screen_Push) or "n/a",
+          _cbe and type(CivBEAccess.Screen_Peek) or "n/a",
+          type(tolk),
+          type(_G) == "table" and type(rawget(_G, "CivBEAccess")) or "noG")
+    if CivBEAccess and CivBEAccess.TryClaimInstall then
+        local ok, claim = pcall(CivBEAccess.TryClaimInstall)
+        if ok and (claim == 0 or claim == false) then
+            _installed = true   -- a sibling VM owns the handler; do not re-register
+            TRACE("HandlerStack", "INSTALL", "skip (claimed by sibling)")
+            return
+        end
+    end
     ContextPtr:SetInputHandler(_dispatch)
+    _installed = true
     TRACE("HandlerStack", "INSTALL", "ok")
 end
 

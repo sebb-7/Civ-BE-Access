@@ -144,7 +144,7 @@ end
 local function _announceGlance(plot)
     if not plot then return end
     local msg = MapCursor.describePlot(plot)
-    Speech.say(msg or "Tile.", true)
+    Speech.speakInterrupt(msg or "Tile.")
     pcall(function() UI.LookAt(plot, 0) end)
 end
 
@@ -152,12 +152,12 @@ end
 function MapCursor.moveDirection(dir)
     local plot = _ensureCursorPlot()
     if not plot then
-        Speech.say("No tile under cursor.", true)
+        Speech.speakInterrupt("No tile under cursor.")
         return true
     end
     local nextPlot = Map.PlotDirection(plot:GetX(), plot:GetY(), dir)
     if not nextPlot then
-        Speech.say("Edge of map.", true)
+        Speech.speakInterrupt("Edge of map.")
         return true
     end
     _cx, _cy = nextPlot:GetX(), nextPlot:GetY()
@@ -171,7 +171,7 @@ function MapCursor.readUnitsOnTile()
     if not plot then return false end
     local n = plot:GetNumUnits()
     if n < 1 then
-        Speech.say("No units on this tile.", true)
+        Speech.speakInterrupt("No units on this tile.")
         return true
     end
     local parts = {}
@@ -220,7 +220,7 @@ function MapCursor.readUnitsOnTile()
             table.insert(parts, s)
         end
     end
-    Speech.say(table.concat(parts, ". ") .. ".", true)
+    Speech.speakInterrupt(table.concat(parts, ". ") .. ".")
     return true
 end
 
@@ -245,7 +245,7 @@ function MapCursor.readYields()
         end
         return (#parts > 0) and table.concat(parts, ", ") or "No yields"
     end)
-    Speech.say((ok and msg) or "Yield read failed.", true)
+    Speech.speakInterrupt((ok and msg) or "Yield read failed.")
     return true
 end
 
@@ -272,7 +272,7 @@ function MapCursor.readCombat()
         end
         return (#parts > 0) and table.concat(parts, ". ") or "No combat detail"
     end)
-    Speech.say((ok and msg) or "Combat read failed.", true)
+    Speech.speakInterrupt((ok and msg) or "Combat read failed.")
     return true
 end
 
@@ -326,7 +326,7 @@ function MapCursor.cityTier(tier)
         end
         return line .. "."
     end)
-    Speech.say((ok and msg) or "City.", true)
+    Speech.speakInterrupt((ok and msg) or "City.")
     return true
 end
 
@@ -334,17 +334,17 @@ end
 function MapCursor.readTurn()
     local ok, turn = pcall(function() return Game.GetGameTurn() end)
     if ok and turn then
-        Speech.say("Turn " .. tostring(turn) .. ".", true)
+        Speech.speakInterrupt("Turn " .. tostring(turn) .. ".")
         return true
     end
-    Speech.say("Turn unknown.", true)
+    Speech.speakInterrupt("Turn unknown.")
     return true
 end
 
 function MapCursor.readResearch()
     local player = Players[Game.GetActivePlayer()]
     if not player then
-        Speech.say("No player.", true)
+        Speech.speakInterrupt("No player.")
         return true
     end
     local ok, curTech = pcall(function() return player:GetCurrentResearch() end)
@@ -356,21 +356,21 @@ function MapCursor.readResearch()
                 return player:GetResearchTurnsLeft(curTech, true)
             end)
             if okTurns and turns and turns > 0 then
-                Speech.say("Researching " .. name .. ". " .. tostring(turns) .. " turns.", true)
+                Speech.speakInterrupt("Researching " .. name .. ". " .. tostring(turns) .. " turns.")
             else
-                Speech.say("Researching " .. name .. ".", true)
+                Speech.speakInterrupt("Researching " .. name .. ".")
             end
             return true
         end
     end
-    Speech.say("No active research.", true)
+    Speech.speakInterrupt("No active research.")
     return true
 end
 
 function MapCursor.readEnergy()
     local player = Players[Game.GetActivePlayer()]
     if not player then
-        Speech.say("No player.", true)
+        Speech.speakInterrupt("No player.")
         return true
     end
     local ok, energy = pcall(function()
@@ -380,17 +380,17 @@ function MapCursor.readEnergy()
         return nil
     end)
     if ok and energy then
-        Speech.say("Energy per turn: " .. tostring(energy) .. ".", true)
+        Speech.speakInterrupt("Energy per turn: " .. tostring(energy) .. ".")
         return true
     end
-    Speech.say("Energy unknown.", true)
+    Speech.speakInterrupt("Energy unknown.")
     return true
 end
 
 function MapCursor.readHealth()
     local player = Players[Game.GetActivePlayer()]
     if not player then
-        Speech.say("No player.", true)
+        Speech.speakInterrupt("No player.")
         return true
     end
     local ok, totalHealth = pcall(function()
@@ -405,17 +405,17 @@ function MapCursor.readHealth()
         return total
     end)
     if ok and totalHealth then
-        Speech.say("Empire health: " .. tostring(totalHealth) .. " total.", true)
+        Speech.speakInterrupt("Empire health: " .. tostring(totalHealth) .. " total.")
         return true
     end
-    Speech.say("Health unknown.", true)
+    Speech.speakInterrupt("Health unknown.")
     return true
 end
 
 function MapCursor.readCulture()
     local player = Players[Game.GetActivePlayer()]
     if not player then
-        Speech.say("No player.", true)
+        Speech.speakInterrupt("No player.")
         return true
     end
     local ok, culture = pcall(function()
@@ -425,17 +425,17 @@ function MapCursor.readCulture()
         return nil
     end)
     if ok and culture then
-        Speech.say("Culture per turn: " .. tostring(culture) .. ".", true)
+        Speech.speakInterrupt("Culture per turn: " .. tostring(culture) .. ".")
         return true
     end
-    Speech.say("Culture unknown.", true)
+    Speech.speakInterrupt("Culture unknown.")
     return true
 end
 
 function MapCursor.readAffinity()
     local player = Players[Game.GetActivePlayer()]
     if not player then
-        Speech.say("No player.", true)
+        Speech.speakInterrupt("No player.")
         return true
     end
     local ok, parts = pcall(function()
@@ -465,10 +465,10 @@ function MapCursor.readAffinity()
         return p
     end)
     if ok and parts and #parts > 0 then
-        Speech.say("Affinities: " .. table.concat(parts, ". ") .. ".", true)
+        Speech.speakInterrupt("Affinities: " .. table.concat(parts, ". ") .. ".")
         return true
     end
-    Speech.say("No affinity progress yet.", true)
+    Speech.speakInterrupt("No affinity progress yet.")
     return true
 end
 
@@ -478,13 +478,13 @@ function MapCursor.jumpToCapital()
     if not player then return false end
     local cap = player.GetCapitalCity and player:GetCapitalCity()
     if not cap then
-        Speech.say("No capital city.", true)
+        Speech.speakInterrupt("No capital city.")
         return true
     end
     local plot = cap:Plot()
     if not plot then return true end
     _cx, _cy = plot:GetX(), plot:GetY()
-    Speech.say("Capital.", true)
+    Speech.speakInterrupt("Capital.")
     _announceGlance(plot)
     return true
 end
@@ -495,13 +495,13 @@ function MapCursor.speakDistanceFromCapital()
     if not plot or not player then return false end
     local cap = player.GetCapitalCity and player:GetCapitalCity()
     if not cap then
-        Speech.say("No capital.", true)
+        Speech.speakInterrupt("No capital.")
         return true
     end
     local ok, d = pcall(function()
         return Map.PlotDistance(plot:GetX(), plot:GetY(), cap:GetX(), cap:GetY())
     end)
-    Speech.say((ok and d) and (tostring(d) .. " tiles from capital.") or "Distance unavailable.", true)
+    Speech.speakInterrupt((ok and d) and (tostring(d) .. " tiles from capital.") or "Distance unavailable.")
     return true
 end
 
@@ -510,7 +510,7 @@ local _surveyorRadius = 3   -- 1-5
 
 function MapCursor.adjustSurveyorRadius(delta)
     _surveyorRadius = math.max(1, math.min(5, _surveyorRadius + delta))
-    Speech.say("Radius " .. tostring(_surveyorRadius) .. ".", true)
+    Speech.speakInterrupt("Radius " .. tostring(_surveyorRadius) .. ".")
     return true
 end
 
@@ -544,7 +544,7 @@ function MapCursor.surveyorYields()
     end
     local msg = "Radius " .. _surveyorRadius .. ": "
         .. ((#parts > 0) and table.concat(parts, ", ") or "no yields")
-    Speech.say(msg, true)
+    Speech.speakInterrupt(msg)
     return true
 end
 
@@ -568,7 +568,7 @@ function MapCursor.surveyorResources()
     table.sort(parts)
     local msg = "Radius " .. _surveyorRadius .. " resources: "
         .. ((#parts > 0) and table.concat(parts, ", ") or "none")
-    Speech.say(msg, true)
+    Speech.speakInterrupt(msg)
     return true
 end
 
@@ -597,7 +597,7 @@ function MapCursor.surveyorTerrain()
     table.sort(parts)
     local msg = "Radius " .. _surveyorRadius .. ": "
         .. ((#parts > 0) and table.concat(parts, ", ") or "only open terrain")
-    Speech.say(msg, true)
+    Speech.speakInterrupt(msg)
     return true
 end
 
@@ -629,7 +629,7 @@ local function _surveyorUnitsImpl(ownOnly)
     local label = ownOnly and "own units" or "enemy units"
     local msg = "Radius " .. _surveyorRadius .. " " .. label .. ": "
         .. ((#parts > 0) and table.concat(parts, ", ") or "none")
-    Speech.say(msg, true)
+    Speech.speakInterrupt(msg)
     return true
 end
 
@@ -651,13 +651,13 @@ function MapCursor.surveyorCities()
     end)
     table.sort(cities, function(a, b) return a.dist < b.dist end)
     if #cities == 0 then
-        Speech.say("No cities in radius " .. _surveyorRadius .. ".", true)
+        Speech.speakInterrupt("No cities in radius " .. _surveyorRadius .. ".")
     else
         local parts = {}
         for _, c in ipairs(cities) do
             table.insert(parts, c.name .. " (" .. tostring(c.dist) .. ")")
         end
-        Speech.say("Radius " .. _surveyorRadius .. " cities: " .. table.concat(parts, "; "), true)
+        Speech.speakInterrupt("Radius " .. _surveyorRadius .. " cities: " .. table.concat(parts, "; "))
     end
     return true
 end
@@ -669,14 +669,14 @@ function MapCursor.saveBookmark(slot)
     local plot = _ensureCursorPlot()
     if not plot then return false end
     _bookmarks[slot] = {x = plot:GetX(), y = plot:GetY()}
-    Speech.say("Bookmark " .. tostring(slot == 10 and 0 or slot) .. " saved.", true)
+    Speech.speakInterrupt("Bookmark " .. tostring(slot == 10 and 0 or slot) .. " saved.")
     return true
 end
 
 function MapCursor.jumpBookmark(slot)
     local b = _bookmarks[slot]
     if not b then
-        Speech.say("Bookmark " .. tostring(slot == 10 and 0 or slot) .. " not set.", true)
+        Speech.speakInterrupt("Bookmark " .. tostring(slot == 10 and 0 or slot) .. " not set.")
         return true
     end
     _cx, _cy = b.x, b.y
@@ -691,7 +691,7 @@ end
 function MapCursor.speakVectorToBookmark(slot)
     local b = _bookmarks[slot]
     if not b then
-        Speech.say("Bookmark " .. tostring(slot == 10 and 0 or slot) .. " not set.", true)
+        Speech.speakInterrupt("Bookmark " .. tostring(slot == 10 and 0 or slot) .. " not set.")
         return true
     end
     local plot = _ensureCursorPlot()
@@ -699,10 +699,9 @@ function MapCursor.speakVectorToBookmark(slot)
     local ok, d = pcall(function()
         return Map.PlotDistance(plot:GetX(), plot:GetY(), b.x, b.y)
     end)
-    Speech.say(
+    Speech.speakInterrupt(
         "Bookmark " .. tostring(slot == 10 and 0 or slot) .. ": "
-            .. (ok and tostring(d) or "?") .. " tiles.",
-        true)
+            .. (ok and tostring(d) or "?") .. " tiles.")
     return true
 end
 

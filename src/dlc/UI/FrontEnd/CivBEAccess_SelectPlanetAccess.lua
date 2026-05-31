@@ -1,29 +1,78 @@
 -- CivBEAccess_SelectPlanetAccess.lua
 -- TARGET FILE: assets/DLC/Expansion1/UI/FrontEnd/GameSetup/SelectPlanet.lua
--- ShowHideHandler:      ShowHideHandler(bIsHide)  — registered line 405
--- Confirm:              OnAcceptSelectedPlanet()  — registered line 859 (SelectButton)
--- Navigation:           m_currentFolder.Items[]   — exposed via _acc_planet_folder()
--- SetInputHandler:      none in base file (direct install on show)
---
--- Direct handler + LuaEvents from PreGame (separate VMs). Serial dedup on AccPlanetNav* suppresses stale duplicate listeners.
+-- Enter: select map (Callback + PlanetSelected) OR confirm (OnAcceptSelectedPlanet).
+-- When Start is visible and confirm is done, Enter passes through to PreGame for OnStart.
 if CivBEAccess_SelectPlanetAccess then return end
 CivBEAccess_SelectPlanetAccess = true
 
 include("CivBEAccess_Shared")
+include("CivBEAccess_HandlerStack")
 include("CivBEAccess_Speech")
 include("CivBEAccess_Keys")
+include("CivBEAccess_PlanetKeyBridge")
+pcall(include, "CivBEAccess_SetupFlowDiag")
+pcall(include, "CivBEAccess_SpeechDiag")
 TRACE_LOAD("SelectPlanet")
+
+local SCREEN_ID = "SelectPlanet"
+
+ACCBE_PlanetLastKeyHandled = ACCBE_PlanetLastKeyHandled or false
+
+local function _sq(text)
+    Speech.speakQueued(text, SCREEN_ID)
+end
+
+local function _si(text)
+    Speech.speakInterrupt(text, SCREEN_ID)
+end
+
+local function _snav(text)
+    if Speech.speakNavigation then
+        Speech.speakNavigation(text, SCREEN_ID)
+    else
+        Speech.speakQueued(text, SCREEN_ID)
+    end
+end
 
 local g_focus = 1
 local g_items = {}
 local _accepting = false
--- Cross-VM: PreGameScreen fires LuaEvents.AccPlanetNav* with a serial; duplicates (stale registrations) skip here.
 local _planetNavEvtSerialHandled = nil
--- Suppress repeated speaks during initial show + rebuild cycle (LuaEvents fire immediately after ShowHideHandler)
+local _planetLuaEventsRegistered = false
+local _prepGameStartSerialHandled = nil
+local _teardownAfterStartSerialHandled = nil
+local _gameStartSwallow = false
+local _planetLeafSelected = false
+local _planetConfirmed = false
 local _suppressSpeak = false
+local _lastSelectedFocus = nil
+local _panelOpen = false
+local _introSeq = 0
 
--- Mirrors SelectPlanet.lua (must match game's ICON_INDEX_CUSTOM).
 local ICON_INDEX_CUSTOM = 24
+
+local function _deferFrames(fn, frameCount)
+    local frames = frameCount or 1
+    if ContextPtr and ContextPtr.SetUpdate and ContextPtr.ClearUpdate then
+        local left = frames
+        ContextPtr:SetUpdate(function()
+            left = left - 1
+            if left > 0 then return end
+            ContextPtr:ClearUpdate()
+            fn()
+        end)
+    else
+        fn()
+    end
+end
+
+local function _needsConfirm()
+    return (_planetLeafSelected or ACCBE_PlanetSelected == true) and not _planetConfirmed
+end
+
+local function _setKeyHandled(v)
+    ACCBE_PlanetLastKeyHandled = v == true
+end
 
 local function _rebuildItems()
     local folder = type(_acc_planet_folder) == "function" and _acc_planet_folder()
@@ -31,7 +80,7 @@ local function _rebuildItems()
     if not folder or not folder.Items then return end
     for _, v in ipairs(folder.Items) do
         if v.Items == nil or #v.Items > 0 then
-            g_items[#g_items+1] = v
+            g_items[#g_items + 1] = v
         end
     end
     if g_focus > #g_items then g_focus = 1 end
@@ -48,23 +97,36 @@ local function _labelAt(i)
 end
 
 local function _speakFocus(force)
-    -- Skip during initial show + rebuild cycle to avoid duplication from LuaEvents firing immediately after
     if _suppressSpeak and not force then return end
-
     if #g_items == 0 then
-        Speech.say("No items.", true)
+        _si("No items.")
         return
     end
     local item = g_items[g_focus]
     if not item then return end
     local lbl = _labelAt(g_focus)
     local desc = item.Description or ""
-    if desc ~= "" then
-        Speech.say(lbl .. ". " .. desc, true)
-    else
-        Speech.say(lbl, true)
+    local ok, err = pcall(function()
+        if desc ~= "" then
+            if #desc > 240 then desc = desc:sub(1, 240) end
+            _snav(lbl .. ". " .. desc)
+        else
+            _snav(lbl)
+        end
+    end)
+    if not ok then
+        print("ACCESSIBILITY: ERROR SelectPlanet focus speech: " .. tostring(err))
     end
     TRACE("SelectPlanet", "FOCUS", "%d/%d %s", g_focus, #g_items, lbl)
+end
+
+local function _speakIntroOnce()
+    _introSeq = _introSeq + 1
+    local seq = _introSeq
+    _deferFrames(function()
+        if seq ~= _introSeq or not _panelOpen then return end
+        _sq("Planet. Up and Down to browse maps. Enter to select, Enter again to confirm.")
+    end, 1)
 end
 
 local function _moveFocus(delta)
@@ -74,99 +136,245 @@ local function _moveFocus(delta)
     return true
 end
 
-local function _activateFocus()
-    if _accepting then return end
-    local item = g_items[g_focus]
-    if not item then return end
-    local isFolder = item.Items and #item.Items > 0
-    if item.Callback then
-        local ok, err = pcall(item.Callback)
-        if not ok then
-            print("ACCESSIBILITY: ERROR SelectPlanet activate: " .. tostring(err))
-            return
+local _handlePlanetKey
+
+local _planetHandler = {
+    name             = SCREEN_ID,
+    capturesAllInput = true,
+    passthroughKeys  = { [108] = true, [27] = true },
+    releaseUnhandled = false,
+
+    handleKey = function(self, nk, ctrl, shift, alt)
+        if _gameStartSwallow then
+            CIVBE_TRACE("INPUT", SCREEN_ID, "game_start_swallow vk=" .. tostring(nk))
+            return true
         end
-    end
-    TRACE("SelectPlanet", "ACTIVATE", "folder=%s label=%s", tostring(isFolder), _labelAt(g_focus))
+        if HandlerStack.isBlocked() then
+            CIVBE_TRACE("INPUT", SCREEN_ID, "blocked vk=" .. tostring(nk))
+            return false
+        end
+        if _planetConfirmed and (KeyIsEnter(nk) or KeyIsEsc(nk)) then
+            self.releaseUnhandled = true
+            return false
+        end
+        self.releaseUnhandled = false
+        CIVBE_TRACE("INPUT", SCREEN_ID, "vk=" .. tostring(nk))
+        local consumed = _handlePlanetKey(nk)
+        if not consumed and KeyIsEsc(nk) then
+            self.releaseUnhandled = true
+            return false
+        end
+        if not consumed and _planetConfirmed and KeyIsEnter(nk) then
+            self.releaseUnhandled = true
+            return false
+        end
+        return consumed == true
+    end,
+}
+
+local function _selectFocusedItem()
+    local item = g_items[g_focus]
+    if not item then return false end
+    local isFolder = item.Items and #item.Items > 0
+    local focusAtSelect = g_focus
+    local label = _labelAt(g_focus)
+
     if isFolder then
-        _rebuildItems()
-        g_focus = 1
-        _speakFocus()
-    else
-        -- Leaf map: PlanetSelected then OnAcceptSelectedPlanet (fires NextLoadout in vanilla).
+        HandlerStack.blockNextFrame()
+        _deferFrames(function()
+            if item.Callback then
+                local ok, err = pcall(item.Callback)
+                if not ok then
+                    print("ACCESSIBILITY: ERROR SelectPlanet folder: " .. tostring(err))
+                    return
+                end
+            end
+            _rebuildItems()
+            g_focus = 1
+            _lastSelectedFocus = nil
+            _planetLeafSelected = false
+            ACCBE_PlanetSelected = false
+            _speakFocus()
+            TRACE("SelectPlanet", "FOLDER", _labelAt(g_focus))
+        end, 2)
+        TRACE("SelectPlanet", "FOLDER_DEFER", label)
+        return true
+    end
+
+    HandlerStack.blockNextFrame()
+    _deferFrames(function()
+        if item.Callback then
+            local ok, err = pcall(item.Callback)
+            if not ok then
+                print("ACCESSIBILITY: ERROR SelectPlanet activate: " .. tostring(err))
+                return
+            end
+        end
         if item.Icon ~= nil and item.Icon[1] ~= ICON_INDEX_CUSTOM and LuaEvents and LuaEvents.PlanetSelected then
             pcall(function() LuaEvents.PlanetSelected(item.Icon) end)
         end
-        _accepting = true
+    end, 2)
+    _lastSelectedFocus = focusAtSelect
+    _planetLeafSelected = true
+    ACCBE_PlanetSelected = true
+    _planetConfirmed = false
+    ACCBE_PlanetConfirmed = false
+    if CivBEAccess_PlanetKeyBridge and CivBEAccess_PlanetKeyBridge.setPlanetConfirmed then
+        pcall(CivBEAccess_PlanetKeyBridge.setPlanetConfirmed, false)
+    end
+    TRACE("SelectPlanet", "SELECT", "focus=%d label=%s", focusAtSelect, label)
+    _si(label .. " selected. Press Enter again to confirm.")
+    return true
+end
+
+local function _confirmSelection()
+    if _accepting then return true end
+    if _planetConfirmed then return false end
+    if not _planetLeafSelected and ACCBE_PlanetSelected ~= true then
+        TRACE("SelectPlanet", "CONFIRM_SKIP", "planet not selected")
+        return false
+    end
+    if _lastSelectedFocus ~= nil and _lastSelectedFocus ~= g_focus then
+        return false
+    end
+    _accepting = true
+    _setKeyHandled(true)
+    HandlerStack.blockNextFrame()
+    _deferFrames(function()
         local ok, err = pcall(OnAcceptSelectedPlanet)
         _accepting = false
         if not ok then
             print("ACCESSIBILITY: ERROR SelectPlanet accept: " .. tostring(err))
-        else
-            TRACE("SelectPlanet", "CONFIRM", "ok")
+            _setKeyHandled(false)
+            return
         end
-    end
+        _planetConfirmed = true
+        ACCBE_PlanetConfirmed = true
+        if CivBEAccess_PlanetKeyBridge and CivBEAccess_PlanetKeyBridge.setPlanetConfirmed then
+            pcall(CivBEAccess_PlanetKeyBridge.setPlanetConfirmed, true)
+        end
+        _planetLeafSelected = false
+        if _planetHandler then
+            _planetHandler.releaseUnhandled = true
+        end
+        ACCBE_PlanetReleaseEnter = true
+        TRACE("SelectPlanet", "CONFIRM", "ok")
+        _sq("Planet confirmed. Press Enter to start the game.")
+    end, 4)
+    return true
 end
 
--- Direct input handler installed on SelectPlanet's own ContextPtr
-local function _onInput(uiMsg, wParam, lParam)
-    if uiMsg ~= KeyEvents.KeyDown then return false end
-    TRACE_KEY("SelectPlanet", wParam)
+local function _handleEnter()
+    if _accepting then
+        _setKeyHandled(true)
+        return true
+    end
+    if #g_items == 0 then _rebuildItems() end
+    local item = g_items[g_focus]
+    if not item then
+        _setKeyHandled(false)
+        return false
+    end
+    local isFolder = item.Items and #item.Items > 0
+
+    if SetupFlowDiag and SetupFlowDiag.isEnabled and SetupFlowDiag.isEnabled() then
+        pcall(SetupFlowDiag.recordEnter, {
+            screen = SCREEN_ID,
+            consumed = true,
+            category = "Planet",
+            selectionIndex = g_focus,
+        })
+    end
+
+    if not isFolder and _lastSelectedFocus == g_focus and _needsConfirm() then
+        local confirmed = _confirmSelection()
+        if SetupFlowDiag and SetupFlowDiag.isEnabled and SetupFlowDiag.isEnabled() then
+            pcall(SetupFlowDiag.finishEnter, { selectionChanged = confirmed })
+        end
+        _setKeyHandled(confirmed)
+        return confirmed
+    end
+
+    if _planetConfirmed then
+        _setKeyHandled(false)
+        return false
+    end
+
+    local selected = _selectFocusedItem()
+    if SetupFlowDiag and SetupFlowDiag.isEnabled and SetupFlowDiag.isEnabled() then
+        pcall(SetupFlowDiag.finishEnter, { selectionChanged = selected })
+    end
+    _setKeyHandled(selected)
+    return selected
+end
+
+_handlePlanetKey = function(wParam)
+    _setKeyHandled(false)
+    if type(_acc_planet_folder) ~= "function" then return false end
+    if #g_items == 0 then _rebuildItems() end
 
     local nk = KeyNorm(wParam)
+
+    if _planetConfirmed then
+        if KeyIsEnter(nk) or nk == 13 or (Keys and wParam == Keys.VK_RETURN) then
+            _setKeyHandled(false)
+            return false
+        end
+        if KeyIsUp(nk) or KeyIsDown(nk) or nk == 38 or nk == 40
+            or (Keys and (wParam == Keys.VK_UP or wParam == Keys.VK_DOWN)) then
+            _setKeyHandled(true)
+            return true
+        end
+    end
+
+    if _accepting
+        and (KeyIsEnter(nk) or nk == 13
+            or nk == 32
+            or (Keys and wParam == Keys.VK_RETURN)
+            or (Keys and wParam == Keys.VK_SPACE)) then
+        _setKeyHandled(true)
+        return true
+    end
+
+    if KeyIsEnter(nk) and _planetConfirmed then
+        _setKeyHandled(false)
+        return false
+    end
+
     if KeyIsDown(nk) or nk == 40 or (Keys and wParam == Keys.VK_DOWN) then
-        _moveFocus(1); return true
+        local ok = _moveFocus(1)
+        _setKeyHandled(ok)
+        return ok
+    elseif KeyIsUp(nk) or nk == 38 or (Keys and wParam == Keys.VK_UP) then
+        local ok = _moveFocus(-1)
+        _setKeyHandled(ok)
+        return ok
+    elseif KeyIsEnter(nk) or nk == 13 or (Keys and wParam == Keys.VK_RETURN) then
+        return _handleEnter()
+    elseif nk == 32 or (Keys and wParam == Keys.VK_SPACE) then
+        local ok = _selectFocusedItem()
+        _setKeyHandled(ok)
+        return ok
+    elseif KeyIsEsc(nk) or (Keys and wParam == Keys.VK_ESCAPE) then
+        -- Consume Escape so vanilla SelectPlanet does not bubble to quit dialogs.
+        _setKeyHandled(true)
+        return true
     end
-    if KeyIsUp(nk) or nk == 38 or (Keys and wParam == Keys.VK_UP) then
-        _moveFocus(-1); return true
-    end
-    if KeyIsEnter(nk) or nk == 13 or (Keys and wParam == Keys.VK_RETURN) then
-        _activateFocus(); return true
-    end
-    if KeyIsEsc(nk) or (Keys and wParam == Keys.VK_ESCAPE) then return false end
     return false
 end
 
--- AccSelectPlanetRebuildNav: called from PreGameAccess when the section is focused.
 function AccSelectPlanetRebuildNav()
     if type(_acc_planet_folder) ~= "function" then return end
     _rebuildItems()
     TRACE("SelectPlanet", "REBUILD_NAV", "count=%d", #g_items)
 end
 
--- AccSelectPlanetTryKeyDown: kept for backward compat with CivBEAccess_PreGameAccess.
--- PreGameAccess calls this when keys arrive at the PreGame ContextPtr.
--- The direct handler above also catches keys arriving at SelectPlanet's ContextPtr.
 function AccSelectPlanetTryKeyDown(wParam)
-    if type(_acc_planet_folder) ~= "function" then return false end
-    if #g_items == 0 then _rebuildItems() end
-
-    local nk = KeyNorm(wParam)
-    if _accepting
-        and (KeyIsEnter(nk) or nk == 13
-            or nk == 32
-            or (Keys and wParam == Keys.VK_RETURN)
-            or (Keys and wParam == Keys.VK_SPACE)) then
-        return true
-    end
-
-    if KeyIsDown(nk) or nk == 40 or (Keys and wParam == Keys.VK_DOWN) then
-        return _moveFocus(1)
-    elseif KeyIsUp(nk) or nk == 38 or (Keys and wParam == Keys.VK_UP) then
-        return _moveFocus(-1)
-    elseif KeyIsEnter(nk) or nk == 13 or (Keys and wParam == Keys.VK_RETURN) then
-        _activateFocus(); return true
-    elseif nk == 32 or (Keys and wParam == Keys.VK_SPACE) then
-        _activateFocus()
-        return true
-    elseif KeyIsEsc(nk) or (Keys and wParam == Keys.VK_ESCAPE) then
-        return false
-    end
-    return false
+    return _handlePlanetKey(wParam)
 end
 
--- AccSelectPlanetDrainQueuedKeys: stub for compat — no queue in this version.
 function AccSelectPlanetDrainQueuedKeys()
-    TRACE("SelectPlanet", "DRAIN_STUB", "no queue in direct mode")
+    TRACE("SelectPlanet", "DRAIN_STUB", "no queue")
 end
 
 local function _planetNavDup(serial)
@@ -176,7 +384,57 @@ local function _planetNavDup(serial)
     return false
 end
 
+local function _prepGameStartDup(serial)
+    if serial == nil then
+        if _gameStartSwallow then return true end
+        return false
+    end
+    if serial == _prepGameStartSerialHandled then return true end
+    _prepGameStartSerialHandled = serial
+    return false
+end
+
+local function _teardownAfterStartDup(serial)
+    if serial == nil then
+        if _teardownAfterStartSerialHandled == -1 then return true end
+        _teardownAfterStartSerialHandled = -1
+        return false
+    end
+    if serial == _teardownAfterStartSerialHandled then return true end
+    _teardownAfterStartSerialHandled = serial
+    return false
+end
+
+local function _releasePlanetAfterGameStart(serial)
+    if _teardownAfterStartDup(serial) then
+        TRACE("SelectPlanet", "TEARDOWN", "dedupe serial=%s", tostring(serial))
+        return
+    end
+    _gameStartSwallow = false
+    _accepting = true
+    if _planetHandler then
+        _planetHandler.capturesAllInput = false
+        _planetHandler.releaseUnhandled = true
+    end
+    Speech.clearActiveScreen(SCREEN_ID)
+    HandlerStack.blockNextFrame()
+    _deferFrames(function()
+        local owner = HandlerStack.active_name and HandlerStack.active_name() or nil
+        if owner == SCREEN_ID then
+            HandlerStack.pop(SCREEN_ID)
+            TRACE("SelectPlanet", "POP", "after_game_start serial=%s", tostring(serial))
+        else
+            TRACE("SelectPlanet", "POP_SKIP", "owner=%s serial=%s", tostring(owner), tostring(serial))
+        end
+        _panelOpen = false
+        _introSeq = _introSeq + 1
+        TRACE("SelectPlanet", "TEARDOWN", "after_game_start ok serial=%s", tostring(serial))
+    end, 4)
+end
+
 local function _registerPlanetLuaEvents()
+    if _planetLuaEventsRegistered then return end
+    _planetLuaEventsRegistered = true
     pcall(function()
         if not LuaEvents or not LuaEvents.AccPlanetNavUp or not LuaEvents.AccPlanetNavUp.Add then
             return
@@ -196,18 +454,35 @@ local function _registerPlanetLuaEvents()
         LuaEvents.AccPlanetNavConfirm.Add(function(serial)
             if _planetNavDup(serial) then return end
             if #g_items == 0 then _rebuildItems() end
-            _activateFocus()
+            _handleEnter()
         end)
         LuaEvents.AccPlanetNavSpace.Add(function(serial)
             if _planetNavDup(serial) then return end
             if #g_items == 0 then _rebuildItems() end
-            _activateFocus()
+            _selectFocusedItem()
+        end)
+        LuaEvents.AccPlanetConfirmed.Add(function(serial)
+            if serial ~= nil and _planetConfirmed then return end
+        end)
+        LuaEvents.AccPlanetPrepareGameStart.Add(function(serial)
+            if _prepGameStartDup(serial) then
+                TRACE("SelectPlanet", "PREP_GAME_START", "dedupe serial=%s", tostring(serial))
+                return
+            end
+            _accepting = true
+            _gameStartSwallow = true
+            if _planetHandler then
+                _planetHandler.releaseUnhandled = false
+            end
+            TRACE("SelectPlanet", "PREP_GAME_START", "swallow_flag serial=%s", tostring(serial))
+        end)
+        LuaEvents.AccPlanetTeardownAfterStart.Add(function(serial)
+            _releasePlanetAfterGameStart(serial)
         end)
     end)
 end
 _registerPlanetLuaEvents()
 
--- Wrap SelectPlanet's ShowHideHandler
 local _origShowHide = ShowHideHandler
 function ShowHideHandler(bIsHide)
     if _origShowHide then
@@ -217,25 +492,73 @@ function ShowHideHandler(bIsHide)
         end
     end
     if bIsHide then
-        ContextPtr:SetInputHandler(nil)
+        _introSeq = _introSeq + 1
+        _panelOpen = false
+        Speech.clearActiveScreen(SCREEN_ID)
+        HandlerStack.pop(SCREEN_ID)
         _accepting = false
         _suppressSpeak = false
+        _lastSelectedFocus = nil
+        _planetLeafSelected = false
+        if not _planetConfirmed then
+            _planetConfirmed = false
+            ACCBE_PlanetConfirmed = false
+            if CivBEAccess_PlanetKeyBridge and CivBEAccess_PlanetKeyBridge.setPlanetConfirmed then
+                pcall(CivBEAccess_PlanetKeyBridge.setPlanetConfirmed, false)
+            end
+        end
+        if _planetHandler then
+            _planetHandler.releaseUnhandled = false
+            _planetHandler = nil
+        end
+        _gameStartSwallow = false
+        _prepGameStartSerialHandled = nil
+        _teardownAfterStartSerialHandled = nil
+        ACCBE_PlanetSelected = false
+        -- Restore the original ShowHideHandler to prevent stale pointers persisting into next context
+        if _origShowHide then
+            pcall(function() ContextPtr:SetShowHideHandler(_origShowHide) end)
+        end
         TRACE("SelectPlanet", "HIDE", "ok")
     else
+        if _panelOpen then
+            return
+        end
+        _panelOpen = true
         _accepting = false
         _planetNavEvtSerialHandled = nil
-        -- Suppress speaks in LuaEvent handlers that fire immediately after this show
-        _suppressSpeak = true
+        _lastSelectedFocus = nil
+        _planetLeafSelected = false
+        _planetConfirmed = false
+        ACCBE_PlanetConfirmed = false
+        if CivBEAccess_PlanetKeyBridge and CivBEAccess_PlanetKeyBridge.setPlanetConfirmed then
+            pcall(CivBEAccess_PlanetKeyBridge.setPlanetConfirmed, false)
+        end
+        _planetHandler.releaseUnhandled = false
+        _gameStartSwallow = false
+        ACCBE_PlanetSelected = false
+        Speech.setActiveScreen(SCREEN_ID)
+        HandlerStack.install()
+        if HandlerStack.active_name() ~= SCREEN_ID then
+            HandlerStack.push(_planetHandler)
+        end
         _rebuildItems()
-        ContextPtr:SetInputHandler(_onInput)
+        _suppressSpeak = true
+        if SetupFlowDiag and SetupFlowDiag.isEnabled and SetupFlowDiag.isEnabled() then
+            if CivBEAccess_SpeechDiag and CivBEAccess_SpeechDiag.install then
+                pcall(CivBEAccess_SpeechDiag.install)
+            end
+            if CivBEAccess_SpeechDiag then
+                CivBEAccess_SpeechDiag.setContext(SCREEN_ID, "SelectPlanetAccess", "Planet")
+            end
+            pcall(SetupFlowDiag.stageReached, SCREEN_ID)
+            pcall(SetupFlowDiag.snapshotHandlerStack, "SelectPlanet_show")
+        end
         TRACE("SelectPlanet", "SHOW", "count=%d first=%s", #g_items, _labelAt(1))
-        -- Planet section intro is spoken by CivBEAccess_PreGameAccess._announceSection;
-        -- avoid duplicating "Choose Planet…" when this popup opens.
-        _speakFocus(true)  -- force=true to override _suppressSpeak for the initial announcement
-        -- Reset suppress flag so that LuaEvent-triggered moves will announce normally
+        _speakIntroOnce()
         _suppressSpeak = false
     end
 end
 ContextPtr:SetShowHideHandler(ShowHideHandler)
 
-TRACE("SelectPlanet", "INIT", "registered")
+TRACE("SelectPlanet", "INIT", "HandlerStack+SpeechBus v=8 teardown-after-serial")

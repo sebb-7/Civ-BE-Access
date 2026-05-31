@@ -25,13 +25,13 @@ end
 local function _speakFocus()
     local n = _count()
     if n == 0 then
-        Speech.say("No DLC found.", true)
+        Speech.speakInterrupt("No DLC found.")
         return
     end
     local entry = g_DLCState[g_focus]
     if not entry then return end
     local state = entry.Active and "enabled" or "disabled"
-    Speech.say(entry.Description .. ": " .. state .. ".", true)
+    Speech.speakInterrupt(entry.Description .. ": " .. state .. ".")
 end
 
 local function _moveFocus(delta)
@@ -46,7 +46,7 @@ local function _toggleFocus()
     if not entry then return end
     entry.Active = not entry.Active
     local state = entry.Active and "enabled" or "disabled"
-    Speech.say(entry.Description .. ": " .. state .. ".", true)
+    Speech.speakInterrupt(entry.Description .. ": " .. state .. ".")
     -- The visual Enable/Disable buttons are separate controls; we can't update
     -- their hide state without access to their closures.  The change IS tracked
     -- in g_DLCState and will be applied by OnOK when the user saves.
@@ -58,7 +58,7 @@ end
 local function _announceScreen()
     local n = _count()
     if n == 0 then
-        Speech.say("DLC. No packages found. Escape to cancel.", false)
+        Speech.speakQueued("DLC. No packages found. Escape to cancel.")
         return
     end
     local parts = {}
@@ -66,7 +66,7 @@ local function _announceScreen()
         local state = entry.Active and "on" or "off"
         table.insert(parts, entry.Description .. " " .. state)
     end
-    Speech.say("DLC. " .. table.concat(parts, ". ") .. ". Up and Down to browse, Enter to toggle, S to save, Escape to cancel.", false)
+    Speech.speakQueued("DLC. " .. table.concat(parts, ". ") .. ". Up and Down to browse, Enter to toggle, S to save, Escape to cancel.")
 end
 
 -- ── Key handler ───────────────────────────────────────────────────────────────

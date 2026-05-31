@@ -1,16 +1,18 @@
 -- CivBEAccess_AdvisorInfoAccess.lua
--- Advisor concept detail popup (BUTTONPOPUP_ADVISOR_INFO): keyboard-only navigation
--- aligned with other CivBEAccess menus — Up/Down, Enter, Escape.
+-- Advisor concept detail popup (BUTTONPOPUP_ADVISOR_INFO): article opened from
+-- "What are cities?" links on the Advisors panel.
 --
 -- Slots: main article, each related concept, optional Civilopedia link, Back, Forward, Close.
--- Injected after ContextPtr:SetInputHandler in AdvisorInfoPopup.lua.
-
+-- Escape closes and returns to the Advisors list (vanilla Close() restores the modal).
 if CivBEAccess_AdvisorInfoAccess then return end
 CivBEAccess_AdvisorInfoAccess = true
 
 include("CivBEAccess_Speech")
 include("CivBEAccess_HandlerStack")
 include("CivBEAccess_Shared")
+include("CivBEAccess_Keys")
+
+local SCREEN_ID = "AdvisorInfo"
 
 local _orig_sh   = ShowHideHandler
 
@@ -20,7 +22,12 @@ pcall(function()
     LuaEvents.CivBEAccess_GameReady.Add(function() _gameReady = true end)
 end)
 
+
 local _nav = 1
+
+local function _sq(text)
+    Speech.speakQueued(text, SCREEN_ID)
+end
 
 local function _related_count()
     local n = 0
@@ -49,8 +56,6 @@ local function _clamp()
     if _nav > hi then _nav = 1 end
 end
 
--- Mirror AdvisorInfoPopup.ShowConcept: read from GameInfo + g_strConcept only.
--- Never Controls:GetText — native ButtonControl::GetText can AV; pcall does not catch it.
 local function _article_speech_parts()
     local key = g_strConcept
     if not key or not GameInfo.Concepts[key] then
@@ -92,10 +97,10 @@ end
 local function _speak_main()
     local adv, title, body = _article_speech_parts()
     if not title or title == "" then
-        Speech.speakQueued("Article.")
+        _sq("Article.")
         return
     end
-    Speech.speakQueued("Article. " .. adv .. ". " .. title .. ". " .. (body or ""))
+    _sq("Article. " .. adv .. ". " .. title .. ". " .. (body or ""))
 end
 
 local function _speak_slot(idx)
@@ -109,40 +114,39 @@ local function _speak_slot(idx)
         local key = g_strConceptList[li]
         if key and GameInfo.Concepts[key] then
             local lab = Locale.ConvertTextKey(GameInfo.Concepts[key].Description)
-            Speech.speakQueued("Related " .. tostring(li + 1) .. " of " .. tostring(rc)
+            _sq("Related " .. tostring(li + 1) .. " of " .. tostring(rc)
                 .. ". " .. lab .. ". Enter to open.")
         else
-            Speech.speakQueued("Related concept.")
+            _sq("Related concept.")
         end
         return
     end
-    base = 2 + rc
+    local base = 2 + rc
     if Controls.Civilopedia_List and not Controls.Civilopedia_List:IsHidden() then
         if idx == base then
-            Speech.speakQueued("Civilopedia link. Enter to open.")
+            _sq("Civilopedia link. Enter to open.")
             return
         end
         base = base + 1
     end
     if Controls.Back and not Controls.Back:IsHidden() then
         if idx == base then
-            Speech.speakQueued("Back. Enter to go back in history.")
+            _sq("Back. Enter to go back in history.")
             return
         end
         base = base + 1
     end
     if Controls.Forward and not Controls.Forward:IsHidden() then
         if idx == base then
-            Speech.speakQueued("Forward. Enter to go forward in history.")
+            _sq("Forward. Enter to go forward in history.")
             return
         end
         base = base + 1
     end
-    Speech.speakQueued("Close. Enter or Escape to dismiss.")
+    _sq("Close. Enter or Escape to return to the advisor list.")
 end
 
 local function _activate_slot(idx)
-    local base = 1
     local rc = _related_count()
     if idx == 1 then
         _speak_main()
@@ -152,7 +156,7 @@ local function _activate_slot(idx)
         ConceptSelected(idx - 2)
         return
     end
-    base = 2 + rc
+    local base = 2 + rc
     if Controls.Civilopedia_List and not Controls.Civilopedia_List:IsHidden() then
         if idx == base then
             OnCivilopediaListClicked()
@@ -177,78 +181,67 @@ local function _activate_slot(idx)
     Close()
 end
 
-local function _announce_all_related()
-    if not g_strConceptList then return end
-    local parts = {}
-    local rc = _related_count()
-    for i = 0, rc - 1 do
-        local key = g_strConceptList[i]
-        if key and GameInfo.Concepts[key] then
-            parts[#parts + 1] = Locale.ConvertTextKey(GameInfo.Concepts[key].Description)
-        end
-    end
-    if #parts > 0 then
-        Speech.speakQueued("Related topics: " .. table.concat(parts, ". "))
+local function _announce_intro()
+    local n = _slot_count()
+    if n > 1 then
+        _sq(string.format(
+            "Advisor article. %d items. Up and Down to browse. Escape returns to the advisor list.",
+            n))
     end
 end
 
 local _handler = {
-    name = "AdvisorInfo",
+    name = SCREEN_ID,
     capturesAllInput = true,
+
     onActivate = function(self)
+        Speech.silenceAll()
+        Speech.setActiveScreen(SCREEN_ID)
         _nav = 1
         pcall(function()
+            _announce_intro()
             _speak_main()
-            _announce_all_related()
         end)
     end,
+
     onDeactivate = function(self)
-        -- cleanup on hide
+        Speech.clearActiveScreen(SCREEN_ID)
     end,
+
     handleKey = function(self, nk, ctrl, shift, alt)
-        -- HandlerStack calls with (self, nk, ctrl, shift, alt), not (uiMsg, wParam, lParam)
-        -- nk = numeric key code (e.g., 38 for Up)
-        -- ctrl, shift, alt = boolean modifiers
-
-        local vk = nk
-
-        -- Escape: close popup
-        if vk == 27 or vk == Keys.VK_ESCAPE then
+        if KeyIsEsc(nk) then
             Close()
             return true
         end
 
-        -- Up / Left: previous  (CivBE: Up=84, Left=83; also A=65)
-        if KeyIsUp(vk) or KeyIsLeft(vk) or vk == 65 then
+        if KeyIsUp(nk) or KeyIsLeft(nk) or nk == 65 then
             _nav = _nav - 1
             _clamp()
             _speak_slot(_nav)
             return true
         end
 
-        -- Down / Right: next  (CivBE: Down=86, Right=85; also D=68)
-        if KeyIsDown(vk) or KeyIsRight(vk) or vk == 68 then
+        if KeyIsDown(nk) or KeyIsRight(nk) or nk == 68 then
             _nav = _nav + 1
             _clamp()
             _speak_slot(_nav)
             return true
         end
 
-        -- Enter / Spacebar: activate slot (like clicking button)
-        if vk == 13 or vk == 101 or vk == 102 or vk == 32 or vk == Keys.VK_RETURN or vk == Keys.VK_SPACE then
+        if KeyIsEnter(nk) or nk == 32 then
             _activate_slot(_nav)
             return true
         end
 
-        -- Slash: repeat current item
-        if vk == 191 then
+        if KeyIsSlash(nk) then
             _speak_slot(_nav)
             return true
         end
 
-        return true  -- capturesAllInput: swallow unrecognized keys
+        return true
     end,
 }
+
 
 function ShowHideHandler(bIsHide, bInitState)
     local ok, err = pcall(_orig_sh, bIsHide, bInitState)
@@ -258,13 +251,11 @@ function ShowHideHandler(bIsHide, bInitState)
     if not bInitState then HandlerStack.install() end
     if bInitState then return end
     if not _gameReady then return end
-    -- Push/pop only on show/hide (not on init state change)
     if bIsHide then
-        HandlerStack.pop("AdvisorInfo")
+        HandlerStack.pop(SCREEN_ID)
         TRACE("AdvisorInfo", "HIDE")
     else
-        -- Show event: push handler
-        if HandlerStack.active_name() ~= "AdvisorInfo" then
+        if HandlerStack.active_name() ~= SCREEN_ID then
             HandlerStack.push(_handler)
             TRACE("AdvisorInfo", "SHOW")
         end
@@ -272,4 +263,4 @@ function ShowHideHandler(bIsHide, bInitState)
 end
 ContextPtr:SetShowHideHandler(ShowHideHandler)
 
-print("ACCESSIBILITY: AdvisorInfoAccess loaded.")
+print("ACCESSIBILITY: AdvisorInfoAccess loaded (v=2 escape+speech).")

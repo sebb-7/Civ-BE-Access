@@ -6,6 +6,7 @@ if CivBEAccess_PlanetKeyBridge then return end
 CivBEAccess_PlanetKeyBridge = {}
 
 local QUEUE_FILENAME = "planet_setup_vk.queue"
+local CONFIRMED_FILENAME = "planet_setup_confirmed.flag"
 
 local function _getenv(name)
     if not (os and type(os.getenv) == "function") then return nil end
@@ -24,30 +25,42 @@ local function _trimtrailbs(p)
 end
 
 --- Same order in every Lua VM: PreGame appends to first openable path; drain walks all.
-local function _candidateQueuePaths()
+local function _candidateBaseDirs()
     local out = {}
     local function add(p)
         if p and p ~= "" then out[#out + 1] = p end
     end
     local t = _getenv("TEMP") or _getenv("TMP")
-    if t then
-        add(_trimtrailbs(t) .. "\\" .. QUEUE_FILENAME)
-    end
+    if t then add(_trimtrailbs(t)) end
     local up = _getenv("USERPROFILE")
     if up then
-        add(
-            up
-                .. "\\Documents\\My Games\\Sid Meier's Civilization Beyond Earth\\CivBEAccess_debug\\"
-                .. QUEUE_FILENAME)
+        add(up .. "\\Documents\\My Games\\Sid Meier's Civilization Beyond Earth\\CivBEAccess_debug")
     end
     local hd, hp = _getenv("HOMEDRIVE"), _getenv("HOMEPATH")
     if hd and hp then
         add(
             _trimtrailbs(hd .. hp)
-                .. "\\Documents\\My Games\\Sid Meier's Civilization Beyond Earth\\CivBEAccess_debug\\"
-                .. QUEUE_FILENAME)
+                .. "\\Documents\\My Games\\Sid Meier's Civilization Beyond Earth\\CivBEAccess_debug")
     end
-    add(".\\" .. QUEUE_FILENAME)
+    add(".")
+    return out
+end
+
+local function _candidateQueuePaths()
+    local out = {}
+    local bases = _candidateBaseDirs()
+    for i = 1, #bases do
+        out[#out + 1] = bases[i] .. "\\" .. QUEUE_FILENAME
+    end
+    return out
+end
+
+local function _candidateConfirmedPaths()
+    local out = {}
+    local bases = _candidateBaseDirs()
+    for i = 1, #bases do
+        out[#out + 1] = bases[i] .. "\\" .. CONFIRMED_FILENAME
+    end
     return out
 end
 
@@ -107,6 +120,53 @@ function CivBEAccess_PlanetKeyBridge.publishSetupKey(rawVk)
 end
 
 --- Drain every non-empty queue file (covers PreGame writing temp while doc path exists empty).
+--- Cross-VM planet confirm flag (SelectPlanet VM sets; PreGame VM reads).
+function CivBEAccess_PlanetKeyBridge.setPlanetConfirmed(confirmed)
+    local paths = _candidateConfirmedPaths()
+    if #paths == 0 then return false end
+    if confirmed == true then
+        for i = 1, #paths do
+            local o = io and io.open
+            if type(o) == "function" then
+                local f = o(paths[i], "w")
+                if f then
+                    pcall(function()
+                        f:write("1\n")
+                        f:close()
+                    end)
+                    return true
+                end
+            end
+        end
+        return false
+    end
+    for i = 1, #paths do
+        pcall(function()
+            if os and type(os.remove) == "function" then
+                os.remove(paths[i])
+            end
+        end)
+    end
+    return true
+end
+
+function CivBEAccess_PlanetKeyBridge.readPlanetConfirmed()
+    local paths = _candidateConfirmedPaths()
+    for i = 1, #paths do
+        local o = io and io.open
+        if type(o) ~= "function" then break end
+        local f = o(paths[i], "r")
+        if f then
+            local payload = f:read("*a")
+            f:close()
+            if payload and payload:match("1") then
+                return true
+            end
+        end
+    end
+    return false
+end
+
 function CivBEAccess_PlanetKeyBridge.drainQueuedKeysInto(fnVk)
     if type(fnVk) ~= "function" then return 0 end
     local paths = _candidateQueuePaths()

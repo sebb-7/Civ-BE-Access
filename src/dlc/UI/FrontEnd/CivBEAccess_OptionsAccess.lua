@@ -7,6 +7,26 @@ CivBEAccess_OptionsAccess = true
 include("CivBEAccess_Speech")
 include("CivBEAccess_Input")
 include("CivBEAccess_Keys")
+include("CivBEAccess_HandlerStack")
+
+local SCREEN_ID = "Options"
+print("CIVBEACCESS_TRACE: [Options] LOAD v=3 speech-tags-coalesce")
+
+local function _si(text)
+    Speech.speakInterrupt(text, SCREEN_ID)
+end
+
+local function _sq(text)
+    Speech.speakQueued(text, SCREEN_ID)
+end
+
+local function _snav(text)
+    if Speech.speakNavigation then
+        Speech.speakNavigation(text, SCREEN_ID)
+    else
+        Speech.speakQueued(text, SCREEN_ID)
+    end
+end
 
 local _AUDIO_STEP = 0.05
 local _RANGE_STEP = 0.05
@@ -42,8 +62,11 @@ local function _makeCheck(label, getFn, setFn)
     return {
         label = label,
         kind = "check",
+        getSpeechText = function(item)
+            return item.label .. ": " .. _boolText(_safeGet(item.label, getFn, false)) .. "."
+        end,
         speak = function(item)
-            Speech.say(item.label .. ": " .. _boolText(_safeGet(item.label, getFn, false)) .. ".", true)
+            _si(item:getSpeechText())
         end,
         activate = function(item)
             local nextValue = not _safeGet(item.label, getFn, false)
@@ -53,7 +76,7 @@ local function _makeCheck(label, getFn, setFn)
                 return
             end
             _refresh()
-            Speech.say(item.label .. ": " .. _boolText(nextValue) .. ".", true)
+            _si(item.label .. ": " .. _boolText(nextValue) .. ".")
         end,
     }
 end
@@ -62,7 +85,12 @@ local function _makeAction(label, fn)
     return {
         label = label,
         kind = "action",
-        speak = function(item) Speech.say(item.label .. ".", true) end,
+        getSpeechText = function(item)
+            return item.label .. "."
+        end,
+        speak = function(item)
+            _si(item:getSpeechText())
+        end,
         activate = function(item)
             local ok, err = pcall(fn)
             if not ok then
@@ -70,7 +98,7 @@ local function _makeAction(label, fn)
                 return
             end
             _refresh()
-            Speech.say(item.label .. ".", true)
+            _si(item.label .. ".")
         end,
     }
 end
@@ -79,9 +107,12 @@ local function _makeRange(label, getFn, setFn, minValue, maxValue, step, formatt
     return {
         label = label,
         kind = "range",
-        speak = function(item)
+        getSpeechText = function(item)
             local value = _safeGet(item.label, getFn, minValue)
-            Speech.say(item.label .. ": " .. formatter(value) .. ".", true)
+            return item.label .. ": " .. formatter(value) .. "."
+        end,
+        speak = function(item)
+            _si(item:getSpeechText())
         end,
         adjust = function(item, delta)
             local value = _safeGet(item.label, getFn, minValue)
@@ -92,7 +123,7 @@ local function _makeRange(label, getFn, setFn, minValue, maxValue, step, formatt
                 return
             end
             _refresh()
-            Speech.say(item.label .. ": " .. formatter(value) .. ".", true)
+            _si(item.label .. ": " .. formatter(value) .. ".")
         end,
     }
 end
@@ -101,10 +132,13 @@ local function _makeChoice(label, getFn, setFn, values, texts)
     return {
         label = label,
         kind = "choice",
-        speak = function(item)
+        getSpeechText = function(item)
             local value = _safeGet(item.label, getFn, values[1])
             local text = texts[value] or tostring(value)
-            Speech.say(item.label .. ": " .. text .. ".", true)
+            return item.label .. ": " .. text .. "."
+        end,
+        speak = function(item)
+            _si(item:getSpeechText())
         end,
         adjust = function(item, delta)
             local value = _safeGet(item.label, getFn, values[1])
@@ -121,7 +155,7 @@ local function _makeChoice(label, getFn, setFn, values, texts)
             end
             _refresh()
             local text = texts[value] or tostring(value)
-            Speech.say(item.label .. ": " .. text .. ".", true)
+            _si(item.label .. ": " .. text .. ".")
         end,
     }
 end
@@ -259,20 +293,37 @@ local function _currentItem()
     return items[_focus]
 end
 
-local function _speakFocus()
+local function _itemSpeechText(item)
+    if item and item.getSpeechText then
+        return item:getSpeechText()
+    end
+    if item and item.label then
+        return item.label .. "."
+    end
+    return ""
+end
+
+local function _speakFocus(mode)
     local item = _currentItem()
-    if item and item.speak then
-        item.speak(item)
+    if not item then return end
+    local text = _itemSpeechText(item)
+    if text == "" then return end
+    if mode == "queued" then
+        _sq(text)
+    elseif mode == "nav" then
+        _snav(text)
+    else
+        _si(text)
     end
 end
 
-local function _selectTab(delta, interrupt)
+local function _selectTab(delta)
     _buildTabs()
     _tabIndex = ((_tabIndex - 1 + delta) % #_tabs) + 1
     _focus = 1
     pcall(OnCategory, _tabs[_tabIndex].index)
-    Speech.say(_tabs[_tabIndex].name .. ".", interrupt == true)
-    _speakFocus()
+    _si(_tabs[_tabIndex].name .. ".")
+    _speakFocus("queued")
 end
 
 local function _announceScreen()
@@ -280,15 +331,16 @@ local function _announceScreen()
     _tabIndex = 1
     _focus = 1
     pcall(OnCategory, _tabs[_tabIndex].index)
-    Speech.say("Options. " .. _tabs[_tabIndex].name .. ".", false)
-    _speakFocus()
+    _si("Options.")
+    _sq(_tabs[_tabIndex].name .. ".")
+    _speakFocus("queued")
 end
 
 local function _moveFocus(delta)
     local items = _currentItems()
     if #items == 0 then return end
     _focus = ((_focus - 1 + delta) % #items) + 1
-    _speakFocus()
+    _speakFocus("nav")
 end
 
 local function _activate()
@@ -305,38 +357,72 @@ local function _adjust(delta)
     end
 end
 
-local function _onKey(key)
-    local shift = false
-    if UIManager and UIManager.GetShift then
-        local ok, value = pcall(UIManager.GetShift, UIManager)
-        shift = ok and value == true
-    end
+local function _isTab(nk)
+    return nk == VK_TAB or (Keys and nk == Keys.VK_TAB)
+end
 
-    if key == Keys.VK_TAB then
-        if shift then _selectTab(-1, true) else _selectTab(1, true) end
+local function _isEsc(nk)
+    return KeyIsEsc(nk) or (Keys and nk == Keys.VK_ESCAPE)
+end
+
+local function _closeOptions()
+    if type(OnCancel) == "function" then
+        local ok, err = pcall(OnCancel)
+        if ok then return true end
+        print("ACCESSIBILITY: ERROR Options OnCancel: " .. tostring(err))
+    end
+    if type(OnBack) == "function" then
+        local ok, err = pcall(OnBack)
+        if ok then return true end
+        print("ACCESSIBILITY: ERROR Options OnBack: " .. tostring(err))
+    end
+    return false
+end
+
+local _origInput = InputHandler
+
+local function _accessKeyDown(nk, ctrl, shift, alt)
+    if _isTab(nk) then
+        if shift then _selectTab(-1) else _selectTab(1) end
         return true
-    elseif KeyIsUp(key) then
+    elseif KeyIsUp(nk) then
         _moveFocus(-1)
         return true
-    elseif KeyIsDown(key) then
+    elseif KeyIsDown(nk) then
         _moveFocus(1)
         return true
-    elseif KeyIsLeft(key) then
+    elseif KeyIsLeft(nk) then
         _adjust(-1)
         return true
-    elseif KeyIsRight(key) then
+    elseif KeyIsRight(nk) then
         _adjust(1)
         return true
-    elseif KeyIsEnter(key) then
+    elseif KeyIsEnter(nk) then
         _activate()
         return true
-    elseif KeyIsEsc(key) then
-        local ok, err = pcall(OnCancel)
-        if not ok then print("ACCESSIBILITY: ERROR Options OnCancel: " .. tostring(err)) end
+    elseif _isEsc(nk) then
+        _closeOptions()
         return true
     end
     return false
 end
+
+local _optionsHandler = {
+    name             = SCREEN_ID,
+    capturesAllInput = false,
+    handleKey = function(self, nk, ctrl, shift, alt)
+        if HandlerStack.isBlocked() then
+            return false
+        end
+        local consumed = _accessKeyDown(nk, ctrl, shift, alt)
+        if consumed then return true end
+        if _origInput then
+            local ok, ret = pcall(_origInput, KeyEvents.KeyDown, nk, 0)
+            if ok and ret == true then return true end
+        end
+        return false
+    end,
+}
 
 local _origShowHide = ShowHideHandler
 function ShowHideHandler(bIsHide, bIsInit)
@@ -346,12 +432,18 @@ function ShowHideHandler(bIsHide, bIsInit)
             print("ACCESSIBILITY: ERROR Options ShowHideHandler: " .. tostring(err))
         end
     end
-    if not bIsHide then
-        Input.install()
-        Input.push(_onKey, "Options")
+    if not bIsInit and not bIsHide then
+        Speech.silenceAll()
+        Speech.setActiveScreen(SCREEN_ID)
+        HandlerStack.install()
+        if HandlerStack.active_name() ~= SCREEN_ID then
+            HandlerStack.push(_optionsHandler)
+        end
         _announceScreen()
-    else
-        Input.pop("Options")
+    elseif not bIsInit and bIsHide then
+        Speech.clearActiveScreen(SCREEN_ID)
+        Speech.silenceAll()
+        HandlerStack.pop(SCREEN_ID)
     end
 end
 ContextPtr:SetShowHideHandler(ShowHideHandler)

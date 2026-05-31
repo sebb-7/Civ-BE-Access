@@ -5,6 +5,8 @@ include("CivBEAccess_AccessibilityTextService")
 include("CivBEAccess_Speech")
 include("CivBEAccess_Keys")
 include("CivBEAccess_Shared")
+pcall(include, "CivBEAccess_SetupFlowDiag")
+pcall(include, "CivBEAccess_SpeechDiag")
 
 TRACE_LOAD("GameSetup")
 
@@ -63,11 +65,28 @@ local function _announceSettings()
         ". Map size " .. size ..
         ". Enter to accept, Escape to go back."
     )
+    if SetupFlowDiag and SetupFlowDiag.isEnabled and SetupFlowDiag.isEnabled() then
+        if CivBEAccess_SpeechDiag then CivBEAccess_SpeechDiag.setContext("GameSetup", "GameSetupAccess", nil) end
+        pcall(SetupFlowDiag.stageReached, "GameSetup")
+        pcall(SetupFlowDiag.recordTransition, {
+            screen = "GameSetup",
+            currentCategory = "Difficulty",
+            speechEmitted = "Setup game options",
+            transitionCompleted = true,
+        })
+    end
 end
 
 local _accepting = false
+local _inputInstalled = false
 local _origShow = OnShowHandler  -- CRITICAL: Use OnShowHandler, not ShowHideHandler
 local _origInput = InputHandler
+
+local function _installInputOnce()
+    if _inputInstalled then return end
+    _inputInstalled = true
+    ContextPtr:SetInputHandler(InputHandler)
+end
 
 function OnShowHandler()
     -- Call original handler if it exists
@@ -75,7 +94,17 @@ function OnShowHandler()
 
     _accepting = false
     TRACE("GameSetup", "SHOW")
-    pcall(_announceSettings)
+    -- Never SetInputHandler at module load — hotload during boot races ForgeUI (GetText AV).
+    if ContextPtr and ContextPtr.SetUpdate and ContextPtr.ClearUpdate then
+        ContextPtr:SetUpdate(function()
+            ContextPtr:ClearUpdate()
+            _installInputOnce()
+            pcall(_announceSettings)
+        end)
+    else
+        _installInputOnce()
+        pcall(_announceSettings)
+    end
 end
 ContextPtr:SetShowHandler(OnShowHandler)  -- CRITICAL: Use SetShowHandler, not SetShowHideHandler
 
@@ -86,9 +115,22 @@ function InputHandler(uiMsg, wParam, lParam)
 
         if _enterLike(wParam) then
             if _accepting then return true end
+            if SetupFlowDiag and SetupFlowDiag.isEnabled and SetupFlowDiag.isEnabled() then
+                pcall(SetupFlowDiag.recordEnter, {
+                    screen = "GameSetup",
+                    consumed = true,
+                    category = "Difficulty",
+                    selectionChanged = false,
+                    handlerChanged = false,
+                    speechAck = false,
+                })
+            end
             _accepting = true
             local ok, err = pcall(OnAccept)
             _accepting = false
+            if SetupFlowDiag and SetupFlowDiag.isEnabled and SetupFlowDiag.isEnabled() then
+                pcall(SetupFlowDiag.finishEnter, { recovered = ok })
+            end
             if not ok then
                 TRACE("GameSetup", "ACCEPT_ERROR", tostring(err))
             else
@@ -101,6 +143,5 @@ function InputHandler(uiMsg, wParam, lParam)
     if _origInput then return _origInput(uiMsg, wParam, lParam) end
     return false
 end
-ContextPtr:SetInputHandler(InputHandler)
 
-print("ACCESSIBILITY: GameSetupAccess loaded.")
+print("CIVBEACCESS_TRACE: [GameSetup] LOAD ok (input deferred to show)")

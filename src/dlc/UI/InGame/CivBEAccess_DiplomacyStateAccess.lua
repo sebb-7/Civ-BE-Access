@@ -24,11 +24,9 @@ include("CivBEAccess_WorldMapAnnounce")
 include("CivBEAccess_HandlerStack")
 TRACE_LOAD("DiplomacyState")
 
--- Install input dispatch for this panel's own ContextPtr.
--- NOTE: Even though this context does not receive key events (no QueuePopup),
--- HandlerStack.install() is kept for the onActivate/onDeactivate lifecycle callbacks.
--- Navigation keys arrive via LuaEvents.CivBEAccess_NavKey from WorldView instead.
-HandlerStack.install()
+-- NOTE: This context does not receive key events (no QueuePopup).
+-- HandlerStack.install() is deferred to ShowHideHandler to avoid double-call
+-- during popup initialization (second SetInputHandler call corrupts the list).
 
 -- Game-ready guard: suppress ShowHideHandler fires during game initialization.
 local _gameReady = false
@@ -92,11 +90,12 @@ function _announceCurrentState()
         local msg = prefix .. stateName .. "."
 
         -- Read the leader's greeting / response text from the UI control.
+        -- Skip the default placeholder "Their response".
         local greetingText = ""
         pcall(function()
             if Controls and Controls.TheirResponse then
                 local t = Controls.TheirResponse:GetText()
-                if t and t ~= "" then
+                if t and t ~= "" and t ~= "Their response" then
                     greetingText = t
                 end
             end
@@ -139,18 +138,28 @@ local function _onStateChanged(state, selectedPlayer)
         end)
     end
     local prefix = leaderName ~= "" and (leaderName .. ". ") or ""
-    local msg = prefix .. stateName .. "."
-    pcall(function()
-        if Controls and Controls.TheirResponse then
-            local t = Controls.TheirResponse:GetText()
-            if t and t ~= "" then
-                msg = msg .. " " .. t
-            end
+    local baseMsg = prefix .. stateName .. "."
+    TRACE("DiplomacyState", "STATE", "id=%d name=%s player=%s", state, stateName, tostring(selectedPlayer))
+    -- Defer by one frame so the game has time to update Controls.TheirResponse
+    -- before we read it (DiplomacyUI_StateChanged fires before the label is updated).
+    local _waited = 0
+    ContextPtr:SetUpdate(function(dt)
+        _waited = _waited + dt
+        if _waited >= 0.05 then
+            ContextPtr:ClearUpdate()
+            local msg = baseMsg
+            pcall(function()
+                if Controls and Controls.TheirResponse then
+                    local t = Controls.TheirResponse:GetText()
+                    -- Skip if still showing placeholder text
+                    if t and t ~= "" and t ~= "Their response" then
+                        msg = msg .. " " .. t
+                    end
+                end
+            end)
+            Speech.speakQueued(msg)
         end
     end)
-    -- Use speakQueued: state change is not user-triggered navigation.
-    Speech.speakQueued(msg)
-    TRACE("DiplomacyState", "STATE", "id=%d name=%s player=%s", state, stateName, tostring(selectedPlayer))
 end
 
 pcall(function()
@@ -196,13 +205,13 @@ pcall(function()
         if keyName == "up" then
             if #_actions > 0 then
                 _focus = _focus > 1 and (_focus - 1) or #_actions
-                _speakFocused()
             end
+            _speakFocused()
         elseif keyName == "down" then
             if #_actions > 0 then
                 _focus = _focus < #_actions and (_focus + 1) or 1
-                _speakFocused()
             end
+            _speakFocused()
         elseif keyName == "enter" then
             _activateFocused()
         elseif keyName == "slash" then
@@ -224,7 +233,10 @@ local _handler = {
         -- Signal WorldView to forward nav keys to us via CivBEAccess_NavKey.
         pcall(function() LuaEvents.CivBEAccess_ModalActive("DiplomacyState") end)
         _visible = true
-        _actions = {}
+        -- NOTE: do NOT reset _actions here. The base ShowHideHandler (_origSHH) runs
+        -- before HandlerStack.push (which triggers onActivate), so AddAction calls have
+        -- already fired. Resetting here clears them. Reset is done in ShowHideHandler
+        -- before _origSHH runs instead (see below).
         _focus   = 1
         -- Suppress _onStateChanged during the settle window to prevent double announce.
         _suppressStateChange = true
@@ -263,6 +275,12 @@ local _handler = {
 local _pushed = false   -- guard: ShowHideHandler can fire twice on open
 local _origSHH = ShowHideHandler
 function ShowHideHandler(isHide, isInit)
+    -- Reset action list before base SHH runs so AddAction captures the fresh list.
+    -- (Base SHH calls Initialize which calls AddAction; resetting in onActivate is too late.)
+    if not isHide and not isInit then
+        _actions = {}
+        _focus   = 1
+    end
     if _origSHH then
         local ok, err = pcall(_origSHH, isHide, isInit)
         if not ok then
@@ -271,8 +289,8 @@ function ShowHideHandler(isHide, isInit)
     end
     if not isInit then HandlerStack.install() end
     if isInit then return end
-    -- Ignore fires during game initialization (before GameReady signal).
     if not _gameReady then return end
+    -- Ignore fires during game initialization (before GameReady signal).
     if not isHide then
         if not _pushed then
             HandlerStack.push(_handler)

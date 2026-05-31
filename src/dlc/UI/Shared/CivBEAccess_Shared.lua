@@ -26,6 +26,11 @@ end
 -- Output format:  CIVBEACCESS_TRACE: [Module] Event data
 -- This prefix is mirrored to proxy_debug.log automatically.
 -- ============================================================
+--- Phase-1 debug alias: CIVBE_TRACE("INPUT", screen, key) → TRACE(screen, "INPUT", key)
+function CIVBE_TRACE(kind, ...)
+    TRACE(tostring(kind or "TRACE"), ...)
+end
+
 function TRACE(module, event, ...)
     local args = {...}
     local msg

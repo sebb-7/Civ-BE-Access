@@ -12,8 +12,6 @@ include("CivBEAccess_OverlayRouting")
 include("CivBEAccess_HandlerStack")
 include("CivBEAccess_Keys")
 
--- Install input dispatch for this popup's own ContextPtr.
-HandlerStack.install()
 
 -- Game-ready guard: suppress ShowHideHandler fires during game initialization.
 local _gameReady = false
@@ -271,8 +269,8 @@ function ShowHideHandler(isHide, isInit)
     end
     if not isInit then HandlerStack.install() end
     if isInit then return end
-    -- Ignore fires during game initialization (before GameReady signal).
     if not _gameReady then return end
+    -- Ignore fires during game initialization (before GameReady signal).
     if not isHide then
         if not _pushed then HandlerStack.push(_handler); _pushed = true end
     else

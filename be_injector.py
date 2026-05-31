@@ -210,6 +210,51 @@ FILES_TO_PATCH = [
     # ── SelectPlanet: include access layer (folder bridge + queue above)
     {
         "path": "assets\\DLC\\Expansion1\\UI\\FrontEnd\\GameSetup\\SelectPlanet.lua",
+        "pattern": r"function OnAcceptSelectedPlanet\(\)\s*\r?\n\tLuaEvents\.NextLoadout\(\);",
+        "marker": "ACCBE_PlanetConfirmed",
+        "replacement": (
+            "function OnAcceptSelectedPlanet()\n"
+            "\tACCBE_PlanetConfirmed = true;\n"
+            "\tACCBE_PlanetConfirmSerial = (ACCBE_PlanetConfirmSerial or 0) + 1;\n"
+            "\tif LuaEvents and LuaEvents.AccPlanetConfirmed then pcall(LuaEvents.AccPlanetConfirmed, ACCBE_PlanetConfirmSerial); end\n"
+            "\tLuaEvents.NextLoadout();"
+        ),
+    },
+    {
+        "path": "assets\\DLC\\Expansion1\\UI\\FrontEnd\\GameSetup\\SelectPlanet.lua",
+        "pattern": (
+            r"function OnAcceptSelectedPlanet\(\)\s*\r?\n"
+            r"\tACCBE_PlanetConfirmed = true;\s*\r?\n"
+            r"\tLuaEvents\.NextLoadout\(\);"
+        ),
+        "marker": "ACCBE_PlanetConfirmed_LuaEvent",
+        "replacement": (
+            "function OnAcceptSelectedPlanet()\n"
+            "\tACCBE_PlanetConfirmed = true;\n"
+            "\tACCBE_PlanetConfirmSerial = (ACCBE_PlanetConfirmSerial or 0) + 1;\n"
+            "\tif LuaEvents and LuaEvents.AccPlanetConfirmed then pcall(LuaEvents.AccPlanetConfirmed, ACCBE_PlanetConfirmSerial); end\n"
+            "\tLuaEvents.NextLoadout();"
+        ),
+    },
+    {
+        "path": "assets\\DLC\\Expansion1\\UI\\FrontEnd\\GameSetup\\SelectPlanet.lua",
+        "pattern": (
+            r"function OnAcceptSelectedPlanet\(\)\s*\r?\n"
+            r"\tACCBE_PlanetConfirmed = true;\s*\r?\n"
+            r"\tif LuaEvents and LuaEvents\.AccPlanetConfirmed then pcall\(LuaEvents\.AccPlanetConfirmed\); end\s*\r?\n"
+            r"\tLuaEvents\.NextLoadout\(\);"
+        ),
+        "marker": "ACCBE_PlanetConfirmSerial",
+        "replacement": (
+            "function OnAcceptSelectedPlanet()\n"
+            "\tACCBE_PlanetConfirmed = true;\n"
+            "\tACCBE_PlanetConfirmSerial = (ACCBE_PlanetConfirmSerial or 0) + 1;\n"
+            "\tif LuaEvents and LuaEvents.AccPlanetConfirmed then pcall(LuaEvents.AccPlanetConfirmed, ACCBE_PlanetConfirmSerial); end\n"
+            "\tLuaEvents.NextLoadout();"
+        ),
+    },
+    {
+        "path": "assets\\DLC\\Expansion1\\UI\\FrontEnd\\GameSetup\\SelectPlanet.lua",
         "pattern": r"Initialize\(\);",
         "marker": "pcall(include, \"CivBEAccess_SelectPlanetAccess\")",
         "injection": "\nlocal _acc_ok, _acc_err = pcall(include, \"CivBEAccess_SelectPlanetAccess\")\nif not _acc_ok then print(\"ACCESSIBILITY: ERROR SelectPlanet include: \" .. tostring(_acc_err)) end"
@@ -314,7 +359,162 @@ FILES_TO_PATCH = [
             "\t\tg_planetIcon = icon;\n"
             "\t\tACCBE_PlanetSelected = true;\n"
             "\tend\n"
-            "\tUpdateDisplay();"
+            "\t_accDeferPreGameUpdateDisplay();"
+        ),
+    },
+    # ── PreGameScreen: defer UpdateDisplay off LuaEvents (keyboard path AV fix) ─
+    {
+        "path": "assets\\UI\\FrontEnd\\PreGameScreen.lua",
+        "pattern": r"LuaEvents\.NextLoadout\.Add\( OnNextLoadout \);",
+        "marker": "ACCBE_deferPreGameUpdateDisplay helper",
+        "injection": (
+            "\n-- ACCESSIBILITY: defer PreGame UpdateDisplay off LuaEvents/key stack\n"
+            "function _accDeferPreGameUpdateDisplay()\n"
+            "\tif ACCBE_PreGameDeferFrames then\n"
+            "\t\tACCBE_PreGameDeferFrames(UpdateDisplay, 1);\n"
+            "\telseif ContextPtr and ContextPtr.SetUpdate and ContextPtr.ClearUpdate then\n"
+            "\t\tContextPtr:SetUpdate(function()\n"
+            "\t\t\tContextPtr:ClearUpdate();\n"
+            "\t\t\tUpdateDisplay();\n"
+            "\t\tend);\n"
+            "\telse\n"
+            "\t\tUpdateDisplay();\n"
+            "\tend\n"
+            "end\n"
+        ),
+    },
+    {
+        "path": "assets\\UI\\FrontEnd\\PreGameScreen.lua",
+        "marker": "ACCBE_deferNextLoadout",
+        "multiline": True,
+        "pattern": (
+            r"function OnNextLoadout\(\)\s*\r?\n"
+            r"\tlocal nextSection = GetNextUnassignedSectionTypeAfter\( m_CurrentSection \);\s*\r?\n"
+            r"\tif \(nextSection > 0\) then\s*\r?\n"
+            r"\t\tRealizeSection\( nextSection \);\s*\r?\n"
+            r"\telse\s*\r?\n"
+            r"\t\tUpdateDisplay\(\);\s*\r?\n"
+            r"\tend\s*\r?\n"
+            r"\t\tEvents\.AudioPlay2DSound\(\"AS2D_INTERFACE_MENU_ITEM_MOUSE_OVER\"\);\s*\r?\n"
+            r"end"
+        ),
+        "replacement": (
+            "function OnNextLoadout()\n"
+            "\tlocal nextSection = GetNextUnassignedSectionTypeAfter( m_CurrentSection );\n"
+            "\tlocal function _accApplyNextLoadout()\n"
+            "\t\tif (nextSection > 0) then\n"
+            "\t\t\tRealizeSection( nextSection );\n"
+            "\t\telse\n"
+            "\t\t\tUpdateDisplay();\n"
+            "\t\tend\n"
+            "\tend\n"
+            "\tif ACCBE_PreGameDeferFrames then\n"
+            "\t\tACCBE_PreGameDeferFrames(_accApplyNextLoadout, 1);\n"
+            "\telseif ContextPtr and ContextPtr.SetUpdate and ContextPtr.ClearUpdate then\n"
+            "\t\tContextPtr:SetUpdate(function()\n"
+            "\t\t\tContextPtr:ClearUpdate();\n"
+            "\t\t\t_accApplyNextLoadout();\n"
+            "\t\tend);\n"
+            "\telse\n"
+            "\t\t_accApplyNextLoadout();\n"
+            "\tend\n"
+            "\t\tEvents.AudioPlay2DSound(\"AS2D_INTERFACE_MENU_ITEM_MOUSE_OVER\");\n"
+            "end"
+        ),
+    },
+    {
+        "path": "assets\\UI\\FrontEnd\\PreGameScreen.lua",
+        "marker": "ACCBE_deferNextLoadout_v2",
+        "multiline": True,
+        "pattern": (
+            r"function OnNextLoadout\(\)\s*\r?\n"
+            r"\tlocal nextSection = GetNextUnassignedSectionTypeAfter\( m_CurrentSection \);\s*\r?\n"
+            r"\tif ContextPtr and ContextPtr\.SetUpdate and ContextPtr\.ClearUpdate then\s*\r?\n"
+            r"\t\tContextPtr:SetUpdate\(function\(\)\s*\r?\n"
+            r"\t\t\tContextPtr:ClearUpdate\(\);\s*\r?\n"
+            r"\t\t\tif \(nextSection > 0\) then\s*\r?\n"
+            r"\t\t\t\tRealizeSection\( nextSection \);\s*\r?\n"
+            r"\t\t\telse\s*\r?\n"
+            r"\t\t\t\tUpdateDisplay\(\);\s*\r?\n"
+            r"\t\t\tend\s*\r?\n"
+            r"\t\tend\);\s*\r?\n"
+            r"\telse\s*\r?\n"
+            r"\t\tif \(nextSection > 0\) then\s*\r?\n"
+            r"\t\t\tRealizeSection\( nextSection \);\s*\r?\n"
+            r"\t\telse\s*\r?\n"
+            r"\t\t\tUpdateDisplay\(\);\s*\r?\n"
+            r"\t\tend\s*\r?\n"
+            r"\tend\s*\r?\n"
+            r"\t\tEvents\.AudioPlay2DSound\(\"AS2D_INTERFACE_MENU_ITEM_MOUSE_OVER\"\);\s*\r?\n"
+            r"end"
+        ),
+        "replacement": (
+            "function OnNextLoadout()\n"
+            "\tlocal nextSection = GetNextUnassignedSectionTypeAfter( m_CurrentSection );\n"
+            "\tlocal function _accApplyNextLoadout()\n"
+            "\t\tif (nextSection > 0) then\n"
+            "\t\t\tRealizeSection( nextSection );\n"
+            "\t\telse\n"
+            "\t\t\tUpdateDisplay();\n"
+            "\t\tend\n"
+            "\tend\n"
+            "\tif ACCBE_PreGameDeferFrames then\n"
+            "\t\tACCBE_PreGameDeferFrames(_accApplyNextLoadout, 1);\n"
+            "\telseif ContextPtr and ContextPtr.SetUpdate and ContextPtr.ClearUpdate then\n"
+            "\t\tContextPtr:SetUpdate(function()\n"
+            "\t\t\tContextPtr:ClearUpdate();\n"
+            "\t\t\t_accApplyNextLoadout();\n"
+            "\t\tend);\n"
+            "\telse\n"
+            "\t\t_accApplyNextLoadout();\n"
+            "\tend\n"
+            "\t\tEvents.AudioPlay2DSound(\"AS2D_INTERFACE_MENU_ITEM_MOUSE_OVER\");\n"
+            "end"
+        ),
+    },
+    {
+        "path": "assets\\UI\\FrontEnd\\PreGameScreen.lua",
+        "marker": "ACCBE_deferPreGameUpdateDisplay_v2",
+        "multiline": True,
+        "pattern": (
+            r"function _accDeferPreGameUpdateDisplay\(\)\s*\r?\n"
+            r"\tif ContextPtr and ContextPtr\.SetUpdate and ContextPtr\.ClearUpdate then\s*\r?\n"
+            r"\t\tContextPtr:SetUpdate\(function\(\)\s*\r?\n"
+            r"\t\t\tContextPtr:ClearUpdate\(\);\s*\r?\n"
+            r"\t\t\tUpdateDisplay\(\);\s*\r?\n"
+            r"\t\tend\);\s*\r?\n"
+            r"\telse\s*\r?\n"
+            r"\t\tUpdateDisplay\(\);\s*\r?\n"
+            r"\tend\s*\r?\n"
+            r"end"
+        ),
+        "replacement": (
+            "function _accDeferPreGameUpdateDisplay()\n"
+            "\tif ACCBE_PreGameDeferFrames then\n"
+            "\t\tACCBE_PreGameDeferFrames(UpdateDisplay, 1);\n"
+            "\telseif ContextPtr and ContextPtr.SetUpdate and ContextPtr.ClearUpdate then\n"
+            "\t\tContextPtr:SetUpdate(function()\n"
+            "\t\t\tContextPtr:ClearUpdate();\n"
+            "\t\t\tUpdateDisplay();\n"
+            "\t\tend);\n"
+            "\telse\n"
+            "\t\tUpdateDisplay();\n"
+            "\tend\n"
+            "end"
+        ),
+    },
+    {
+        "path": "assets\\UI\\FrontEnd\\PreGameScreen.lua",
+        "marker": "ACCBE_deferPlanetSelectedUpdate",
+        "multiline": True,
+        "pattern": (
+            r"(\t\tACCBE_PlanetSelected = true;\s*\r?\n"
+            r"\tend\s*\r?\n)"
+            r"\tUpdateDisplay\(\);"
+        ),
+        "replacement": (
+            r"\1"
+            "\t_accDeferPreGameUpdateDisplay();"
         ),
     },
     # ── PreGameScreen: mirror Start-button gate into globals (avoid DLC Forge reads) ─
@@ -351,6 +551,17 @@ FILES_TO_PATCH = [
             "\t\tACCBE_PreGame_StartGateVisible = false;\n"
             "\t\tACCBE_PreGame_StartClickOk = false;\n"
             "\tend"
+        ),
+    },
+    # ── PreGameScreen: fire SectionChanged after RealizeSection updates m_CurrentSection ─
+    {
+        "path": "assets\\UI\\FrontEnd\\PreGameScreen.lua",
+        "pattern": r"m_CurrentSection = sectionEnum;",
+        "marker": "LuaEvents.SectionChanged(sectionEnum)",
+        "injection": (
+            "\n\tpcall(function() "
+            "if LuaEvents.SectionChanged then LuaEvents.SectionChanged(sectionEnum) end "
+            "end)"
         ),
     },
     # ── AdvancedSetup: Enter=Start, Escape=Back, Up/Down reads settings ───────
@@ -861,6 +1072,36 @@ FILES_TO_PATCH = [
         "injection": (
             "\nlocal _acc_ok, _acc_err = pcall(include, \"CivBEAccess_TradeRouteOverviewAccess\")\n"
             "if not _acc_ok then print(\"ACCESSIBILITY: ERROR TradeRouteOverview include: \" .. tostring(_acc_err)) end"
+        ),
+    },
+    # ── EconomicOverview (Expansion1): row/column city navigation ─────────────
+    {
+        "path": "assets\\DLC\\Expansion1\\UI\\InGame\\Popups\\EconomicOverview.lua",
+        "pattern": r"Initialize\(\);",
+        "marker": "pcall(include, \"CivBEAccess_EconomicOverviewAccess\")",
+        "injection": (
+            "\nlocal _acc_ok, _acc_err = pcall(include, \"CivBEAccess_EconomicOverviewAccess\")\n"
+            "if not _acc_ok then print(\"ACCESSIBILITY: ERROR EconOverview include: \" .. tostring(_acc_err)) end"
+        ),
+    },
+    # ── EconomicOverview (base game): row/column city navigation ──────────────
+    {
+        "path": "assets\\UI\\InGame\\Popups\\EconomicOverview.lua",
+        "pattern": r"Initialize\(\);",
+        "marker": "pcall(include, \"CivBEAccess_EconomicOverviewAccess\")",
+        "injection": (
+            "\nlocal _acc_ok, _acc_err = pcall(include, \"CivBEAccess_EconomicOverviewAccess\")\n"
+            "if not _acc_ok then print(\"ACCESSIBILITY: ERROR EconOverview include: \" .. tostring(_acc_err)) end"
+        ),
+    },
+    # ── MilitaryOverview (base game): row/column unit navigation ──────────────
+    {
+        "path": "assets\\UI\\InGame\\Popups\\MilitaryOverview.lua",
+        "pattern": r"Events\.GameplaySetActivePlayer\.Add\(OnClose\);",
+        "marker": "pcall(include, \"CivBEAccess_MilitaryOverviewAccess\")",
+        "injection": (
+            "\nlocal _acc_ok, _acc_err = pcall(include, \"CivBEAccess_MilitaryOverviewAccess\")\n"
+            "if not _acc_ok then print(\"ACCESSIBILITY: ERROR MilOverview include: \" .. tostring(_acc_err)) end"
         ),
     },
 ]

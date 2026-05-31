@@ -281,7 +281,7 @@ function Instance:search(itemCount, nameByIndex, moveTo, groupOf)
         self._resultNames = {}
         self._resultCursor = 1
         self._isSearchActive = true
-        Speech.say(Text.format("TXT_KEY_CivBEAccess_SEARCH_NO_MATCH", buf, true))
+        Speech.speakInterrupt(Text.format("TXT_KEY_CivBEAccess_SEARCH_NO_MATCH", buf, true))
         return
     end
 
@@ -291,7 +291,7 @@ function Instance:search(itemCount, nameByIndex, moveTo, groupOf)
         self._resultNames = {}
         self._resultCursor = 1
         self._isSearchActive = true
-        Speech.say(Text.format("TXT_KEY_CivBEAccess_SEARCH_NO_MATCH", buf, true))
+        Speech.speakInterrupt(Text.format("TXT_KEY_CivBEAccess_SEARCH_NO_MATCH", buf, true))
         return
     end
     local lowerBuffer = string.lower(trimmed)
@@ -367,7 +367,7 @@ function Instance:search(itemCount, nameByIndex, moveTo, groupOf)
         self._resultIndices = {}
         self._resultNames = {}
         self._resultCursor = 1
-        Speech.say(Text.format("TXT_KEY_CivBEAccess_SEARCH_NO_MATCH", buf, true))
+        Speech.speakInterrupt(Text.format("TXT_KEY_CivBEAccess_SEARCH_NO_MATCH", buf, true))
     else
         self._resultIndices = outIdx
         self._resultNames = outNames
@@ -436,7 +436,7 @@ function Instance:_announceCurrentResult()
     if self._moveTo ~= nil then
         self._moveTo(origIndex)
     else
-        Speech.say(self._resultNames[self._resultCursor], true)
+        Speech.speakInterrupt(self._resultNames[self._resultCursor])
     end
 end
 
@@ -499,7 +499,7 @@ function Instance:handleKey(vk, ctrl, alt, searchable)
             end
             if not self:hasBuffer() then
                 self:clear()
-                Speech.say(Locale.ConvertTextKey("TXT_KEY_CivBEAccess_SEARCH_CLEARED", true))
+                Speech.speakInterrupt(Locale.ConvertTextKey("TXT_KEY_CivBEAccess_SEARCH_CLEARED", true))
                 return true
             end
             self:search(searchable.itemCount(), searchable.getLabel, searchable.moveTo, searchable.groupOf)
@@ -519,7 +519,7 @@ function Instance:handleKey(vk, ctrl, alt, searchable)
         end
         if not self:hasBuffer() then
             self:clear()
-            Speech.say(Locale.ConvertTextKey("TXT_KEY_CivBEAccess_SEARCH_CLEARED", true))
+            Speech.speakInterrupt(Locale.ConvertTextKey("TXT_KEY_CivBEAccess_SEARCH_CLEARED", true))
             return true
         end
         self:search(searchable.itemCount(), searchable.getLabel, searchable.moveTo, searchable.groupOf)

@@ -26,11 +26,12 @@ HandlerStack.install()
 ContextPtr.SetInputHandler = _real_SIH
 
 -- ── Basic push/pop ─────────────────────────────────────────────────────────────
-local _activated, _deactivated, _suspended = {}, {}, {}
+local _activated, _deactivated, _suspended, _resumed = {}, {}, {}, {}
 local h1 = {
     name             = "H1",
     capturesAllInput = false,
     onActivate   = function(self) _activated[#_activated+1]   = self.name end,
+    onResume     = function(self) _resumed[#_resumed+1]       = self.name end,
     onDeactivate = function(self) _deactivated[#_deactivated+1] = self.name end,
     onSuspend    = function(self) _suspended[#_suspended+1]   = self.name end,
     handleKey    = function(self, nk, ctrl, shift, alt)
@@ -77,9 +78,12 @@ h2.passthroughKeys = nil
 -- ── Pop and re-exposure ─────────────────────────────────────────────────────────
 _activated = {}
 _deactivated = {}
+_resumed = {}
 HandlerStack.pop("H2")
 expect("pop fires H2 onDeactivate",      #_deactivated == 1 and _deactivated[1] == "H2")
-expect("pop fires H1 onActivate",        #_activated == 1 and _activated[1] == "H1")
+-- pop calls onResume on the re-exposed handler (NOT onActivate — no re-announcement)
+expect("pop fires H1 onResume",          #_resumed == 1 and _resumed[1] == "H1")
+expect("pop does not re-fire H1 onActivate", #_activated == 0)
 expect("active_name = H1 after pop",     HandlerStack.active_name() == "H1")
 -- H1 capturesAllInput=false: A consumed, C passes through
 expect("A consumed by H1",               _dispatch(KeyEvents.KeyDown, 65, 0) == true)

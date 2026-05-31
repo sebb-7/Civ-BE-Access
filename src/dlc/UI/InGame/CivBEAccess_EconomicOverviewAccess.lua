@@ -16,13 +16,11 @@ include("CivBEAccess_WorldMapAnnounce")
 include("CivBEAccess_HandlerStack")
 TRACE_LOAD("EconOverview")
 
--- Install input dispatch for this popup's ContextPtr.
-HandlerStack.install()
 
 -- Game-ready guard: suppress ShowHideHandler fires during game initialization.
 local _gameReady = false
 pcall(function()
-	LuaEvents.CivBEAccess_GameReady.Add(function() _gameReady = true end)
+    LuaEvents.CivBEAccess_GameReady.Add(function() _gameReady = true end)
 end)
 
 -- City userdata must not be cached: raze/found/turn updates can invalidate handles
@@ -293,7 +291,6 @@ function ShowHideHandler(bIsHide, bInitState)
 	if not bInitState then HandlerStack.install() end
 	if bInitState then return end
 	-- Ignore fires during game initialization (before GameReady signal).
-	if not _gameReady then return end
 	if not bIsHide then
 		if not _pushed then
 			HandlerStack.push(_handler)

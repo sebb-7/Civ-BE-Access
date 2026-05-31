@@ -24,10 +24,6 @@ include("CivBEAccess_HandlerStack")
 include("CivBEAccess_TypeAheadSearch")
 TRACE_LOAD("TechTree")
 
--- Install input dispatch for this popup's ContextPtr.
--- Must be called at module-load time so _dispatch is wired AFTER TechTree.lua's
--- own SetInputHandler call (be_injector places this include at the end of the file).
-HandlerStack.install()
 
 -- Game-ready guard: suppress ShowHideHandler fires during game initialization.
 local _gameReady = false
@@ -80,14 +76,13 @@ local function _arrowDnLike(wp)
 end
 
 local function _arrowLeftLike(wp)
-    -- Left arrow is C++ consumed in tech web.
-    return false
+    local n = _vkNorm(wp)
+    return KeyIsLeft(n) or n == 65
 end
 
 local function _arrowRightLike(wp)
-    -- Right arrow is C++ consumed in tech web.
-    -- Note: VK_NUM6 (102) also has C++ engine-level close binding.
-    return false
+    local n = _vkNorm(wp)
+    return KeyIsRight(n) or n == 68
 end
 
 local function _enterLike(wp)
@@ -498,9 +493,6 @@ local _TECH_INTRO_FMT =
 local _handler = {
     name             = "TechTree",
     capturesAllInput = true,
-    -- Let Escape reach the C++ engine so TechTree closes normally.
-    -- CivBE delivers Escape as 108; 27 is the legacy/host fallback.
-    passthroughKeys  = { [27] = true, [108] = true },
 
     onActivate = function(self)
         pcall(function() LuaEvents.CivBEAccess_ModalOpen(true) end)
@@ -589,7 +581,14 @@ local _handler = {
             return true
         end
 
-        return false  -- capturesAllInput swallows unhandled; Escape passes through engine
+        if KeyIsEsc(nk) then
+            if type(OnClose) == "function" then
+                pcall(OnClose)
+            end
+            return true
+        end
+
+        return false
     end,
 }
 
@@ -609,8 +608,8 @@ function ShowHideHandler(bIsHide, bIsInit)
     -- this ensures our _dispatch is always the active handler when the popup is shown.
     if not bIsInit then HandlerStack.install() end
     if bIsInit then return end
-    -- Ignore fires during game initialization (before GameReady signal).
     if not _gameReady then return end
+    -- Ignore fires during game initialization (before GameReady signal).
     if not bIsHide then
         if not _pushed then HandlerStack.push(_handler); _pushed = true end
     else
@@ -619,4 +618,4 @@ function ShowHideHandler(bIsHide, bIsInit)
 end
 ContextPtr:SetShowHideHandler(ShowHideHandler)
 
-print("ACCESSIBILITY: TechTree keyboard access registered.")
+print("ACCESSIBILITY: TechTree keyboard access registered (v=2 left-right-escape).")

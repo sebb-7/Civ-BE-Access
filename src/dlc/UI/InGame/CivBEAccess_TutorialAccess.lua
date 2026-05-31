@@ -1,28 +1,33 @@
 -- CivBEAccess_TutorialAccess.lua
--- Injected after _acc_tutorial_step() in Expansion1 TutorialPopup.lua (before first include).
+-- Injected after navigation accessors in TutorialPopup.lua (Expansion1 + base).
 --
 -- Requires globals from TutorialPopup.lua:
 --   Proceed, HideWindow
 --   _acc_tutorial_title, _acc_tutorial_step (existing)
---   _acc_nav_visible_step_count, _acc_nav_step_text, _acc_nav_protip (add snippet to TutorialPopup.lua)
+--   _acc_nav_visible_step_count, _acc_nav_step_text, _acc_nav_protip
 --
--- Interaction model (aligned with front-end CivBEAccess_* menus):
---   Up / Down — move focus across title, each visible step line, optional pro tip, Continue
---   Enter     — read focused item with Speech; on Continue, runs Proceed()
+-- Interaction model:
+--   Up / Down / Left / Right — move focus across title, step lines, pro tip, Continue
+--   Enter     — read focused item; on Continue, runs Proceed()
 --   Escape    — HideWindow() / dismiss tutorial
---
 if CivBEAccess_TutorialAccess then return end
 CivBEAccess_TutorialAccess = true
 
 include("CivBEAccess_Speech")
-include("CivBEAccess_Keys")   -- defines VK_UP/DOWN/LEFT/RIGHT with CivBE remapped codes
+include("CivBEAccess_Keys")
+include("CivBEAccess_HandlerStack")
+
+local SCREEN_ID = "Tutorial"
 
 -- Table required before `function CivBETutorialNav.foo()` syntax (TutorialWrap indexes this).
 CivBETutorialNav = CivBETutorialNav or {}
 
--- ── Focus navigation ────────────────────────────────────────────────────────────
-
 local nav_focus = 1
+local _pushed = false
+
+local function _sq(text)
+    Speech.speakQueued(text, SCREEN_ID)
+end
 
 local function _accessor_ok()
     return type(_acc_nav_visible_step_count) == "function"
@@ -46,7 +51,6 @@ local function _protip_text()
     return ""
 end
 
---- Last slot index for current tutorial panel layout.
 local function _proceed_slot()
     local vs = _visible_steps()
     local pt = _protip_text()
@@ -60,7 +64,7 @@ local function _clamp_focus()
     if nav_focus > hi then nav_focus = hi end
 end
 
-local function _describe_focus_for_speech()
+function CivBETutorialNav.describe_focus()
     local vs = _visible_steps()
     local pt = _protip_text()
     local has_pt = (pt ~= "")
@@ -100,7 +104,6 @@ function CivBETutorialNav.reset_focus()
     _clamp_focus()
 end
 
---- After Proceed(): land keyboard focus on the newest visible step row (still readable).
 function CivBETutorialNav.after_proceed()
     local vs = _visible_steps()
     nav_focus = 1 + vs
@@ -112,7 +115,7 @@ local function _move(delta)
     local hi = _proceed_slot()
     if nav_focus < 1 then nav_focus = hi end
     if nav_focus > hi then nav_focus = 1 end
-    Speech.speakQueued(_describe_focus_for_speech())
+    _sq(CivBETutorialNav.describe_focus())
 end
 
 local function _activate()
@@ -123,57 +126,60 @@ local function _activate()
         end
         return true
     end
-    Speech.speakQueued(_describe_focus_for_speech())
+    _sq(CivBETutorialNav.describe_focus())
     return true
 end
 
--- Store the original InputHandler if it's already been set (shouldn't be at this injection point)
-local _origInputHandler = (ContextPtr and ContextPtr.GetInputHandler and pcall(function() return ContextPtr:GetInputHandler() end)) or nil
+local _handler = {
+    name             = SCREEN_ID,
+    capturesAllInput = true,
 
-function _onInput(uiMsg, wParam, lParam)
-    if uiMsg ~= KeyEvents.KeyDown then
-        -- Delegate non-KeyDown to original handler if it exists
-        if type(_origInputHandler) == "function" then
-            return _origInputHandler(uiMsg, wParam, lParam)
+    onActivate = function()
+        Speech.silenceAll()
+        Speech.setActiveScreen(SCREEN_ID)
+    end,
+
+    onDeactivate = function()
+        Speech.clearActiveScreen(SCREEN_ID)
+    end,
+
+    handleKey = function(self, nk, ctrl, shift, alt)
+        if KeyIsEsc(nk) then
+            if type(HideWindow) == "function" then
+                pcall(HideWindow)
+            end
+            return true
         end
+
+        if KeyIsUp(nk) or KeyIsLeft(nk) then
+            _move(-1)
+            return true
+        end
+
+        if KeyIsDown(nk) or KeyIsRight(nk) then
+            _move(1)
+            return true
+        end
+
+        if KeyIsEnter(nk) then
+            return _activate()
+        end
+
         return false
-    end
+    end,
+}
 
-    -- Use nk (numeric) for all comparisons; KeyIs* helpers use CivBE-remapped codes
-    local nk = tonumber(wParam) or -1
-
-    if KeyIsEsc(nk) then
-        if type(HideWindow) == "function" then
-            HideWindow()
-        end
-        return true
-    end
-
-    -- Up / Left: previous item
-    if KeyIsUp(nk) or KeyIsLeft(nk) then
-        _move(-1)
-        return true
-    end
-
-    -- Down / Right: next item
-    if KeyIsDown(nk) or KeyIsRight(nk) then
-        _move(1)
-        return true
-    end
-
-    -- Enter / Numpad 5: activate focused item
-    if KeyIsEnter(nk) then
-        return _activate()
-    end
-
-    -- Delegate unhandled keys to original handler
-    if type(_origInputHandler) == "function" then
-        return _origInputHandler(uiMsg, wParam, lParam)
-    end
-
-    return false
+function CivBETutorialNav.pushHandler()
+    if _pushed then return end
+    HandlerStack.install()
+    HandlerStack.push(_handler)
+    _pushed = true
 end
 
-ContextPtr:SetInputHandler(_onInput)
+function CivBETutorialNav.popHandler()
+    if not _pushed then return end
+    HandlerStack.pop(SCREEN_ID)
+    _pushed = false
+end
 
-print("CivBEAccess dev: TutorialAccess loaded.")
+print("CivBEAccess dev: TutorialAccess loaded (HandlerStack v=2).")

@@ -185,7 +185,7 @@ local function _executeRecord(rec)
     if not rec then return false end
     _clearPendingMove()
     if not rec.canDo then
-        Speech.say(rec.label .. ". Not available.", true)
+        Speech.speakInterrupt(rec.label .. ". Not available.")
         _log("refused " .. tostring(rec.type))
         return true
     end
@@ -210,9 +210,9 @@ local function _executeRecord(rec)
     local ok, err = pcall(function() Game.HandleAction(rec.index) end)
     if not ok then
         _log("ERROR execute " .. tostring(rec.type) .. ": " .. tostring(err))
-        Speech.say(rec.label .. ". Failed.", true)
+        Speech.speakInterrupt(rec.label .. ". Failed.")
     else
-        Speech.say(rec.label .. ".", true)
+        Speech.speakInterrupt(rec.label .. ".")
         _log("execute " .. tostring(rec.type))
     end
     return true
@@ -229,7 +229,7 @@ end
 function UnitActions.openActionMenu()
     local records = UnitActions.buildActionRecords()
     if #records == 0 then
-        Speech.say("No actions available.", true)
+        Speech.speakInterrupt("No actions available.")
         return true
     end
     local items = {}
@@ -275,12 +275,12 @@ end
 function UnitActions.executeFirstActionOfTypes(types)
     local unit = _selectedUnit()
     if not unit then
-        Speech.say("No unit selected.", true)
+        Speech.speakInterrupt("No unit selected.")
         return true
     end
     local rec = _findActionByTypes(types)
     if not rec then
-        Speech.say("No matching action.", true)
+        Speech.speakInterrupt("No matching action.")
         _log("refused no-matching-action")
         return true
     end
@@ -290,7 +290,7 @@ end
 function UnitActions.renameSelectedUnit()
     local unit = _selectedUnit()
     if not unit then
-        Speech.say("No unit selected.", true)
+        Speech.speakInterrupt("No unit selected.")
         return true
     end
     local ok, err = pcall(function()
@@ -305,10 +305,10 @@ function UnitActions.renameSelectedUnit()
     end)
     if not ok then
         _log("ERROR rename popup: " .. tostring(err))
-        Speech.say("Rename unavailable.", true)
+        Speech.speakInterrupt("Rename unavailable.")
         return true
     end
-    Speech.say("Rename unit.", true)
+    Speech.speakInterrupt("Rename unit.")
     _log("rename")
     return true
 end
@@ -337,14 +337,14 @@ function UnitActions.speakSelectedUnitInfo()
         end
         if #promos > 0 then parts[#parts + 1] = "Promotions: " .. table.concat(promos, ", ") end
     end
-    Speech.say(table.concat(parts, ". ") .. ".", true)
+    Speech.speakInterrupt(table.concat(parts, ". ") .. ".")
     return true
 end
 
 function UnitActions.recenterSelectedUnit()
     local unit = _selectedUnit()
     if not unit then
-        Speech.say("No unit selected.", true)
+        Speech.speakInterrupt("No unit selected.")
         return true
     end
     local plot = nil
@@ -353,12 +353,12 @@ function UnitActions.recenterSelectedUnit()
         pcall(function() plot = Map.GetPlot(unit:GetX(), unit:GetY()) end)
     end
     if not plot then
-        Speech.say("Unit location unavailable.", true)
+        Speech.speakInterrupt("Unit location unavailable.")
         return true
     end
     MapCursor.setPlot(plot)
     pcall(function() UI.LookAt(plot, 0) end)
-    Speech.say(_unitName(unit) .. ". " .. _plotDescription(plot), true)
+    Speech.speakInterrupt(_unitName(unit) .. ". " .. _plotDescription(plot))
     _log("recenter")
     return true
 end
@@ -382,7 +382,7 @@ function UnitActions.openCityMenu(city)
     local cid = nil
     pcall(function() cid = city:GetID() end)
     if cid == nil then
-        Speech.say("City unavailable.", true)
+        Speech.speakInterrupt("City unavailable.")
         return true
     end
     Menu.open({
@@ -404,7 +404,7 @@ function UnitActions.openCityMenu(city)
                 end)
                 if not ok then _log("production popup " .. tostring(err)) end
                 Menu.dismissWithoutSpeech()
-                Speech.say(ok and "Production." or "Production unavailable.", true)
+                Speech.speakInterrupt(ok and "Production." or "Production unavailable.")
                 return true
             end),
             Menu.item("City screen", function()
@@ -416,7 +416,7 @@ function UnitActions.openCityMenu(city)
                 if not opened and UI and UI.SetHeadSelectedCity then
                     opened = pcall(function() UI.SetHeadSelectedCity(city) end) or opened
                 end
-                Speech.say(opened and "City screen." or "City screen unavailable.", true)
+                Speech.speakInterrupt(opened and "City screen." or "City screen unavailable.")
                 return true
             end),
             Menu.item("City info", function()
@@ -431,7 +431,7 @@ function UnitActions.openCityMenu(city)
                 return true
             end),
             Menu.item("Citizen management", function()
-                Speech.say("Citizen management opens from the city screen.", true)
+                Speech.speakInterrupt("Citizen management opens from the city screen.")
                 return true
             end),
             Menu.item("Exit", function()
@@ -471,7 +471,7 @@ function UnitActions.activateCursorTile()
     end
     if #units == 1 then
         if _selectUnit(units[1]) then
-            Speech.say(_unitName(units[1]) .. " selected.", true)
+            Speech.speakInterrupt(_unitName(units[1]) .. " selected.")
             return true
         end
         return MapCursor.activateTile()
@@ -480,7 +480,7 @@ function UnitActions.activateCursorTile()
     for _, unit in ipairs(units) do
         items[#items + 1] = Menu.item(_unitName(unit), function()
             _selectUnit(unit)
-            Speech.say(_unitName(unit) .. " selected.", true)
+            Speech.speakInterrupt(_unitName(unit) .. " selected.")
             Menu.close()
             return true
         end)
@@ -496,32 +496,32 @@ end
 function UnitActions.directMove(dir)
     local unit = _selectedUnit()
     if not unit then
-        Speech.say("No unit selected.", true)
+        Speech.speakInterrupt("No unit selected.")
         return true
     end
     if DomainTypes and unit.GetDomainType and unit:GetDomainType() == DomainTypes.DOMAIN_AIR then
-        Speech.say("Air units use targeting actions.", true)
+        Speech.speakInterrupt("Air units use targeting actions.")
         return true
     end
     if unit.MovesLeft and unit:MovesLeft() <= 0 then
-        Speech.say("Out of movement.", true)
+        Speech.speakInterrupt("Out of movement.")
         return true
     end
     local x = unit.GetX and unit:GetX()
     local y = unit.GetY and unit:GetY()
     if x == nil or y == nil then
-        Speech.say("Unit location unavailable.", true)
+        Speech.speakInterrupt("Unit location unavailable.")
         return true
     end
     local target = Map.PlotDirection(x, y, dir)
     if not target then
-        Speech.say("Edge of map.", true)
+        Speech.speakInterrupt("Edge of map.")
         return true
     end
     local can, reason = _canMoveInto(unit, target)
     if not can then
         _clearPendingMove()
-        Speech.say(reason or "Cannot move there.", true)
+        Speech.speakInterrupt(reason or "Cannot move there.")
         _log("move refused " .. tostring(reason))
         return true
     end
@@ -530,7 +530,7 @@ function UnitActions.directMove(dir)
     local activeID = Game.GetActivePlayer()
     if _hasEnemyUnit(target, activeID) and not _samePending(owner, id, tx, ty, dir) then
         _pendingMove = { owner = owner, id = id, x = tx, y = ty, dir = dir }
-        Speech.say("Enemy tile. " .. _plotDescription(target) .. ". Press the same direction again to attack.", true)
+        Speech.speakInterrupt("Enemy tile. " .. _plotDescription(target) .. ". Press the same direction again to attack.")
         _log("move confirm " .. tostring(tx) .. "," .. tostring(ty))
         return true
     end
@@ -543,12 +543,12 @@ function UnitActions.directMove(dir)
     end)
     if not ok then
         _log("ERROR direct move: " .. tostring(err))
-        Speech.say("Move failed.", true)
+        Speech.speakInterrupt("Move failed.")
         return true
     end
     local moves = unit.MovesLeft and unit:MovesLeft() or nil
     local suffix = moves and (" " .. tostring(moves) .. " moves remaining.") or ""
-    Speech.say(_plotDescription(target) .. "." .. suffix, true)
+    Speech.speakInterrupt(_plotDescription(target) .. "." .. suffix)
     _log("move " .. tostring(tx) .. "," .. tostring(ty))
     return true
 end
@@ -625,12 +625,12 @@ function UnitActions.cycleUnits(delta, allOwned)
                         MapCursor.setPlot(plot)
                     end
                 end)
-                Speech.say(_unitName(list[idx]) .. " selected.", true)
+                Speech.speakInterrupt(_unitName(list[idx]) .. " selected.")
                 _log("cycle owned")
                 return true
             end
         end
-        Speech.say("No owned units found.", true)
+        Speech.speakInterrupt("No owned units found.")
         return true
     end
     local names = nil
@@ -662,11 +662,11 @@ function UnitActions.cycleUnits(delta, allOwned)
                 MapCursor.setPlot(plot)
             end
         end)
-        Speech.say(delta >= 0 and "Next unit." or "Previous unit.", true)
+        Speech.speakInterrupt(delta >= 0 and "Next unit." or "Previous unit.")
         _log("cycle orders")
         return true
     end
-    Speech.say("Unit cycling unavailable.", true)
+    Speech.speakInterrupt("Unit cycling unavailable.")
     return true
 end
 

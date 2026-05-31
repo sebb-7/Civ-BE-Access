@@ -33,7 +33,7 @@ end
 
 local function _speakSelected()
     if g_iSelected == -1 then
-        Speech.say("No save selected.", true)
+        Speech.speakInterrupt("No save selected.")
         return
     end
     local name = _labelAt(g_iSelected)
@@ -41,18 +41,18 @@ local function _speakSelected()
     if not g_ShowCloudSaves then
         local ok, header = pcall(PreGame.GetFileHeader, g_FileList[g_iSelected])
         if ok and header and header.TurnNumber then
-            Speech.say(name .. ". Turn " .. tostring(header.TurnNumber) .. ".", true)
+            Speech.speakInterrupt(name .. ". Turn " .. tostring(header.TurnNumber) .. ".")
             return
         end
     end
-    Speech.say(name, true)
+    Speech.speakInterrupt(name)
 end
 
 -- ── List navigation ───────────────────────────────────────────────────────────
 local function _moveSelection(delta)
     local n = _count()
     if n == 0 then
-        Speech.say("No saves.", true)
+        Speech.speakInterrupt("No saves.")
         return
     end
     local cur = g_iSelected
@@ -81,7 +81,7 @@ local function _onKey(key)
                 print("ACCESSIBILITY: ERROR LoadMenu OnStartButton: " .. tostring(err))
             end
         else
-            Speech.say("No save selected. Press down arrow to browse saves.", true)
+            Speech.speakInterrupt("No save selected. Press down arrow to browse saves.")
         end
     elseif KeyIsEsc(key) then
         -- Mirror the original InputHandler: close delete-confirm dialog if open,
@@ -109,9 +109,9 @@ function ShowHideHandler(isHide)
         Input.push(_onKey, "LoadMenu")
         local n = _count()
         if n == 0 then
-            Speech.say("Load Game. No saves found.", false)
+            Speech.speakQueued("Load Game. No saves found.")
         else
-            Speech.say("Load Game. " .. tostring(n) .. " saves. Up and down to browse.", false)
+            Speech.speakQueued("Load Game. " .. tostring(n) .. " saves. Up and down to browse.")
         end
     else
         Input.pop("LoadMenu")

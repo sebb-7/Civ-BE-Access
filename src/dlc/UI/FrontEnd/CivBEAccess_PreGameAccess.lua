@@ -1,9 +1,7 @@
 -- CivBEAccess_PreGameAccess.lua
 -- Keyboard navigation for the Setup Game loadout flow.
 -- Injected into assets\UI\FrontEnd\PreGameScreen.lua after its InputHandler
--- is registered.  PreGameScreen is the actual popup context that receives all
--- key events for the entire Sponsor → Colonists → Spacecraft → Cargo → Planet
--- sequence; wrapping its handlers here is the correct single interception point.
+-- is registered.  Uses HandlerStack (single input owner) + Speech ownership.
 --
 -- Controls:
 --   Up/Down  -- browse options in the current loadout section
@@ -15,25 +13,35 @@
 if CivBEAccess_PreGameAccess then return end
 CivBEAccess_PreGameAccess = true
 
-print("CIVBEACCESS_TRACE: [PreGame] LOAD v=1")
+print("CIVBEACCESS_TRACE: [PreGame] LOAD v=20 planet-teardown-after-serial")
 include("CivBEAccess_Speech")
 include("CivBEAccess_DbgNdjson")
 include("CivBEAccess_PlanetKeyBridge")
 include("CivBEAccess_Keys")
+pcall(include, "CivBEAccess_SetupFlowDiag")
+pcall(include, "CivBEAccess_SpeechDiag")
+include("CivBEAccess_HandlerStack")
 
--- Pre-register planet nav LuaEvents in the PreGame Lua context so that
--- _planetTryKey() can fire them.  In CivBE, calling LuaEvents.Foo() fails
--- (nil call error) if Foo was never initialized in the current context.
--- Registering a no-op listener here creates the event object, enabling
--- PreGame to fire it and the C++ engine to dispatch to SelectPlanet's real
--- listeners.  The pcall means a missing LuaEvents global won't crash boot.
-pcall(function()
-    local _noop = function() end
-    LuaEvents.AccPlanetNavUp.Add(_noop)
-    LuaEvents.AccPlanetNavDown.Add(_noop)
-    LuaEvents.AccPlanetNavConfirm.Add(_noop)
-    LuaEvents.AccPlanetNavSpace.Add(_noop)
-end)
+local SPEECH_OWNER = "PreGameAccess"
+local g_liveSection = nil
+
+local function _sq(text)
+    Speech.speakQueued(text, SPEECH_OWNER)
+end
+
+local function _si(text)
+    Speech.speakInterrupt(text, SPEECH_OWNER)
+end
+
+local function _snav(text)
+    if Speech.speakNavigation then
+        Speech.speakNavigation(text, SPEECH_OWNER)
+    else
+        Speech.speakQueued(text, SPEECH_OWNER)
+    end
+end
+
+-- Pre-register planet nav LuaEvents in the PreGame Lua context (see _registerPreGamePlanetEvents).
 
 -- Monotonic counter stamped on every LuaEvent fire.  SelectPlanetAccess listeners
 -- check this serial and skip if they have already processed it, preventing
@@ -67,8 +75,14 @@ local function _safeSection()
     else
         print("CIVBEACCESS_TRACE: [PreGame] SECTION_QUERY_INVALID v=" .. tostring(v) .. " type=" .. type(v))
     end
-    -- Fallback: return SPONSOR so handler has a valid section to process
     return SPONSOR
+end
+
+local function _currentSection()
+    if type(g_liveSection) == "number" and g_liveSection >= 1 and g_liveSection <= 5 then
+        return g_liveSection
+    end
+    return _safeSection()
 end
 
 --- Readable diagnostics in Lua.log; proxy mirrors CIVBEACCESS_TRACE + ACCESSIBILITY lines to
@@ -76,6 +90,45 @@ end
 local function _kbTrace(msg)
     print("CIVBEACCESS_TRACE: [PreGame] " .. tostring(msg))
 end
+
+--- SelectPlanet runs in a separate Lua VM; mirror confirm via LuaEvents (io unavailable).
+local function _planetConfirmedFlag()
+    if ACCBE_PlanetConfirmed == true then return true end
+    if CivBEAccess_PlanetKeyBridge
+        and CivBEAccess_PlanetKeyBridge.readPlanetConfirmed
+        and CivBEAccess_PlanetKeyBridge.readPlanetConfirmed() then
+        ACCBE_PlanetConfirmed = true
+        return true
+    end
+    return false
+end
+
+local function _registerPreGamePlanetEvents()
+    pcall(function()
+        local _noop = function() end
+        LuaEvents.AccPlanetNavUp.Add(_noop)
+        LuaEvents.AccPlanetNavDown.Add(_noop)
+        LuaEvents.AccPlanetNavConfirm.Add(_noop)
+        LuaEvents.AccPlanetNavSpace.Add(_noop)
+        LuaEvents.AccPlanetPrepareGameStart.Add(_noop)
+        LuaEvents.AccPlanetTeardownAfterStart.Add(_noop)
+        local _lastPlanetConfirmSerial = nil
+        LuaEvents.AccPlanetConfirmed.Add(function(serial)
+            if serial ~= nil then
+                if serial == _lastPlanetConfirmSerial then return end
+                _lastPlanetConfirmSerial = serial
+            end
+            if ACCBE_PlanetConfirmHandled == true then return end
+            ACCBE_PlanetConfirmHandled = true
+            ACCBE_PlanetConfirmed = true
+            g_planet_nav_warned = false
+            _kbTrace(string.format(
+                "PLANET_CONFIRMED cross_vm LuaEvent serial=%s",
+                tostring(serial)))
+        end)
+    end)
+end
+_registerPreGamePlanetEvents()
 
 -- Same Enter detection as planetfall / GameSetup; Keys.* may compare only by reference.
 local function _enterLike(wParam)
@@ -101,11 +154,10 @@ local function _planetRoutingFailureSpeech()
         proxyLoaded = okp and v
     end
     if proxyLoaded then
-        Speech.say("Planet map did not respond. Try arrow keys again after the map list refreshes.", true)
+        _si("Planet map did not respond. Try arrow keys again after the map list refreshes.")
     else
-        Speech.say(
-            "Planet routing unavailable. Install the speech proxy plus prep_game, or use the mouse.",
-            true)
+        _si(
+            "Planet routing unavailable. Install the speech proxy plus prep_game, or use the mouse.")
     end
 end
 
@@ -146,9 +198,8 @@ local function _planetTryKey(key)
     local keyNum = _vkNorm(key)
     local nkPlanet = tonumber(keyNum) or -1
 
-    if type(Refresh) == "function" then
-        pcall(Refresh)
-    end
+    -- Never call Refresh() here — it rebuilds SelectPlanet ForgeUI on the key stack
+    -- (ScrollPanel::CalculateInternalSize / ButtonControl::GetText AV; pcall cannot catch).
     if AccSelectPlanetRebuildNav then
         pcall(AccSelectPlanetRebuildNav)
     end
@@ -200,7 +251,17 @@ local function _planetTryKey(key)
     end)
     if luaEventFired then
         g_planet_nav_warned = false
-        _kbTrace(string.format("PLANET_LUAEVENT_FIRED vk=%s", tostring(keyNum)))
+        local bridged = _planetConfirmedFlag()
+        _kbTrace(string.format(
+            "PLANET_LUAEVENT_FIRED vk=%s handled=%s bridged=%s",
+            tostring(keyNum),
+            tostring(ACCBE_PlanetLastKeyHandled),
+            tostring(bridged)))
+        if ACCBE_PlanetLastKeyHandled == true or bridged then
+            return true
+        end
+        -- Swallow Enter/Space routed via LuaEvents so vanilla PreGame fallthrough
+        -- does not double-fire confirm or open exit dialogs on the same key stack.
         return true
     end
 
@@ -238,7 +299,6 @@ local function _planetTryKey(key)
             tostring(okBridge),
             tostring(route)))
         if okBridge then
-            if type(Refresh) == "function" then pcall(Refresh) end
             return true
         end
         if type(CivBEAccess_EnqueuePlanetVkLua) == "function"
@@ -367,13 +427,22 @@ local function _loadoutDescription(iterFn, id)
     return ""
 end
 
-local function _speakFocus(section, items)
+local function _speakFocus(section, items, includeDetail)
     local item = items[g_focus[section]]
     if not item then return end
-    if section == SPONSOR or item.id == ID_EXPLICITLY_RANDOM then
-        Speech.say(item.label, true)
+
+    local function _emitLabel(text)
+        local ok, err = pcall(_snav, text)
+        if not ok then
+            print("ACCESSIBILITY: ERROR PreGame focus speech: " .. tostring(err))
+        end
+    end
+
+    if section == SPONSOR or item.id == ID_EXPLICITLY_RANDOM or not includeDetail then
+        _emitLabel(item.label)
         return
     end
+
     local detail = ""
     if section == COLONISTS then
         detail = _loadoutDescription(GameInfo.Colonists, item.id)
@@ -382,11 +451,137 @@ local function _speakFocus(section, items)
     elseif section == CARGO then
         detail = _loadoutDescription(GameInfo.Cargo, item.id)
     end
+    -- HavokScript has a tight heap; full pedia strings on every arrow key can OOM.
     if detail ~= "" then
-        Speech.say(item.label .. ". " .. detail, true)
+        if #detail > 240 then
+            detail = detail:sub(1, 240)
+        end
+        _emitLabel(item.label .. ". " .. detail)
     else
-        Speech.say(item.label, true)
+        _emitLabel(item.label)
     end
+end
+
+--- Single SetUpdate pump — multiple ContextPtr:SetUpdate calls overwrite each other and
+--- silently drop deferred work (e.g. game start never ran while announce ran).
+local _deferJobs = {}
+local _deferPumpActive = false
+
+local function _deferPumpTick(_dt)
+    local i = 1
+    while i <= #_deferJobs do
+        local job = _deferJobs[i]
+        job.left = job.left - 1
+        if job.left <= 0 then
+            table.remove(_deferJobs, i)
+            local ok, err = pcall(job.fn)
+            if not ok then
+                print("ACCESSIBILITY: ERROR PreGame defer: " .. tostring(err))
+            end
+        else
+            i = i + 1
+        end
+    end
+    if #_deferJobs == 0 and _deferPumpActive and ContextPtr and ContextPtr.ClearUpdate then
+        ContextPtr:ClearUpdate()
+        _deferPumpActive = false
+    end
+end
+
+local function _deferFrames(fn, frameCount)
+    local frames = frameCount or 1
+    if ContextPtr and ContextPtr.SetUpdate then
+        _deferJobs[#_deferJobs + 1] = { fn = fn, left = frames }
+        if not _deferPumpActive then
+            _deferPumpActive = true
+            ContextPtr:SetUpdate(_deferPumpTick)
+        end
+    else
+        fn()
+    end
+end
+
+--- Vanilla PreGameScreen.lua injected helpers call this (shared pump).
+function ACCBE_PreGameDeferFrames(fn, frameCount)
+    _deferFrames(fn, frameCount)
+end
+
+local function _scheduleGameStart()
+    if ACCBE_GameStartScheduled then
+        _kbTrace("GAME_START already scheduled")
+        return
+    end
+    ACCBE_GameStartScheduled = true
+    ACCBE_GameStartSerial = (ACCBE_GameStartSerial or 0) + 1
+    local startSerial = ACCBE_GameStartSerial
+    HandlerStack.blockNextFrame()
+    _kbTrace(string.format(
+        "GAME_START scheduled deferred serial only startSerial=%s",
+        tostring(startSerial)))
+
+    -- Swallow planet keys only — never pop HandlerStack here (ScrollPanel AV on pop).
+    _deferFrames(function()
+        pcall(function()
+            if LuaEvents and LuaEvents.AccPlanetPrepareGameStart then
+                LuaEvents.AccPlanetPrepareGameStart(startSerial)
+            end
+        end)
+    end, 2)
+
+    _deferFrames(function()
+        _si("Loading game.")
+    end, 6)
+
+    _deferFrames(function()
+        _kbTrace("GAME_START invoking SerialEventStartGame (deferred safe)")
+        local ok, err = pcall(function()
+            if type(PreGame) == "table" and PreGame.SetPersistSettings and type(bIsModding) == "boolean" then
+                PreGame.SetPersistSettings(not bIsModding)
+            end
+            if type(bIsModding) == "boolean" and bIsModding
+                and type(IsWBMap) == "function"
+                and type(PreGame.GetMapScript) == "function" then
+                if IsWBMap(PreGame.GetMapScript()) then
+                    PreGame.SetRandomMapScript(false)
+                    PreGame.SetLoadWBScenario(PreGame.GetLoadWBScenario())
+                    PreGame.SetOverrideScenarioHandicap(true)
+                else
+                    PreGame.SetLoadWBScenario(false)
+                end
+            elseif type(PreGame) == "table" and PreGame.SetLoadWBScenario then
+                PreGame.SetLoadWBScenario(false)
+            end
+            if Events and Events.SerialEventStartGame then
+                Events.SerialEventStartGame()
+            end
+            if UIManager and UIManager.SetUICursor then
+                UIManager:SetUICursor(1)
+            end
+        end)
+        ACCBE_GameStartScheduled = false
+        if not ok then
+            _kbTrace("GAME_START error: " .. tostring(err))
+            print("ACCESSIBILITY: ERROR PreGame game start: " .. tostring(err))
+        end
+    end, 18)
+
+    -- After SerialEventStartGame begins UI teardown — silence only, no HandlerStack.pop.
+    _deferFrames(function()
+        Speech.silenceAll()
+        _kbTrace("GAME_START post_serial silence ok")
+    end, 22)
+
+    -- Release SelectPlanet input swallow in every SelectPlanet Lua context (deduped by serial).
+    _deferFrames(function()
+        pcall(function()
+            if LuaEvents and LuaEvents.AccPlanetTeardownAfterStart then
+                LuaEvents.AccPlanetTeardownAfterStart(startSerial)
+            end
+        end)
+        _kbTrace(string.format(
+            "GAME_START post_serial teardown fired startSerial=%s",
+            tostring(startSerial)))
+    end, 24)
 end
 
 --- Start-button state mirrored by patched PreGameScreen.lua `UpdateDisplay` into globals so we
@@ -417,8 +612,24 @@ local function _queryStartButton()
     return visible, disabled, nil
 end
 
-local function _announceSection()
-    local section = _acc_current_section()
+local function _diagEnabled()
+    return SetupFlowDiag and SetupFlowDiag.isEnabled and SetupFlowDiag.isEnabled()
+end
+
+local function _diagSpeechCtx(section)
+    if CivBEAccess_SpeechDiag and CivBEAccess_SpeechDiag.setContext then
+        CivBEAccess_SpeechDiag.setContext("PreGame", "PreGameAccess", section)
+    end
+end
+
+local _lastAnnouncedSection = nil
+
+local function _announceSectionImpl()
+    local section = _currentSection()
+    if _diagEnabled() then
+        pcall(SetupFlowDiag.frameBoundary, "PreGame", "announceSection")
+        _diagSpeechCtx(section)
+    end
     local vis, dis, qerr = _queryStartButton()
     if qerr then
         _kbTrace("ANNOUNCE StartButton query failed: " .. qerr)
@@ -432,37 +643,123 @@ local function _announceSection()
 
     -- When all sections are assigned the Start button becomes visible.
     if vis == true then
-        if dis then
-            Speech.say(
-                "All selections made. Cannot start: team configuration invalid. "
-                    .. "Open Advanced Setup and assign at least one AI to a different team, then Enter to start.",
-                false)
-        else
-            Speech.say("All selections made. Press Enter to start the game.", false)
+        if section == PLANET and not _planetConfirmedFlag() then
+            _lastAnnouncedSection = section
+            return
         end
+        -- SelectPlanet confirm speech already says "Press Enter to start the game."
+        if section == PLANET and _planetConfirmedFlag() then
+            _kbTrace("ANNOUNCE skip start_gate planet_confirm_spoke")
+            _lastAnnouncedSection = section
+            return
+        end
+        if dis then
+            _sq(
+                "All selections made. Cannot start: team configuration invalid. "
+                    .. "Open Advanced Setup and assign at least one AI to a different team, then Enter to start.")
+        else
+            _sq("All selections made. Press Enter to start the game.")
+        end
+        _lastAnnouncedSection = section
         return
     end
 
-    if section == PLANET then
-        g_planet_nav_warned = false
-        if AccSelectPlanetRebuildNav then
-            pcall(AccSelectPlanetRebuildNav)
+    -- SelectSponsor / SelectPlanet popups own intro speech for these sections.
+    if section == SPONSOR or section == PLANET then
+        if section == PLANET then
+            g_planet_nav_warned = false
+            if AccSelectPlanetRebuildNav then
+                pcall(AccSelectPlanetRebuildNav)
+            end
         end
-        Speech.say("Planet. Arrow keys to browse maps, Enter to confirm selection.", false)
+        _lastAnnouncedSection = section
+        return
+    end
+
+    if section == _lastAnnouncedSection then
+        _kbTrace("ANNOUNCE skip duplicate section=" .. tostring(section))
         return
     end
 
     local items = _getItems(section)
-    Speech.say(name .. ". " .. tostring(#items) .. " options. Up and Down to browse, Enter to select.", false)
-    _speakFocus(section, items)
+    -- One coherent in-process utterance on category entry: header + focused item.
+    -- Splitting these (queued header + nav-path item) lets the proxy-monitor Tolk
+    -- speak of the item interrupt the in-process queued header, so the header is
+    -- never heard. Entry is not arrow-spam, so the OOM concern behind the nav path
+    -- (_speakFocus/_snav) does not apply here.
+    local header = name .. ". " .. tostring(#items) .. " options. Up and Down to browse, Enter to select."
+    local item = items[g_focus[section]]
+    if item then
+        local detail = ""
+        if item.id ~= ID_EXPLICITLY_RANDOM then
+            if section == COLONISTS then
+                detail = _loadoutDescription(GameInfo.Colonists, item.id)
+            elseif section == SPACECRAFT then
+                detail = _loadoutDescription(GameInfo.Spacecraft, item.id)
+            elseif section == CARGO then
+                detail = _loadoutDescription(GameInfo.Cargo, item.id)
+            end
+        end
+        if detail ~= "" then
+            if #detail > 240 then detail = detail:sub(1, 240) end
+            _si(header .. " " .. item.label .. ". " .. detail)
+        else
+            _si(header .. " " .. item.label)
+        end
+    else
+        _si(header)
+    end
+    _lastAnnouncedSection = section
+    if _diagEnabled() then
+        pcall(SetupFlowDiag.recordTransition, {
+            screen = "PreGame",
+            currentCategory = section,
+            speechEmitted = name,
+            speechChanged = true,
+            inputOwner = (Input and Input.active_name and Input.active_name()) or "InputHandler_wrap",
+            transitionCompleted = true,
+        })
+    end
 end
+
+local _announceSeq = 0
+
+--- Coalesce duplicate SectionChanged bursts (vanilla RealizeSection can fire many times per frame).
+local function _announceSection()
+    _announceSeq = _announceSeq + 1
+    local seq = _announceSeq
+    _deferFrames(function()
+        if seq ~= _announceSeq then
+            return
+        end
+        _announceSectionImpl()
+    end, 1)
+end
+
+pcall(function()
+    LuaEvents.SectionChanged.Add(function(section)
+        CIVBE_TRACE("SCREEN", "SectionChanged", tostring(section))
+        if type(section) ~= "number" or section < 1 or section > 5 then return end
+        g_liveSection = section
+        g_focus[section] = 1
+        if section == PLANET then
+            g_planet_nav_warned = false
+        end
+        _announceSection()
+    end)
+end)
 
 -- ── Navigation ────────────────────────────────────────────────────────────────
 
 --- @return boolean true if this key press was consumed mod-side (do not chain to vanilla)
 local function _moveFocus(delta)
-    local section = _acc_current_section()
+    local section = _currentSection()
     if section == PLANET then
+        local vis, dis = _queryStartButton()
+        if vis == true and _planetConfirmedFlag() then
+            _kbTrace("PLANET_NAV_BLOCKED post_confirm start_gate_visible")
+            return true
+        end
         local key = (delta < 0)
             and (VK_UP or 84)
             or (VK_DOWN or 86)
@@ -491,12 +788,25 @@ local function _moveFocus(delta)
         tostring(g_focus[section]),
         tostring(n),
         it and tostring(it.label) or "?"))
-    _speakFocus(section, items)
+    _speakFocus(section, items, section == COLONISTS or section == SPACECRAFT or section == CARGO)
     return true
 end
 
 --- Planet Enter is handled in InputHandler with raw wParam (vk 13 vs 102).
 local function _selectFocus()
+    local sectionBefore = _safeSection()
+    local focusBefore = g_focus[sectionBefore]
+    if _diagEnabled() then
+        pcall(SetupFlowDiag.recordEnter, {
+            screen = "PreGame",
+            consumed = true,
+            category = sectionBefore,
+            selectionIndex = focusBefore,
+            selectionChanged = false,
+            handlerChanged = false,
+            speechAck = false,
+        })
+    end
     local vis, dis, qerr = _queryStartButton()
     if qerr then
         _kbTrace("GAME_START StartButton query failed: " .. qerr)
@@ -505,16 +815,20 @@ local function _selectFocus()
     -- When all sections are done the Start button appears; Enter starts the game.
     if vis == true then
         if not dis then
-            _kbTrace("GAME_START invoking OnStart")
-            pcall(OnStart)
+            if not _planetConfirmedFlag() then
+                _si("Press Enter again to confirm the selected planet.")
+                return
+            end
+            _kbTrace("GAME_START scheduling SerialEventStartGame")
+            _scheduleGameStart()
         else
             _kbTrace("GAME_START blocked StartButton disabled (team/settings invalid)")
-            Speech.say("Cannot start: team configuration invalid.", true)
+            _si("Cannot start: team configuration invalid.")
         end
         return
     end
 
-    local section = _acc_current_section()
+    local section = _currentSection()
 
     local items = _getItems(section)
     local item  = items[g_focus[section]]
@@ -549,113 +863,192 @@ local function _selectFocus()
         LuaEvents.CargoSelected()
     end
 
-    Speech.say(item.label .. " selected.", true)
-    -- Advance to next unassigned section; synchronous, updates m_CurrentSection.
-    LuaEvents.NextLoadout()
-    -- Reset focus to first item in new section
-    local newSection = _safeSection()
-    if newSection then
-        g_focus[newSection] = 1
-    end
-    _announceSection()
+    _si(item.label .. " selected.")
+    _deferFrames(function()
+        LuaEvents.NextLoadout()
+        local visAfter = _queryStartButton()
+        if visAfter == true then
+            _announceSection()
+        end
+        if _diagEnabled() then
+            local sectionAfter = _currentSection()
+            pcall(SetupFlowDiag.finishEnter, {
+                category = sectionAfter,
+                selectionIndex = g_focus[sectionAfter],
+                recovered = (sectionAfter ~= sectionBefore),
+            })
+            pcall(SetupFlowDiag.recordTransition, {
+                screen = "PreGame",
+                previousCategory = sectionBefore,
+                currentCategory = sectionAfter,
+                selectionIndex = g_focus[sectionAfter],
+                speechEmitted = item and item.label,
+                speechChanged = true,
+                transitionCompleted = true,
+            })
+        end
+    end, 2)
 end
 
--- ── InputHandler wrapper ──────────────────────────────────────────────────────
+-- ── HandlerStack input (single owner; no ContextPtr:SetInputHandler wrap) ───────
 
 local _origInput = InputHandler
-function InputHandler(uiMsg, wParam, lParam)
-    if uiMsg == KeyEvents.KeyDown then
-        local wpv = _vkNorm(wParam)
-        local sec = _safeSection()
 
-        if _arrowUpLike(wParam) then
-            _kbTrace(string.format(
-                "KEY_HANDLED arrow_up sec=%s upLike=1 tn=%s",
-                tostring(sec),
-                tostring(tonumber(wParam))))
-            if sec == PLANET then
-                if not _moveFocus(-1) then
-                    _kbTrace(string.format(
-                        "PLANET_FALLTHROUGH_ORIG arrow_up vk=%s",
-                        tostring(tonumber(wParam))))
-                    if _origInput then return _origInput(uiMsg, wParam, lParam) end
-                    return false
-                end
-                return true
-            end
-            _moveFocus(-1)
-            return true
-        elseif _arrowDownLike(wParam) then
-            _kbTrace(string.format(
-                "KEY_HANDLED arrow_down sec=%s dnLike=1 tn=%s",
-                tostring(sec),
-                tostring(tonumber(wParam))))
-            if sec == PLANET then
-                if not _moveFocus(1) then
-                    _kbTrace(string.format(
-                        "PLANET_FALLTHROUGH_ORIG arrow_down vk=%s",
-                        tostring(tonumber(wParam))))
-                    if _origInput then return _origInput(uiMsg, wParam, lParam) end
-                    return false
-                end
-                return true
-            end
-            _moveFocus(1)
-            return true
-        elseif _enterLike(wParam) then
-            _kbTrace(string.format(
-                "KEY_HANDLED enter sec=%s tn=%s",
-                tostring(sec),
-                tostring(tonumber(wParam))))
-            if sec == PLANET then
-                if _planetTryKey(wParam) then return true end
-                if not g_planet_nav_warned then
-                    _kbTrace("PLANET_CONFIRM_WARN Enter did not route map confirm; check PLANET_ROUTE for handled=false.")
-                    _planetRoutingFailureSpeech()
-                    g_planet_nav_warned = true
-                end
-                _kbTrace(string.format(
-                    "PLANET_FALLTHROUGH_ORIG enter vk=%s",
-                    tostring(tonumber(wParam))))
-                if _origInput then return _origInput(uiMsg, wParam, lParam) end
-                return false
-            end
-            _selectFocus()
-            return true
-        elseif type(OnAdvanced) == "function"
-            and (wpv == 65 or (Keys and wParam == Keys.A)) then
-            _kbTrace("KEY_HANDLED advanced_setup sec=" .. tostring(sec))
-            pcall(OnAdvanced)
-            return true
-        elseif wpv == _VK_SPACE then
-            _kbTrace(string.format(
-                "KEY_HANDLED space skip_section sec=%s",
-                tostring(sec)))
-            local section = _acc_current_section()
-            if section == PLANET then
-                if _planetTryKey(_VK_SPACE) then
-                    _announceSection()
-                    return true
-                end
-                _kbTrace("PLANET_FALLTHROUGH_ORIG space vk=32")
-                if _origInput then return _origInput(uiMsg, wParam, lParam) end
-                return false
-            end
-            if _origInput then _origInput(uiMsg, wParam, lParam) end
-            _announceSection()
+--- @return boolean true when this key was handled mod-side
+local function _goBackOneSection()
+    local sec = _currentSection()
+    if sec <= SPONSOR then return false end
+    if type(RealizeSection) ~= "function" then return false end
+    _lastAnnouncedSection = nil
+    HandlerStack.blockNextFrame()
+    _deferFrames(function()
+        pcall(RealizeSection, sec - 1)
+        _announceSection()
+    end, 2)
+    return true
+end
+
+local function _accessKeyDown(wParam)
+    local wpv = _vkNorm(wParam)
+    local sec = _currentSection()
+
+    if KeyIsEsc(wpv) or wpv == 27 then
+        if sec > SPONSOR and _goBackOneSection() then
+            _kbTrace("KEY_HANDLED escape back sec=" .. tostring(sec))
             return true
         end
-        _kbTrace(string.format(
-            "KEY_PASSTHROUGH_TO_ORIG sec=%s uiMsg=%s tn=%s wType=%s wpv_norm_tn=%s",
-            tostring(sec),
-            tostring(uiMsg),
-            tostring(tonumber(wParam)),
-            type(wParam),
-            tostring(tonumber(wpv))))
+        -- Never forward Escape to vanilla during setup — it opens the quit dialog.
+        return true
     end
-    if _origInput then return _origInput(uiMsg, wParam, lParam) end
+
+    if _arrowUpLike(wParam) then
+        _kbTrace(string.format(
+            "KEY_HANDLED arrow_up sec=%s upLike=1 tn=%s",
+            tostring(sec),
+            tostring(tonumber(wParam))))
+        if sec == PLANET then
+            if not _moveFocus(-1) then
+                _kbTrace(string.format(
+                    "PLANET_FALLTHROUGH_ORIG arrow_up vk=%s",
+                    tostring(tonumber(wParam))))
+                return false
+            end
+            return true
+        end
+        _moveFocus(-1)
+        return true
+    elseif _arrowDownLike(wParam) then
+        _kbTrace(string.format(
+            "KEY_HANDLED arrow_down sec=%s dnLike=1 tn=%s",
+            tostring(sec),
+            tostring(tonumber(wParam))))
+        if sec == PLANET then
+            if not _moveFocus(1) then
+                _kbTrace(string.format(
+                    "PLANET_FALLTHROUGH_ORIG arrow_down vk=%s",
+                    tostring(tonumber(wParam))))
+                return false
+            end
+            return true
+        end
+        _moveFocus(1)
+        return true
+    elseif _enterLike(wParam) then
+        _kbTrace(string.format(
+            "KEY_HANDLED enter sec=%s tn=%s",
+            tostring(sec),
+            tostring(tonumber(wParam))))
+        if sec == PLANET then
+            local vis, dis, qerr = _queryStartButton()
+            -- Vanilla shows Start after map pick; keyboard flow requires confirm first.
+            if vis == true and _planetConfirmedFlag() then
+                if not dis then
+                    _selectFocus()
+                else
+                    _si("Cannot start: team configuration invalid.")
+                end
+                return true
+            end
+            ACCBE_PlanetLastKeyHandled = false
+            if _planetTryKey(wParam) then
+                if _planetConfirmedFlag() then
+                    if not dis then
+                        _selectFocus()
+                    else
+                        _si("Cannot start: team configuration invalid.")
+                    end
+                    return true
+                end
+                if ACCBE_PlanetLastKeyHandled == true then
+                    return true
+                end
+                return true
+            end
+            if not g_planet_nav_warned then
+                _kbTrace(string.format(
+                    "PLANET_CONFIRM_WARN enter vis=%s confirmed=%s handled=%s",
+                    tostring(vis),
+                    tostring(_planetConfirmedFlag()),
+                    tostring(ACCBE_PlanetLastKeyHandled)))
+                if vis == true and not _planetConfirmedFlag() then
+                    _si("Press Enter again to confirm the selected planet.")
+                else
+                    _planetRoutingFailureSpeech()
+                end
+                g_planet_nav_warned = true
+            end
+            _kbTrace(string.format(
+                "PLANET_FALLTHROUGH_ORIG enter vk=%s",
+                tostring(tonumber(wParam))))
+            return false
+        end
+        _selectFocus()
+        return true
+    elseif type(OnAdvanced) == "function"
+        and (wpv == 65 or (Keys and wParam == Keys.A)) then
+        _kbTrace("KEY_HANDLED advanced_setup sec=" .. tostring(sec))
+        pcall(OnAdvanced)
+        return true
+    elseif wpv == _VK_SPACE then
+        _kbTrace(string.format(
+            "KEY_HANDLED space skip_section sec=%s",
+            tostring(sec)))
+        local section = _currentSection()
+        if section == PLANET then
+            if _planetTryKey(_VK_SPACE) then
+                return true
+            end
+            _kbTrace("PLANET_FALLTHROUGH_ORIG space vk=32")
+            return false
+        end
+        if _origInput then pcall(_origInput, KeyEvents.KeyDown, wParam, 0) end
+        return true
+    end
+    _kbTrace(string.format(
+        "KEY_PASSTHROUGH_TO_ORIG sec=%s tn=%s wType=%s wpv_norm_tn=%s",
+        tostring(sec),
+        tostring(tonumber(wParam)),
+        type(wParam),
+        tostring(tonumber(wpv))))
+    return false
 end
-ContextPtr:SetInputHandler(InputHandler)
+
+local _pregameHandler = {
+    name             = SPEECH_OWNER,
+    capturesAllInput = false,
+    handleKey = function(self, nk, ctrl, shift, alt)
+        if HandlerStack.isBlocked() then
+            return false
+        end
+        local consumed = _accessKeyDown(nk)
+        if consumed then return true end
+        if _origInput then
+            local ok, ret = pcall(_origInput, KeyEvents.KeyDown, nk, 0)
+            if ok and ret == true then return true end
+        end
+        return false
+    end,
+}
 
 -- ── ShowHideHandler wrapper ───────────────────────────────────────────────────
 
@@ -670,7 +1063,44 @@ function ShowHideHandler(isHide, isInit)
     -- Mirror the original guard: ignore the init call; only act on real show/hide.
     if not isInit and not isHide then
         g_focus = { 1, 1, 1, 1, 1 }
+        g_liveSection = nil
+        _lastAnnouncedSection = nil
+        ACCBE_PlanetConfirmed = false
+        ACCBE_PlanetConfirmHandled = false
+        if CivBEAccess_PlanetKeyBridge and CivBEAccess_PlanetKeyBridge.setPlanetConfirmed then
+            pcall(CivBEAccess_PlanetKeyBridge.setPlanetConfirmed, false)
+        end
+        Speech.silenceAll()
+        Speech.setActiveScreen(SPEECH_OWNER)
+        HandlerStack.install()
+        if HandlerStack.active_name() ~= SPEECH_OWNER then
+            HandlerStack.push(_pregameHandler)
+        end
+        if type(_acc_current_section) == "function" then
+            local okSec, secVal = pcall(_acc_current_section)
+            if okSec and type(secVal) == "number" then
+                g_liveSection = secVal
+            end
+        end
+        if _diagEnabled() then
+            if CivBEAccess_SpeechDiag and CivBEAccess_SpeechDiag.install then
+                pcall(CivBEAccess_SpeechDiag.install)
+            end
+            pcall(SetupFlowDiag.stageReached, "PreGame")
+            pcall(SetupFlowDiag.snapshotHandlerStack, "PreGame_show")
+        end
         _announceSection()
+    elseif not isInit and isHide then
+        Speech.clearActiveScreen(SPEECH_OWNER)
+        Speech.silenceAll()
+        HandlerStack.pop(SPEECH_OWNER)
+        if _diagEnabled() then
+            pcall(SetupFlowDiag.snapshotHandlerStack, "PreGame_hide")
+        end
+        -- Restore the original ShowHideHandler to prevent stale references persisting into next context
+        if _origShowHide then
+            pcall(function() ContextPtr:SetShowHideHandler(_origShowHide) end)
+        end
     end
 end
 ContextPtr:SetShowHideHandler(ShowHideHandler)

@@ -39,7 +39,7 @@ end
 
 local function _speakFocus()
     local item = _items[g_focus]
-    if item then Speech.say(_label(item), true) end
+    if item then Speech.speakInterrupt(_label(item)) end
 end
 
 local function _moveFocus(delta)
@@ -92,7 +92,7 @@ function ShowHideHandler(bIsHide, bIsInit)
             g_focus = 1
             Input.install()
             Input.push(_onKey, "SinglePlayer")
-            Speech.say("Single Player. " .. _label(_items[g_focus]), false)
+            Speech.speakQueued("Single Player. " .. _label(_items[g_focus]))
         end)
     else
         Input.pop("SinglePlayer")

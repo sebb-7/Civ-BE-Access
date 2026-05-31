@@ -459,7 +459,15 @@ local _baselineHandler = {
 
         local _nkEnter = KeyNorm(nk)
         if (Keys and nk == Keys.VK_RETURN) or _nkEnter == 13 or KeyIsEnter(_nkEnter) then
-            if CivBEAccess_UnitActions.activateCursorTile() then return true end
+            if CivBEAccess_UnitActions.activateCursorTile() then
+                -- If activateCursorTile opened a context menu (city menu, unit picker),
+                -- push the UnitActionMenu handler so arrows navigate the menu.
+                if CivBEAccess_BaseMenu and CivBEAccess_BaseMenu.isOpen
+                        and CivBEAccess_BaseMenu.isOpen() then
+                    _pushUnitMenu()
+                end
+                return true
+            end
             return (_origInput and _origInput(KeyEvents.KeyDown, nk, 0)) or false
         end
 
@@ -757,11 +765,18 @@ function ShowHideHandler(bIsHide, bInitState)
 end
 ContextPtr:SetShowHideHandler(ShowHideHandler)
 
--- Install HandlerStack dispatch on WorldView's own ContextPtr.
--- WorldViewAccess runs in WorldView's Lua context (separate from InGame's context).
--- InGame_Boot covers InGame's ContextPtr; this call covers WorldView's ContextPtr.
--- _origInput was captured before this call so the vanilla InputHandler is preserved.
-HandlerStack.install()
-TRACE("WorldView", "INIT", "registered")
+-- Defer HandlerStack.install() to after LoadScreenClose (GameReady signal).
+-- WorldView.lua calls ContextPtr:SetInputHandler(InputHandler) at line 912, before our
+-- include at line 1120. Calling install() here (load time) fires AddInputPreProcessor
+-- a second time while WorldView controls are still being built (lines 913-1119), which
+-- traverses a partially-initialised control tree and corrupts it → crash.
+-- CivBEAccess_GameReady fires from Events.LoadScreenClose after all InGame UI contexts
+-- are fully initialised and the loading screen has closed — the only safe timing.
+pcall(function()
+    LuaEvents.CivBEAccess_GameReady.Add(function()
+        HandlerStack.install()
+        TRACE("WorldView", "INSTALL_DEFERRED", "ok via GameReady")
+    end)
+end)
 
 print("CivBEAccess dev: WorldViewAccess loaded (Civ V key map + surveyor + bookmarks).")

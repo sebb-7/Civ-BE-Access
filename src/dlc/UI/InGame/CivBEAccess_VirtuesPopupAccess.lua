@@ -174,6 +174,13 @@ local function _onVirtuesPopup(popupInfo)
     _pushed = true
 end
 Events.SerialEventGameMessagePopup.Add(_onVirtuesPopup)
-HandlerStack.install()
+-- Deferred install: avoid double-call during popup init (base file calls SetInputHandler
+-- before our include; second call at load time corrupts the preprocessor list → crash).
+-- CivBEAccess_GameReady fires from LoadScreenClose after all InGame UI is initialised.
+pcall(function()
+    LuaEvents.CivBEAccess_GameReady.Add(function()
+        HandlerStack.install()
+    end)
+end)
 
 print("ACCESSIBILITY: VirtuesPopupAccess loaded.")

@@ -15,21 +15,33 @@ include("CivBEAccess_Speech")
 
 -- Called on every show (injector calls this after setting _acc_loadscreen_quote).
 function _acc_announce_loadscreen_quote()
+    print("CIVBEACCESS_TRACE: [LoadScreen] SHOW quote announce begin")
     if _acc_loadscreen_quote and _acc_loadscreen_quote ~= "" then
-        Speech.say(_acc_loadscreen_quote, false)
+        Speech.speakQueued(_acc_loadscreen_quote)
+        print("CIVBEACCESS_TRACE: [LoadScreen] SHOW quote announced")
+    else
+        print("CIVBEACCESS_TRACE: [LoadScreen] SHOW no quote text")
     end
 end
 
--- Announce on first load.
-_acc_announce_loadscreen_quote()
+local function _installLoadScreenInput()
+    ContextPtr:SetInputHandler(function(uiMsg, wParam, lParam)
+        if uiMsg == KeyEvents.KeyDown and wParam == Keys.VK_RETURN then
+            pcall(EndPrologue)
+            return true
+        end
+        return false
+    end)
+end
 
--- Enter key: skip the advisor intro and prologue, go straight to the game.
-ContextPtr:SetInputHandler(function(uiMsg, wParam, lParam)
-    if uiMsg == KeyEvents.KeyDown and wParam == Keys.VK_RETURN then
-        pcall(EndPrologue)
-        return true
-    end
-    return false
-end)
+-- Hotload includes this file before the screen is visible — defer ForgeUI/input work.
+if ContextPtr and ContextPtr.SetUpdate and ContextPtr.ClearUpdate then
+    ContextPtr:SetUpdate(function()
+        ContextPtr:ClearUpdate()
+        _installLoadScreenInput()
+    end)
+else
+    _installLoadScreenInput()
+end
 
-print("ACCESSIBILITY: LoadScreenAccess loaded.")
+print("CIVBEACCESS_TRACE: [LoadScreen] LOAD v=2 show-trace")

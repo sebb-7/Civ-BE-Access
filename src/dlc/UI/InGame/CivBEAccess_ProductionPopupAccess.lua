@@ -224,6 +224,13 @@ local function _onProductionPopup(popupInfo)
     HandlerStack.push(_handler)
 end
 Events.SerialEventGameMessagePopup.Add(_onProductionPopup)
-HandlerStack.install()
+-- Deferred install: avoid double-call during popup init (base file calls SetInputHandler
+-- before our include; second call at load time corrupts the preprocessor list → crash).
+-- CivBEAccess_GameReady fires from LoadScreenClose after all InGame UI is initialised.
+pcall(function()
+    LuaEvents.CivBEAccess_GameReady.Add(function()
+        HandlerStack.install()
+    end)
+end)
 
 print("ACCESSIBILITY: ProductionPopupAccess loaded.")

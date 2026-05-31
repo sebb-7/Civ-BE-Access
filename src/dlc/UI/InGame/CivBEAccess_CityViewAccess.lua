@@ -408,8 +408,7 @@ local _handler = {
     capturesAllInput = true,
 
     onDeactivate = function(self)
-        CivBEAccess_Shared.set("acc_city_screen_visible", false)
-        CivBEAccess_WorldMapAnnounce.afterOverlayHide("city")
+        -- Cleanup handled by SerialEventExitCityScreen listener.
     end,
 
     handleKey = function(self, nk, ctrl, shift, alt)
@@ -510,20 +509,22 @@ local _handler = {
     end,
 }
 
--- ── Wrap OnEnterCityScreen ────────────────────────────────────────────────────
-local _origEnterCity = OnEnterCityScreen
-function OnEnterCityScreen()
+-- ── Hook city screen entry and exit via events ───────────────────────────────
+-- NOTE: CityView.lua registers the original OnEnterCityScreen via
+--   Events.SerialEventEnterCityScreen.Add(OnEnterCityScreen)
+-- The .Add call captures the function reference directly, not the global name.
+-- Reassigning the OnEnterCityScreen global does NOT intercept the event.
+-- We must add our own listener so both the original and ours fire.
+
+local function _onEnterCityScreen()
     CivBEAccess_Shared.set("acc_city_screen_visible", true)
     _panel = 1
     _specialistMode = false
     _currentBuildingID = nil
     _currentSlotIndex = 1
-    if _origEnterCity then
-        local ok, err = pcall(_origEnterCity)
-        if not ok then
-            print("ACCESSIBILITY: ERROR CityView origEnterCity: " .. tostring(err))
-        end
-    end
+    -- Install HandlerStack dispatch here (safe: control tree is fully built when
+    -- SerialEventEnterCityScreen fires, well after load-time initialization).
+    HandlerStack.install()
     HandlerStack.push(_handler)
     -- Small defer so the city UI has settled before reading stats.
     local _waited = 0
@@ -536,10 +537,18 @@ function OnEnterCityScreen()
     end)
 end
 
-if Events and Events.SerialEventExitCityScreen and Events.SerialEventExitCityScreen.Add then
+pcall(function()
+    Events.SerialEventEnterCityScreen.Add(_onEnterCityScreen)
+end)
+
+pcall(function()
     Events.SerialEventExitCityScreen.Add(function()
+        CivBEAccess_Shared.set("acc_city_screen_visible", false)
         HandlerStack.pop("CityView")
+        CivBEAccess_WorldMapAnnounce.afterOverlayHide("city")
     end)
-end
+end)
 
 print("ACCESSIBILITY: CityViewAccess loaded.")
+
+

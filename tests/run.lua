@@ -36,6 +36,12 @@ end
 -- table reference that tolk.speak appends to.  A local upvalue would be
 -- captured at closure-creation time and never see the sub-file's reassignment.
 _spoken = {}
+function _firstSpeak()
+    for i = 1, #_spoken do
+        if _spoken[i].kind == "speak" then return _spoken[i] end
+    end
+    return nil
+end
 tolk = {
     speak   = function(text, interrupt)
         if not _spoken then _spoken = {} end
@@ -527,8 +533,9 @@ end
 
 _spoken = {}
 CivBEAccess_UnitActions.speakSelectedUnitInfo()
-expect("unit info speaks unit key", _spoken[1] and not _spoken[1].text:find("TXT_KEY_", 1, true))
-expect("unit info includes HP", _spoken[1] and _spoken[1].text:find("90 of 100 HP"))
+do local s = _firstSpeak()
+expect("unit info speaks unit key", s and not s.text:find("TXT_KEY_", 1, true))
+expect("unit info includes HP",     s and s.text:find("90 of 100 HP")) end
 
 _spoken = {}
 CivBEAccess_UnitActions.openActionMenu()
@@ -539,11 +546,13 @@ CivBEAccess_BaseMenu.close()
 _spoken = {}
 CivBEAccess_UnitActions.enterMoveTargetMode()
 expect("move target mode starts", CivBEAccess_Targeting.isActive() == true)
-expect("move target speaks", _spoken[1] and _spoken[1].text:find("Move target"))
+do local s = _firstSpeak()
+expect("move target speaks", s and s.text:find("Move target")) end
 
 _spoken = {}
 CivBEAccess_Targeting.handleKey(Keys.VK_SPACE, {})
-expect("target preview speaks terrain", _spoken[1] and not _spoken[1].text:find("TXT_KEY_", 1, true))
+do local s = _firstSpeak()
+expect("target preview speaks terrain", s and not s.text:find("TXT_KEY_", 1, true)) end
 CivBEAccess_Targeting.cancel()
 
 -- ── Tests: MainMenu ───────────────────────────────────────────────────────────
@@ -571,7 +580,7 @@ end
 _spoken = {}
 ShowHideHandler(false, false)
 pump_updates()
-expect("show announces accessibility",  _spoken[1] ~= nil and _spoken[1].text:find("Accessibility ready"))
+expect("show announces accessibility",  (_firstSpeak() or {}).text and (_firstSpeak() or {}).text:find("Accessibility ready"))
 expect("show speaks first button",      _spoken[2] ~= nil and _spoken[2].text == "Single Player")
 
 _spoken = {}
@@ -610,7 +619,7 @@ _spoken = {}
 Events.UnitSelectionChanged.Fire(0, 5, 0, 0, true, false)
 expect("UnitSelectionChanged announces unit", #_spoken >= 1)
 expect("UnitSelectionChanged text contains unit key",
-    _spoken[1] and not _spoken[1].text:find("TXT_KEY_", 1, true))
+    (_firstSpeak() or {}).text and not (_firstSpeak() or {}).text:find("TXT_KEY_", 1, true))
 
 -- Debounce: second selection within 300 ms should be suppressed
 -- Freeze the tick so elapsed time appears to be 0 ms
@@ -645,25 +654,25 @@ expect("UnitSelectionChanged fires after debounce window", #_spoken >= 1)
 _spoken = {}
 GameEvents.BuildFinished.Fire(0, 99, 7, 0, 0, false)
 expect("BuildFinished announces building",
-    _spoken[1] and not _spoken[1].text:find("TXT_KEY_", 1, true))
+    (_firstSpeak() or {}).text and not (_firstSpeak() or {}).text:find("TXT_KEY_", 1, true))
 expect("BuildFinished includes 'complete'",
-    _spoken[1] and _spoken[1].text:find("complete"))
+    (_firstSpeak() or {}).text and (_firstSpeak() or {}).text:find("complete"))
 expect("BuildFinished names city",
-    _spoken[1] and _spoken[1].text:find("Testburg"))
+    (_firstSpeak() or {}).text and (_firstSpeak() or {}).text:find("Testburg"))
 
 -- CityCaptureComplete
 _spoken = {}
 GameEvents.CityCaptureComplete.Fire(1, 0, 0, 0, 99, false, true)
 expect("CityCaptureComplete announces capture",
-    _spoken[1] and _spoken[1].text:find("Captured"))
+    (_firstSpeak() or {}).text and (_firstSpeak() or {}).text:find("Captured"))
 expect("CityCaptureComplete uses city name",
-    _spoken[1] and _spoken[1].text:find("Testburg"))
+    (_firstSpeak() or {}).text and (_firstSpeak() or {}).text:find("Testburg"))
 
 -- GameplayAlertMessage
 _spoken = {}
 Events.GameplayAlertMessage.Fire("TXT_KEY_SOME_ALERT")
 expect("GameplayAlertMessage announces text",
-    _spoken[1] and not _spoken[1].text:find("TXT_KEY_", 1, true))
+    (_firstSpeak() or {}).text and not (_firstSpeak() or {}).text:find("TXT_KEY_", 1, true))
 
 -- Non-active player selection should be ignored
 _spoken = {}
@@ -729,6 +738,8 @@ local _subfiles = {
     "tests/test_cityview_specialist.lua",
     "tests/test_overview_format.lua",
     "tests/test_handlerstack.lua",
+    "tests/test_screen_stack.lua",
+    "tests/test_tick_pump.lua",
     "tests/test_speech_pipeline.lua",
     "tests/test_basemenu_core.lua",
     "tests/test_basemenu_keys.lua",
@@ -750,6 +761,8 @@ local _subfiles = {
     "tests/critical_reality_sync_spec.lua",
     -- Setup flow architectural divergence probe (added 2026-05-27)
     "tests/setup_flow_reality_spec.lua",
+    -- Setup flow live replay + stale-speech / dead-Enter diagnostics (2026-05-27)
+    "tests/setup_flow_live_replay_spec.lua",
 }
 local _sub_fail = false
 for _, sf in ipairs(_subfiles) do

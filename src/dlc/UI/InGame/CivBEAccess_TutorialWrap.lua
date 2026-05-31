@@ -12,8 +12,14 @@ if CivBEAccess_TutorialWrap then return end
 CivBEAccess_TutorialWrap = true
 
 include("CivBEAccess_Speech")
+
+local SCREEN_ID = "Tutorial"
+
+local function _sq(text)
+    Speech.speakQueued(text, SCREEN_ID)
+end
+
 -- PlanetfallNav lives in WorldView's Lua context (not TutorialPopup's context).
--- Fire a cross-context LuaEvent instead of calling AccPlanetfallRefreshPlots directly.
 local function _planetfallHeal()
     pcall(function()
         if LuaEvents and LuaEvents.AccPlanetfallRefresh then
@@ -22,25 +28,27 @@ local function _planetfallHeal()
     end)
 end
 
--- Announce current title + step.
--- _acc_tutorial_title() and _acc_tutorial_step() close over the file-scope
--- locals m_TutorialInfo and m_CurrentStepInfo from TutorialPopup.lua.
 local function _announce()
-    local title = _acc_tutorial_title()
-    if title == "" then return end      -- popup closed or no info; nothing to say
-    local step  = _acc_tutorial_step()
+    if CivBETutorialNav and CivBETutorialNav.describe_focus then
+        _sq(CivBETutorialNav.describe_focus())
+        return
+    end
+    local title = _acc_tutorial_title and _acc_tutorial_title() or ""
+    if title == "" then return end
+    local step  = _acc_tutorial_step and _acc_tutorial_step() or ""
     local text  = title
     if step ~= "" then text = text .. ". " .. step end
-    Speech.speakQueued(text)
+    _sq(text)
 end
 
--- Wrap ShowWindow: fires when popup first appears.
--- _origShow is captured now that ShowWindow is defined.
 local _origShow = ShowWindow
 function ShowWindow()
     _origShow()
     if CivBETutorialNav and CivBETutorialNav.reset_focus then
         CivBETutorialNav.reset_focus()
+    end
+    if CivBETutorialNav and CivBETutorialNav.pushHandler then
+        CivBETutorialNav.pushHandler()
     end
     _planetfallHeal()
     _announce()
@@ -48,12 +56,13 @@ end
 
 local _hid = HideWindow
 function HideWindow()
+    if CivBETutorialNav and CivBETutorialNav.popHandler then
+        CivBETutorialNav.popHandler()
+    end
     _hid()
     _planetfallHeal()
 end
 
--- Wrap Proceed: fires when user advances to next step.
--- After _origProceed() returns, m_CurrentStepInfo reflects the new step.
 local _origProceed = Proceed
 function Proceed()
     _origProceed()
@@ -65,4 +74,4 @@ function Proceed()
 end
 Controls.ProceedButton:RegisterCallback(Mouse.eLClick, Proceed)
 
-print("CivBEAccess dev: TutorialWrap applied.")
+print("CivBEAccess dev: TutorialWrap applied (speech screen v=2).")

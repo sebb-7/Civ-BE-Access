@@ -21,8 +21,6 @@ include("CivBEAccess_WorldMapAnnounce")
 include("CivBEAccess_HandlerStack")
 TRACE_LOAD("TradeRouteOverview")
 
--- Install input dispatch for this panel's own ContextPtr.
-HandlerStack.install()
 
 -- Game-ready guard: suppress ShowHideHandler fires during game initialization.
 local _gameReady = false
@@ -189,8 +187,8 @@ function ShowHideHandler(bIsHide, bInitState)
     -- Re-install _dispatch after calling original SHH (defensive; prevents overwrite).
     if not bInitState then HandlerStack.install() end
     if bInitState then return end
-    -- Ignore fires during game initialization (before GameReady signal).
     if not _gameReady then return end
+    -- Ignore fires during game initialization (before GameReady signal).
     if not bIsHide then
         if not _pushed then HandlerStack.push(_handler); _pushed = true end
     else

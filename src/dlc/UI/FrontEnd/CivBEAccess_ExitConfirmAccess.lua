@@ -21,7 +21,7 @@ function OnShowHide(isHide, isInit)
     if not isHide then
         Input.install()
         Input.push(_onKey, "ExitConfirm")
-        Speech.say("Quit game? Enter to confirm, Escape to cancel.", false)
+        Speech.speakQueued("Quit game? Enter to confirm, Escape to cancel.")
     else
         Input.pop("ExitConfirm")
     end
