@@ -318,3 +318,4 @@ All mod speech is collected into a reviewable buffer.
 
 - Speech is delivered by the HavokScript proxy DLL, which injects Tolk directly into the game process. No listener process or log file tailing is involved. The proxy is required.
 - Shift+F1: toggle between detailed and concise narration tiers.
+- Tutorial popup keyboard navigation migrated to the shared Screen.new base; Continue/title/steps/tip slots remain navigable with Up/Down (or Left/Right) and Escape closes the popup.
