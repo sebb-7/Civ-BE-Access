@@ -20,6 +20,8 @@ TRACE_LOAD("MilOverview")
 -- Game-ready guard: suppress ShowHideHandler fires that occur during game
 -- initialization (before "Game loaded. World view active." is announced).
 -- CivBE sometimes shows/hides overlay contexts during the load sequence.
+local _gameReady = false
+pcall(function() LuaEvents.CivBEAccess_GameReady.Add(function() _gameReady = true end) end)
 
 local g_units = {}   -- list of cached unit snapshots; rebuilt on show
 
