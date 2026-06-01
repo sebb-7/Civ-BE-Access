@@ -14,6 +14,7 @@ include("CivBEAccess_OverlayRouting")
 include("CivBEAccess_WorldMapAnnounce")
 include("CivBEAccess_HandlerStack")
 include("CivBEAccess_Foreground")
+include("CivBEAccess_ScreenBase")
 TRACE_LOAD("DiplomacySummary")
 
 -- Close this popup cleanly from any context. OnClose() (defined in the base
@@ -37,7 +38,6 @@ pcall(function()
 end)
 
 local _players = {}   -- ordered list of player objects to show
-local _focus   = 1
 
 local function _myPlayer()
     local ok, p = pcall(function() return Players[Game.GetActivePlayer()] end)
@@ -49,7 +49,7 @@ local function _buildList()
     local myPlayer = _myPlayer()
     if not myPlayer then return end
     local myTeam = Teams[myPlayer:GetTeam()]
-    local ok = pcall(function()
+    pcall(function()
         for i = 0, GameDefines.MAX_MAJOR_CIVS - 1 do
             local p = Players[i]
             if p and p:IsEverAlive() and not p:IsMinorCiv() then
@@ -67,11 +67,9 @@ local _relNames = {
     "Hostile", "Denounced", "At War"
 }
 
-local function _speakEntry(p, idx, total)
-    if not p then
-        Speech.speakInterrupt("No entries.")
-        return
-    end
+-- Returns a formatted string for the leader at index idx out of total.
+local function _formatEntry(p, idx, total)
+    if not p then return "Entry unavailable." end
     local ok, msg = pcall(function()
         local myID = Game.GetActivePlayer()
         local isSelf = (p:GetID() == myID)
@@ -102,92 +100,48 @@ local function _speakEntry(p, idx, total)
         end
         return table.concat(parts, ". ") .. string.format(". %d of %d.", idx, total)
     end)
-    Speech.speakInterrupt((ok and msg) or "Entry unavailable.")
+    return (ok and msg) or "Entry unavailable."
 end
 
-local function _onShow()
-    if CivBEAccess_OverlayRouting and CivBEAccess_OverlayRouting.closeOtherPopupsExcept then
-        pcall(function()
-            CivBEAccess_OverlayRouting.closeOtherPopupsExcept(
-                ButtonPopupTypes and ButtonPopupTypes.BUTTONPOPUP_DIPLOMACY_OVERVIEW)
-        end)
-    end
-    _focus   = 1
-    _buildList()
-    TRACE("DiploSummary", "LEADERS", "count=%d", #_players)
-    local count = #_players
-    if count == 0 then
-        Speech.speakInterrupt("Diplomacy Summary. No known leaders.")
-        return
-    end
-    Speech.speakInterrupt(string.format("Diplomacy Summary. %d leader%s.", count, count == 1 and "" or "s"))
-    _speakEntry(_players[1], 1, count)
-end
+-- ── Screen instance ───────────────────────────────────────────────────────────
 
--- ── Handler table ─────────────────────────────────────────────────────────────
-local _handler = {
-    name             = "DiplomacySummary",
-    -- capturesAllInput = false: Escape passes through to C++ to close the panel.
-    capturesAllInput = false,
-
-    onActivate = function(self)
-        pcall(function() LuaEvents.CivBEAccess_ModalOpen(true) end)
-        CivBEAccess_Foreground.claim("DiplomacySummary", _engineClose)
-        _onShow()
+local _screen = Screen.new({
+    name          = "DiplomacySummary",
+    titleText     = "Diplomacy summary",
+    afterHideKey  = "diplomacy_summary",
+    engineClose   = _engineClose,
+    buildItems    = function(self)
+        if CivBEAccess_OverlayRouting and CivBEAccess_OverlayRouting.closeOtherPopupsExcept then
+            pcall(function()
+                CivBEAccess_OverlayRouting.closeOtherPopupsExcept(
+                    ButtonPopupTypes and ButtonPopupTypes.BUTTONPOPUP_DIPLOMACY_OVERVIEW)
+            end)
+        end
+        _buildList()
+        TRACE("DiploSummary", "LEADERS", "count=%d", #_players)
+        return #_players
     end,
-
-    onDeactivate = function(self)
-        pcall(function() LuaEvents.CivBEAccess_ModalOpen(false) end)
-        CivBEAccess_Foreground.release("DiplomacySummary")
+    formatFocused = function(self)
+        local idx = self:focus()
+        return _formatEntry(_players[idx], idx, #_players)
+    end,
+    onTeardown    = function(self)
         _players = {}
-        _focus   = 1
-        pcall(function() CivBEAccess_WorldMapAnnounce.afterOverlayHide("diplomacy_summary") end)
         TRACE("DiplomacySummary", "HIDE", "ok")
     end,
+})
 
-    handleKey = function(self, nk, ctrl, shift, alt)
-        -- Slash: re-read
-        if KeyIsSlash(nk) then
-            if #_players > 0 then
-                _focus = math.max(1, math.min(_focus, #_players))
-                _speakEntry(_players[_focus], _focus, #_players)
-            end
-            return true
-        end
-        -- Up
-        if KeyIsUp(nk) then
-            if #_players > 0 then
-                _focus = _focus > 1 and (_focus - 1) or #_players
-                _speakEntry(_players[_focus], _focus, #_players)
-            end
-            return true
-        end
-        -- Down
-        if KeyIsDown(nk) then
-            if #_players > 0 then
-                _focus = _focus < #_players and (_focus + 1) or 1
-                _speakEntry(_players[_focus], _focus, #_players)
-            end
-            return true
-        end
-        -- Escape/Enter: pass through
-        return false
-    end,
-}
+-- ── show/hide ─────────────────────────────────────────────────────────────────
 
--- ── Wrap ShowHideHandler ──────────────────────────────────────────────────────
-local _pushed  = false   -- guard: ShowHideHandler fires multiple times on show
-local _origSHH = ShowHideHandler
-function ShowHideHandler(isHide, bInitState)
-    if _origSHH then pcall(_origSHH, isHide, bInitState) end
-    if not bInitState then HandlerStack.install() end
-    if bInitState then return end
-    if not _gameReady then return end
-    if not isHide then
-        if not _pushed then HandlerStack.push(_handler); _pushed = true end
-    else
-        if _pushed then HandlerStack.pop("DiplomacySummary"); _pushed = false end
+local _origShow = ShowHideHandler
+function ShowHideHandler(bIsHide, bInitState)
+    if _origShow then
+        local ok, err = pcall(_origShow, bIsHide, bInitState)
+        if not ok then print("ACCESSIBILITY: ERROR DiplomacySummary ShowHideHandler: " .. tostring(err)) end
     end
+    if not bInitState then HandlerStack.install() end
+    if bInitState or not _gameReady then return end
+    if not bIsHide then _screen:open() else _screen:close() end
 end
 ContextPtr:SetShowHideHandler(ShowHideHandler)
 
