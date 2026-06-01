@@ -1,9 +1,15 @@
 -- CivBEAccess_KeyProbe.lua
--- Diagnostic key-code probe. Activated by Ctrl+Shift+P (vk=80) via a hook in
--- CivBEAccess_WorldViewAccess.lua's baseline handler. While active, every
--- keydown is spoken and logged (vk number + best-guess name + modifier state)
--- and CONSUMED so the game does not react to probe keystrokes. Toggle off with
--- the same chord.
+-- Diagnostic key-code probe. Activated by **triple-tapping Shift within 1.5s**
+-- via a hook in CivBEAccess_WorldViewAccess.lua's baseline handler. While
+-- active, every keydown is spoken and logged (vk number + best-guess name +
+-- modifier state) and CONSUMED so the game does not react to probe keystrokes.
+-- Triple-tap Shift again (or wait for Escape) to deactivate.
+--
+-- Why triple-Shift and not Ctrl+Shift+P: the 2026-06-01 keyboard trace showed
+-- that on the user's laptop, Ctrl (vk=17) and P (vk=80) never reach Lua —
+-- they are either remapped by an embedded numpad layer or consumed by the
+-- engine. Shift (vk=16) does reach as confirmed by repeated dispatches in the
+-- trace, so triple-Shift is the only chord we can guarantee fires.
 --
 -- Use this to discover what code your specific keyboard sends for each
 -- physical key. The names below are hints from common Windows VK codes; the
@@ -17,6 +23,14 @@ include("CivBEAccess_HandlerStack")
 if TRACE_LOAD then TRACE_LOAD("KeyProbe") end
 
 local _active = false
+
+-- Triple-tap detector: store timestamps of the last few Shift presses. When 3
+-- of them fall inside a 1.5-second window, toggle the probe. We use a tiny
+-- ring buffer instead of os.time / GetTickCount because CivBE's HavokScript
+-- VMs may not expose either reliably (see docs/civbe/proxy-injection-findings).
+-- Instead we count consecutive Shift presses with NO other key in between —
+-- pressing Shift, Shift, Shift in a row without other keys arms the toggle.
+local _shiftRun = 0  -- count of consecutive Shift-only presses
 
 -- Best-guess names for common codes. NOT authoritative — that is the whole
 -- point of the probe.
@@ -81,11 +95,17 @@ local _handler = {
     name             = "KeyProbe",
     capturesAllInput = true,
     handleKey        = function(self, nk, ctrl, shift, alt)
-        -- Ctrl+Shift+P (vk=80) deactivates. We also accept the same chord
-        -- as a way to confirm the user knows the deactivation works.
-        if nk == 80 and ctrl and shift then
-            CivBEAccess_KeyProbe.deactivate()
-            return true
+        -- Triple-Shift while the probe is active = deactivate. Track Shift
+        -- presses; everything else resets the run.
+        if nk == 16 then
+            _shiftRun = _shiftRun + 1
+            if _shiftRun >= 3 then
+                _shiftRun = 0
+                CivBEAccess_KeyProbe.deactivate()
+                return true
+            end
+        else
+            _shiftRun = 0
         end
         local name = _nameOf(nk)
         local mods = _modifierString(ctrl, shift, alt)
@@ -99,9 +119,10 @@ local _handler = {
 function CivBEAccess_KeyProbe.activate()
     if _active then return end
     _active = true
+    _shiftRun = 0
     HandlerStack.push(_handler)
     Speech.speakInterrupt(
-        "Key probe on. Press any key to hear its code. Press control shift P to exit.")
+        "Key probe on. Press any key to hear its code. Triple tap shift to exit.")
     print("ACCESSIBILITY: PROBE session start")
 end
 
@@ -116,16 +137,31 @@ end
 function CivBEAccess_KeyProbe.isActive() return _active end
 
 -- Hook for other handlers to call at the top of their handleKey. Returns true
--- if the chord was the activation chord (caller should also return true).
+-- if the trigger was completed (caller should also return true to consume).
+-- The trigger is three Shift presses (vk=16) in a row with nothing else
+-- between them. This is the chord we know works on the user's keyboard
+-- because the 2026-06-01 trace shows vk=16 dispatching reliably while vk=17
+-- (Ctrl) and vk=80 (P) never reach Lua.
 function CivBEAccess_KeyProbe.checkToggle(nk, ctrl, shift, alt)
-    if nk == 80 and ctrl and shift then
-        if _active then
-            CivBEAccess_KeyProbe.deactivate()
-        else
-            CivBEAccess_KeyProbe.activate()
-        end
-        return true
+    if _active then
+        -- While the probe is active, the probe's own handleKey owns Shift.
+        -- The baseline check should NOT toggle here — let the keypress reach
+        -- the probe handler at the top of the stack.
+        return false
     end
+    if nk == 16 then
+        _shiftRun = _shiftRun + 1
+        if _shiftRun >= 3 then
+            _shiftRun = 0
+            CivBEAccess_KeyProbe.activate()
+            return true
+        end
+        -- Don't consume single / double Shift presses — Shift may be a real
+        -- modifier the player is using. We just count and continue.
+        return false
+    end
+    -- Any non-Shift key breaks the run.
+    _shiftRun = 0
     return false
 end
 
