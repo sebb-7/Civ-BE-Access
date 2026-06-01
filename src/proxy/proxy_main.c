@@ -941,17 +941,31 @@ void *proxy_lua_newstate(void *alloc, void *ud) {
     return L;
 }
 /* lua_newthread / hksi_lua_newthread: coroutine-like — shares globals with
- * parent. If CivBE uses these to create UI VMs, the new state inherits the
- * bootstrap's _G (which already has CivBEAccess). We log the call so we can
- * confirm but do not need to re-inject. */
+ * parent. The new state's stack is fresh but its _G is the parent's, so we
+ * MUST NOT call luaL_register on it (that re-writes a global table that is
+ * still being constructed for the coroutine and corrupts the parent state).
+ * The previous version crashed CivBE on the first coroutine creation because
+ * it ran the full inject_into_new_state path. Just log here. The coroutine
+ * inherits CivBEAccess from the parent automatically. */
+static LONG g_thread_diag_n = 0;
 void *proxy_hksi_lua_newthread(lua_State *L) {
     void *NL = g_real_hksi_lua_newthread ? g_real_hksi_lua_newthread(L) : NULL;
-    inject_into_new_state(NL, "hksi_lua_newthread");
+    LONG dn = InterlockedIncrement(&g_thread_diag_n);
+    if (dn <= 24 && NL && log_write) {
+        char dbg[120];
+        wsprintfA(dbg, "[proxy] hksi_lua_newthread call#%ld L=%p (no inject — coroutine)", dn, NL);
+        log_write(dbg);
+    }
     return NL;
 }
 void *proxy_lua_newthread(lua_State *L) {
     void *NL = g_real_lua_newthread ? g_real_lua_newthread(L) : NULL;
-    inject_into_new_state(NL, "lua_newthread");
+    LONG dn = InterlockedIncrement(&g_thread_diag_n);
+    if (dn <= 24 && NL && log_write) {
+        char dbg[120];
+        wsprintfA(dbg, "[proxy] lua_newthread call#%ld L=%p (no inject — coroutine)", dn, NL);
+        log_write(dbg);
+    }
     return NL;
 }
 
