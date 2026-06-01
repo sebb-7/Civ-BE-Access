@@ -9,11 +9,11 @@ CivBEAccess_UnitUpgradeAccess = true
 include("CivBEAccess_Speech")
 include("CivBEAccess_HandlerStack")
 include("CivBEAccess_Keys")
+include("CivBEAccess_ScreenBase")
 
 local _POPUP_TYPE = ButtonPopupTypes and ButtonPopupTypes["BUTTONPOPUP_UNIT_UPGRADE"]
 
 local _items   = {}   -- { name, upgrade, perk } in UPGRADE mode; { name, unit } in SELECT mode
-local _cursor  = 1
 local _inUpgradeMode = false   -- true once a unit has been selected
 
 -- ── State constants exposed via injected accessors ────────────────────────────
@@ -43,8 +43,7 @@ end
 
 -- ── Build item lists ──────────────────────────────────────────────────────────
 local function _buildPerkList(unit)
-    _items  = {}
-    _cursor = 1
+    _items = {}
     if not unit then return end
     local nextLevel = unit.NextLevel or 1
     local upgrades  = unit.Upgrades and unit.Upgrades[nextLevel]
@@ -62,8 +61,7 @@ local function _buildPerkList(unit)
 end
 
 local function _buildUnitList()
-    _items  = {}
-    _cursor = 1
+    _items = {}
     local allUnits = nil
     if _acc_upgrade_all_units then
         local ok, err = pcall(function() allUnits = _acc_upgrade_all_units() end)
@@ -75,18 +73,6 @@ local function _buildUnitList()
             table.insert(_items, { name = _unitName(unit), unit = unit })
         end
     end
-end
-
-local function _announce()
-    if #_items == 0 then
-        Speech.speakInterrupt("No options available.")
-        return
-    end
-    if _cursor < 1 then _cursor = 1 end
-    if _cursor > #_items then _cursor = #_items end
-    local e   = _items[_cursor]
-    local pos = tostring(_cursor) .. " of " .. tostring(#_items)
-    Speech.speakInterrupt(pos .. ". " .. e.name)
 end
 
 -- ── Transition: select a unit → UPGRADE_UNIT mode ────────────────────────────
@@ -110,7 +96,8 @@ local function _selectUnit(entry)
         Speech.speakQueued("Upgrading " .. uname .. ". No perks available.")
     else
         Speech.speakQueued("Upgrading " .. uname .. ". " .. tostring(count) .. " perks available.")
-        _announce()
+        _screen:rebuild()
+        _screen:speakFocused()
     end
 end
 
@@ -126,76 +113,69 @@ local function _applyPerk(entry)
     end
 end
 
--- ── Handler ───────────────────────────────────────────────────────────────────
-local _handler = {
+-- ── Engine close: state-aware ─────────────────────────────────────────────────
+-- In UPGRADE mode Escape means "ignore perk", not "close popup".
+-- In SELECT / VIEW mode Escape closes the popup.
+local function _engineClose()
+    local curState = STATE_SELECT
+    if _acc_upgrade_state then
+        local ok, v = pcall(_acc_upgrade_state)
+        if ok then curState = v or STATE_SELECT end
+    end
+    if curState == STATE_UPGRADE then
+        Speech.speakQueued("Upgrade skipped.")
+        local ok, err = pcall(OnIgnorePerk)
+        if not ok then print("ACCESSIBILITY: ERROR UnitUpgrade OnIgnorePerk: " .. tostring(err)) end
+    else
+        pcall(function() UIManager:DequeuePopup(ContextPtr) end)
+    end
+end
+
+-- ── Screen instance ───────────────────────────────────────────────────────────
+local function _formatFocused(self)
+    if #_items == 0 then return "" end
+    local e = _items[self:focus()]
+    if not e then return "" end
+    return tostring(self:focus()) .. " of " .. tostring(#_items) .. ". " .. (e.name or "")
+end
+
+_screen = Screen.new({
     name             = "UnitUpgrade",
+    titleText        = "Unit upgrade",
     capturesAllInput = true,
-    passthroughKeys  = {},
-    handleKey        = function(self, nk, ctrl, shift, alt)
-        local _curState = STATE_SELECT
+    engineClose      = _engineClose,
+    buildItems       = function(self)
+        -- _items is populated externally (_buildUnitList / _buildPerkList);
+        -- rebuild() just counts the current list.
+        return #_items
+    end,
+    formatFocused = _formatFocused,
+    selectFocused = function(self)
+        local curState = STATE_SELECT
         if _acc_upgrade_state then
             local ok, v = pcall(_acc_upgrade_state)
-            if ok then _curState = v or STATE_SELECT
-            else print("ACCESSIBILITY: ERROR UnitUpgrade _acc_upgrade_state: " .. tostring(v)) end
+            if ok then curState = v or STATE_SELECT end
         end
-        local state = _curState
-
-        -- Arrow navigation (shared between SELECT and UPGRADE modes)
-        if KeyIsUp(nk) or KeyIsLeft(nk) then
-            if #_items > 0 then
-                _cursor = ((_cursor - 2) % #_items) + 1
-                _announce()
+        if curState == STATE_UPGRADE then
+            if self:focus() >= 1 and self:focus() <= #_items then
+                _applyPerk(_items[self:focus()])
             end
-            return true
-        elseif KeyIsDown(nk) or KeyIsRight(nk) then
-            if #_items > 0 then
-                _cursor = (_cursor % #_items) + 1
-                _announce()
-            end
-            return true
-        end
-
-        if state == STATE_UPGRADE then
-            if KeyIsEnter(nk) then
-                if _cursor >= 1 and _cursor <= #_items then
-                    _applyPerk(_items[_cursor])
-                end
-                return true
-            elseif KeyIsEsc(nk) then
-                Speech.speakQueued("Upgrade skipped.")
-                local ok, err = pcall(OnIgnorePerk)
-                if not ok then print("ACCESSIBILITY: ERROR UnitUpgrade OnIgnorePerk: " .. tostring(err)) end
-                return true
-            end
-
-        elseif state == STATE_SELECT then
-            if KeyIsEnter(nk) then
-                if _cursor >= 1 and _cursor <= #_items and _items[_cursor].unit then
-                    _selectUnit(_items[_cursor])
-                end
-                return true
-            elseif KeyIsEsc(nk) then
-                HandlerStack.pop("UnitUpgrade")
-                return false   -- pass through so engine Close() fires
-            end
-
-        elseif state == STATE_VIEW then
-            if KeyIsEsc(nk) then
-                HandlerStack.pop("UnitUpgrade")
-                return false   -- pass through
+        elseif curState == STATE_SELECT then
+            if self:focus() >= 1 and self:focus() <= #_items and _items[self:focus()].unit then
+                _selectUnit(_items[self:focus()])
             end
         end
-
-        return false
     end,
-}
+})
 
 -- ── Announce on popup show ────────────────────────────────────────────────────
 -- SerialEventGameMessagePopup handler fires AFTER OnPopup (because our include
 -- runs after Initialize() which is after Events.SerialEventGameMessagePopup.Add(OnPopup)).
+local _pushed = false
 local function _onUpgradePopup(popupInfo)
     if type(popupInfo) ~= "table" then return end
     if _POPUP_TYPE == nil or popupInfo.Type ~= _POPUP_TYPE then return end
+    if _pushed then return end
     local ok, err = pcall(function()
         _inUpgradeMode = false
         -- OnPopup → ShowWindow → Reset → Refresh → m_allUnits populated by now.
@@ -208,20 +188,27 @@ local function _onUpgradePopup(popupInfo)
             Speech.speakQueued("Unit upgrade. No units available.")
             return
         end
-        HandlerStack.push(_handler)
+        _screen:open()
+        _pushed = true
         -- If exactly one upgradeable unit, auto-select it.
         if count == 1 then
             _selectUnit(_items[1])
-            return
         end
-        Speech.speakQueued("Unit upgrade. " .. tostring(count) .. " units available.")
-        _announce()
     end)
     if not ok then
         print("ACCESSIBILITY: ERROR UnitUpgrade show: " .. tostring(err))
     end
 end
 Events.SerialEventGameMessagePopup.Add(_onUpgradePopup)
+
+-- Wrap OnClose/OnHide to track popup lifecycle and pop screen.
+local _origOnClose = OnClose
+function OnClose(...)
+    _screen:close()
+    _pushed = false
+    if _origOnClose then return _origOnClose(...) end
+end
+
 -- Deferred install: avoid double-call during popup init (base file calls SetInputHandler
 -- before our include; second call at load time corrupts the preprocessor list → crash).
 -- CivBEAccess_GameReady fires from LoadScreenClose after all InGame UI is initialised.
