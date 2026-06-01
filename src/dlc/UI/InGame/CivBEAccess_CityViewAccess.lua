@@ -7,6 +7,7 @@
 --   Up/Down arrow     — cycle through info panels (1-5)
 --   1-5               — jump directly to a panel
 --   Slash             — re-announce current panel
+--   S                 — enter specialist assignment mode
 --
 -- Panels:
 --   1. Summary  — name, population, HP, defense
@@ -23,10 +24,10 @@ CivBEAccess_CityViewAccess = true
 include("CivBEAccess_Speech")
 include("CivBEAccess_Keys")
 include("CivBEAccess_PluralRules")
-include("CivBEAccess_Nav")
 include("CivBEAccess_Shared")
 include("CivBEAccess_WorldMapAnnounce")
 include("CivBEAccess_HandlerStack")
+include("CivBEAccess_ScreenBase")
 TRACE_LOAD("CityView")
 
 -- Locale-aware singular/plural helper using PluralRules.
@@ -36,10 +37,6 @@ end
 
 -- ── Panel system ──────────────────────────────────────────────────────────────
 local PANEL_COUNT = 5
--- Ordered panel index array used by Nav.next() for wrap-around navigation.
-local _panelItems = {1, 2, 3, 4, 5}
-local function _alwaysNav(_) return true end
-local _panel = 1   -- current panel index (1-based)
 
 -- ── Specialist navigation ──────────────────────────────────────────────────────
 -- When focused on a specialist view, Up/Down cycle through specialist slots.
@@ -318,29 +315,25 @@ local function _buildGrowth(city)
     return (ok and msg) or "Growth info unavailable."
 end
 
--- ── Speak current panel ───────────────────────────────────────────────────────
-local function _speakPanel(announce_panel_name)
+-- ── Pure-format panel text (no Speech call) ───────────────────────────────────
+-- Returns the announcement string for the given panel index (1-5).
+-- Used by formatFocused so the base can assemble and speak the intro in one call.
+local function _formatPanelText(panelIdx)
     local c = _city()
-    local heading = announce_panel_name and ("Panel " .. tostring(_panel) .. " of " .. tostring(PANEL_COUNT) .. ": " .. PANEL_NAMES[_panel] .. ". ") or ""
+    local heading = "Panel " .. tostring(panelIdx) .. " of " .. tostring(PANEL_COUNT) .. ": " .. (PANEL_NAMES[panelIdx] or "Unknown") .. ". "
     local body = ""
-    if _panel == 1 then
+    if panelIdx == 1 then
         body = _buildSummary(c)
-    elseif _panel == 2 then
+    elseif panelIdx == 2 then
         body = _buildProduction(c)
-    elseif _panel == 3 then
+    elseif panelIdx == 3 then
         body = _buildYields(c)
-    elseif _panel == 4 then
+    elseif panelIdx == 4 then
         body = _buildAffinity()
-    elseif _panel == 5 then
+    elseif panelIdx == 5 then
         body = _buildGrowth(c)
     end
-    Speech.speakInterrupt(heading .. body)
-end
-
-local function _speakCity()
-    _panel = 1
-    _specialistMode = false
-    _speakPanel(false)
+    return heading .. body
 end
 
 -- ── Specialist mode functions ──────────────────────────────────────────────────
@@ -401,113 +394,124 @@ local function _exitSpecialistMode()
     Speech.speakInterrupt("Exited specialist mode.")
 end
 
--- ── handler table ─────────────────────────────────────────────────────────────
+-- ── Screen base instance ───────────────────────────────────────────────────────
 
-local _handler = {
+-- Forward declaration so engineClose can reference _screen.
+local _screen
+
+_screen = Screen.new({
     name             = "CityView",
+    titleText        = "City view",
     capturesAllInput = true,
+    afterHideKey     = "city",
 
-    onDeactivate = function(self)
-        -- Cleanup handled by SerialEventExitCityScreen listener.
+    -- Escape semantics (two-level):
+    --   In specialist mode  → exit sub-mode, speak current panel; city stays open.
+    --   In panel mode       → fire SerialEventExitCityScreen to close city screen.
+    engineClose = function()
+        if _specialistMode then
+            _exitSpecialistMode()
+            -- Speak the panel we landed on so the user knows where they are.
+            _screen:speakFocused()
+            return  -- city screen stays open
+        end
+        pcall(function() Events.SerialEventExitCityScreen() end)
     end,
 
-    handleKey = function(self, nk, ctrl, shift, alt)
-        -- Slash: re-announce current panel or specialist slot
-        if KeyIsSlash(nk) then
-            if _specialistMode then
-                local c = _city()
-                if c then
-                    local ann = _buildSpecialistSlotAnnouncement(c, _currentBuildingID, _currentSlotIndex)
-                    Speech.speakInterrupt(ann)
-                end
-            else
-                _speakPanel(true)
-            end
-            return true
-        end
+    buildItems = function(self)
+        _specialistMode    = false
+        _currentBuildingID = nil
+        _currentSlotIndex  = 1
+        CivBEAccess_Shared.set("acc_city_screen_visible", true)
+        return PANEL_COUNT  -- five fixed panels
+    end,
 
-        -- In specialist mode: Up/Down cycle slots, Escape exits
+    -- Returns the text for the currently focused thing.
+    -- In panel mode: formatted panel text (heading + body).
+    -- In specialist mode: specialist slot announcement.
+    formatFocused = function(self)
         if _specialistMode then
             local c = _city()
-
-            if KeyIsUp(nk) then
-                if c then _moveSpecialistUp(c, _currentBuildingID) end
-                return true
+            if c then
+                return _buildSpecialistSlotAnnouncement(c, _currentBuildingID, _currentSlotIndex)
             end
-
-            if KeyIsDown(nk) then
-                if c then _moveSpecialistDown(c, _currentBuildingID) end
-                return true
-            end
-
-            if KeyIsEsc(nk) then
-                _exitSpecialistMode()
-                _speakPanel(true)
-                return true
-            end
-
-            -- All other keys swallowed in specialist mode
-            return true
+            return "No city selected."
         end
+        return _formatPanelText(self:focus())
+    end,
 
-        -- Left arrow: previous city (exits specialist mode if active)
-        if KeyIsLeft(nk) then
-            _panel = 1
+    -- Up/Down: specialist cycling when in sub-mode; panel cycling otherwise.
+    -- NOTE: the base has already called setFocus(focus - 1) before dispatching
+    -- onUp. In specialist mode we undo that move and handle specialist navigation
+    -- instead so focus stays pinned to the panel we were on.
+    onUp = function(self)
+        if _specialistMode then
+            -- Undo the base's setFocus decrement — panel focus must not change.
+            self:setFocus(self:focus() + 1)
+            local c = _city()
+            if c then _moveSpecialistUp(c, _currentBuildingID) end
+            return
+        end
+        -- Panel mode: base already moved focus; just speak.
+        self:speakFocused()
+    end,
+
+    onDown = function(self)
+        if _specialistMode then
+            -- Undo the base's setFocus increment.
+            self:setFocus(self:focus() - 1)
+            local c = _city()
+            if c then _moveSpecialistDown(c, _currentBuildingID) end
+            return
+        end
+        self:speakFocused()
+    end,
+
+    onLeft = function(self)
+        _specialistMode = false
+        self:setFocus(1)  -- reset to Summary panel on city change
+        pcall(function() Game.DoControl(GameInfoTypes.CONTROL_PREVCITY) end)
+        -- Don't speak here: SerialEventEnterCityScreen re-fires and our listener
+        -- rebuilds and re-announces the panel for the new city.
+    end,
+
+    onRight = function(self)
+        _specialistMode = false
+        self:setFocus(1)
+        pcall(function() Game.DoControl(GameInfoTypes.CONTROL_NEXTCITY) end)
+    end,
+
+    onExtraKey = function(self, nk, ctrl, shift, alt)
+        -- Number keys 1-5 (keyboard row and numpad): jump to panel, exit specialist mode.
+        local numKey = nil
+        if nk >= 49 and nk <= 53  then numKey = nk - 48 end
+        if nk >= 97 and nk <= 101 then numKey = nk - 96 end
+        if numKey and numKey >= 1 and numKey <= PANEL_COUNT then
             _specialistMode = false
-            pcall(function() Game.DoControl(GameInfoTypes.CONTROL_PREVCITY) end)
-            -- OnEnterCityScreen fires automatically when the city changes.
+            self:setFocus(numKey)
+            self:speakFocused()
             return true
         end
 
-        -- Right arrow: next city (exits specialist mode if active)
-        if KeyIsRight(nk) then
-            _panel = 1
-            _specialistMode = false
-            pcall(function() Game.DoControl(GameInfoTypes.CONTROL_NEXTCITY) end)
-            return true
-        end
-
-        -- Up arrow (not in specialist mode): previous panel
-        if KeyIsUp(nk) then
-            local newIdx = Nav.next(_panelItems, _panel, -1, _alwaysNav)
-            if newIdx then _panel = _panelItems[newIdx] end
-            _speakPanel(true)
-            return true
-        end
-
-        -- Down arrow (not in specialist mode): next panel
-        if KeyIsDown(nk) then
-            local newIdx = Nav.next(_panelItems, _panel, 1, _alwaysNav)
-            if newIdx then _panel = _panelItems[newIdx] end
-            _speakPanel(true)
-            return true
-        end
-
-        -- 'S' key: enter specialist mode for building 1 (for demo purposes)
-        -- In a full implementation, this would cycle through buildings with specialists.
-        if nk == Keys.S then
+        -- S key: enter specialist mode for building 1.
+        if Keys and nk == Keys.S then
             local c = _city()
             if c then
                 _enterSpecialistMode(c, 1)
                 return true
             end
-            return false
         end
 
-        -- Number keys 1-5: jump directly to panel (exits specialist mode)
-        local numKey = nil
-        if nk >= 49 and nk <= 53 then numKey = nk - 48 end   -- keyboard 1-5
-        if nk >= 97 and nk <= 101 then numKey = nk - 96 end  -- numpad 1-5
-        if numKey and numKey >= 1 and numKey <= PANEL_COUNT then
-            _panel = numKey
-            _specialistMode = false
-            _speakPanel(true)
-            return true
-        end
-
-        return false  -- capturesAllInput swallows unhandled
+        return false
     end,
-}
+
+    onTeardown = function(self)
+        CivBEAccess_Shared.set("acc_city_screen_visible", false)
+        _specialistMode    = false
+        _currentBuildingID = nil
+        _currentSlotIndex  = 1
+    end,
+})
 
 -- ── Hook city screen entry and exit via events ───────────────────────────────
 -- NOTE: CityView.lua registers the original OnEnterCityScreen via
@@ -517,24 +521,16 @@ local _handler = {
 -- We must add our own listener so both the original and ours fire.
 
 local function _onEnterCityScreen()
-    CivBEAccess_Shared.set("acc_city_screen_visible", true)
-    _panel = 1
-    _specialistMode = false
-    _currentBuildingID = nil
-    _currentSlotIndex = 1
-    -- Install HandlerStack dispatch here (safe: control tree is fully built when
-    -- SerialEventEnterCityScreen fires, well after load-time initialization).
     HandlerStack.install()
-    HandlerStack.push(_handler)
-    -- Small defer so the city UI has settled before reading stats.
-    local _waited = 0
-    ContextPtr:SetUpdate(function(dt)
-        _waited = _waited + dt
-        if _waited >= 0.1 then
-            ContextPtr:ClearUpdate()
-            _speakPanel(false)
-        end
-    end)
+    if HandlerStack.active_name() == "CityView" then
+        -- Re-entry: the player cycled to a different city via Left/Right.
+        -- Rebuild items (resets specialist state, marks visible) and re-announce
+        -- the current panel for the new city.
+        _screen:rebuild()
+        _screen:speakFocused()
+        return
+    end
+    _screen:open()
 end
 
 pcall(function()
@@ -543,12 +539,12 @@ end)
 
 pcall(function()
     Events.SerialEventExitCityScreen.Add(function()
-        CivBEAccess_Shared.set("acc_city_screen_visible", false)
-        HandlerStack.pop("CityView")
-        CivBEAccess_WorldMapAnnounce.afterOverlayHide("city")
+        -- _screen:close() is idempotent (guarded by _pushed flag),
+        -- so firing after engineClose already called it is safe.
+        if HandlerStack.active_name() == "CityView" then
+            _screen:close()
+        end
     end)
 end)
 
 print("ACCESSIBILITY: CityViewAccess loaded.")
-
-
