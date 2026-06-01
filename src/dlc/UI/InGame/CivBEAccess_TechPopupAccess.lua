@@ -14,17 +14,16 @@ CivBEAccess_TechPopupAccess = true
 include("CivBEAccess_Speech")
 include("CivBEAccess_HandlerStack")
 include("CivBEAccess_Keys")
+include("CivBEAccess_ScreenBase")
 
 local _POPUP_CHOOSETECH = ButtonPopupTypes and ButtonPopupTypes["BUTTONPOPUP_CHOOSETECH"]
 local _POPUP_STEAL      = ButtonPopupTypes and ButtonPopupTypes["BUTTONPOPUP_CHOOSE_TECH_TO_STEAL"]
 
-local g_techs  = {}   -- { id, name, turns, iValue }
-local g_cursor = 1
+local g_techs = {}   -- { id, name, turns, iValue }
 
 -- ── Build the accessible tech list ───────────────────────────────────────────
 local function _buildTechList()
-    g_techs  = {}
-    g_cursor = 1
+    g_techs = {}
 
     local playerID  = Game.GetActivePlayer()
     local player    = Players[playerID]
@@ -66,79 +65,49 @@ local function _buildTechList()
     end
 end
 
--- ── Announce current tech slot ────────────────────────────────────────────────
-local function _announceTech()
-    if #g_techs == 0 then
-        Speech.speakQueued("No technologies available.")
-        return
-    end
-    local t = g_techs[g_cursor]
-    local pos  = tostring(g_cursor) .. " of " .. tostring(#g_techs)
+-- ── Format focused tech ───────────────────────────────────────────────────────
+local function _formatFocused(self)
+    if #g_techs == 0 then return "" end
+    local t = g_techs[self:focus()]
+    if not t then return "" end
+    local pos  = tostring(self:focus()) .. " of " .. tostring(#g_techs)
     local info = t.name
     if t.turns and t.turns > 0 then
         info = info .. ". " .. tostring(t.turns) .. " turns"
     end
-    Speech.speakInterrupt(pos .. ". " .. info .. ".")
+    return pos .. ". " .. info
 end
 
--- ── Select the focused tech ───────────────────────────────────────────────────
-local function _selectCurrent()
-    if #g_techs == 0 then return end
-    local t   = g_techs[g_cursor]
-    local ok, err = pcall(TechSelected, t.id, t.iValue)
-    if not ok then
-        print("ACCESSIBILITY: ERROR TechPopup TechSelected: " .. tostring(err))
-    end
+-- ── Engine close ──────────────────────────────────────────────────────────────
+local function _engineClose()
+    pcall(function() UIManager:DequeuePopup(ContextPtr) end)
 end
 
--- ── Handler ───────────────────────────────────────────────────────────────────
-local _handler = {
+-- ── Screen instance ───────────────────────────────────────────────────────────
+local _screen = Screen.new({
     name             = "TechPopup",
+    titleText        = "Choose technology",
     capturesAllInput = true,
-    passthroughEsc   = true,              -- any Escape variant reaches engine close
-    handleKey        = function(self, nk, ctrl, shift, alt)
-        -- Up / Left: previous
-        local isUp = KeyIsUp(nk)
-        local isLf = KeyIsLeft(nk)
-
-        -- Down / Right: next
-        local isDn = KeyIsDown(nk)
-        local isRt = KeyIsRight(nk)
-
-        -- Enter
-        local isEnter = KeyIsEnter(nk)
-
-        if isUp or isLf then
-            if #g_techs > 0 then
-                g_cursor = ((g_cursor - 2) % #g_techs) + 1
-                _announceTech()
-            end
-            return true
-        elseif isDn or isRt then
-            if #g_techs > 0 then
-                g_cursor = (g_cursor % #g_techs) + 1
-                _announceTech()
-            end
-            return true
-        elseif isEnter then
-            _selectCurrent()
-            HandlerStack.pop("TechPopup")
-            return true
-        end
-
-        -- Escape: pass through (passthroughKeys handles it)
-        if KeyIsEsc(nk) then
-            HandlerStack.pop("TechPopup")
-            return false
-        end
-
-        return false
+    engineClose      = _engineClose,
+    buildItems       = function(self)
+        return #g_techs
     end,
-}
+    formatFocused = _formatFocused,
+    selectFocused = function(self)
+        if #g_techs == 0 then return end
+        local t   = g_techs[self:focus()]
+        local ok, err = pcall(TechSelected, t.id, t.iValue)
+        if not ok then
+            print("ACCESSIBILITY: ERROR TechPopup TechSelected: " .. tostring(err))
+        end
+        _screen:close()
+    end,
+})
 
 -- ── Hook the same popup event to announce on show ─────────────────────────────
 -- Registers AFTER TechPopup's OnDisplay because the include runs later in the
 -- file — so by the time our handler fires, OnDisplay has fully run.
+local _pushed = false
 local function _onSerialEvent(popupInfo)
     local isChooseTech = _POPUP_CHOOSETECH ~= nil and popupInfo.Type == _POPUP_CHOOSETECH
     local isStealTech  = _POPUP_STEAL ~= nil and popupInfo.Type == _POPUP_STEAL
@@ -146,24 +115,31 @@ local function _onSerialEvent(popupInfo)
         return
     end
     if popupInfo.Data1 ~= Game.GetActivePlayer() then return end
+    if _pushed then return end
 
     local ok, err = pcall(function()
         _buildTechList()
-        local count = #g_techs
-        if count == 0 then
-            Speech.speakQueued("Choose research. No technologies available.")
-            return
+        _screen:open()
+        _pushed = true
+        -- Speak mode prefix after the base intro.
+        if isStealTech then
+            Speech.speakQueued("Steal technology mode.")
         end
-        local mode = isStealTech and "Steal technology. " or "Choose research. "
-        Speech.speakQueued(mode .. tostring(count) .. " options. Arrow keys to browse, Enter to select.")
-        _announceTech()
     end)
     if not ok then
         print("ACCESSIBILITY: ERROR TechPopup show handler: " .. tostring(err))
     end
-    HandlerStack.push(_handler)
 end
 Events.SerialEventGameMessagePopup.Add(_onSerialEvent)
+
+-- Wrap OnHide/OnClose if available to release the screen.
+local _origOnClose = OnClose
+function OnClose(...)
+    _screen:close()
+    _pushed = false
+    if _origOnClose then return _origOnClose(...) end
+end
+
 -- Deferred install: avoid double-call during popup init (base file calls SetInputHandler
 -- before our include; second call at load time corrupts the preprocessor list → crash).
 -- CivBEAccess_GameReady fires from LoadScreenClose after all InGame UI is initialised.
@@ -173,4 +149,4 @@ pcall(function()
     end)
 end)
 
-print("ACCESSIBILITY: TechPopup keyboard nav registered.")
+print("ACCESSIBILITY: TechPopup keyboard nav registered (Screen base).")
