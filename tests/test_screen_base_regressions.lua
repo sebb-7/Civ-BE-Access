@@ -58,9 +58,12 @@ do
     -- Reset speech capture
     _spoken = {}
 
-    -- Stub OnClose globally so the engine-close path is observable
+    -- Stub UIManager.DequeuePopup so the engine-close path is observable.
+    -- VirtuesPopup closes via UIManager:DequeuePopup(ContextPtr), not OnClose().
     local _closed = false
-    OnClose = function() _closed = true end
+    if UIManager == nil then UIManager = {} end
+    local _origDQP = UIManager.DequeuePopup
+    UIManager.DequeuePopup = function(self, ctx) _closed = true end
 
     -- Force the player virtue list to be empty by stubbing Game / Players minimally
     -- (the production polyfills in tests/run.lua already provide enough; we just
@@ -95,6 +98,9 @@ do
     ContextPtr.SetInputHandler = _real_SIH
     if _dispatch then _dispatch(KeyEvents.KeyDown, 108, 0) end
     expect("Escape on empty Virtues calls engine close", _closed == true)
+
+    -- Restore UIManager.DequeuePopup so this stub doesn't leak into other tests
+    UIManager.DequeuePopup = _origDQP
 end
 
 -- ── Bug 3: TechTree intro speech must not be cancelled by focused-tech speak ─

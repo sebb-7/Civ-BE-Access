@@ -16,7 +16,6 @@ local function _getPopupType()
     return ButtonPopupTypes and ButtonPopupTypes["BUTTONPOPUP_CHOOSEPOLICY"]
 end
 
-local _pushed  = false   -- guard: event may fire more than once
 local _virtues = {}   -- { id, name, isRegular }
 local _cursor  = 1
 local _pending = nil  -- virtue waiting for Enter-confirm
@@ -61,126 +60,91 @@ local function _buildVirtues()
     end
 end
 
-local function _announceVirtue()
-    if #_virtues == 0 then
-        Speech.speakInterrupt("No virtues available.")
-        return
-    end
-    local v   = _virtues[_cursor]
-    local pos = tostring(_cursor) .. " of " .. tostring(#_virtues)
-    Speech.speakInterrupt(pos .. ". " .. v.name)
+include("CivBEAccess_ScreenBase")
+
+local function _isConfirmVisible()
+    if not Controls or not Controls.ConfirmPopup then return false end
+    local ok, hidden = pcall(function() return Controls.ConfirmPopup:IsHidden() end)
+    if not ok then return false end
+    return hidden == false
 end
 
--- ── Handler ───────────────────────────────────────────────────────────────────
-local _handler = {
+-- Engine close that respects the sub-dialog. When the Confirm sub-dialog is
+-- visible, Escape should cancel only the sub-dialog. Otherwise close the popup.
+local function _engineClose()
+    if _isConfirmVisible() then
+        _pending = nil
+        pcall(HideConfirmInteraction)
+        return
+    end
+    pcall(function() UIManager:DequeuePopup(ContextPtr) end)
+end
+
+local function _formatFocused(self)
+    if #_virtues == 0 then return "" end
+    local v = _virtues[self:focus()]
+    if not v then return "" end
+    return tostring(self:focus()) .. " of " .. tostring(#_virtues) .. ". " .. (v.name or "")
+end
+
+local _screen = Screen.new({
     name             = "VirtuesPopup",
+    titleText        = "Choose virtue",
     capturesAllInput = true,
-    passthroughKeys  = { [27] = true },   -- VK_ESCAPE passes through when confirm not visible
-    handleKey        = function(self, nk, ctrl, shift, alt)
-        -- If the confirm popup is visible, Enter confirms, Escape cancels it.
-        local hidden = true
-        if Controls.ConfirmPopup then
-            local ok, v = pcall(function() return Controls.ConfirmPopup:IsHidden() end)
-            if ok then hidden = v end
-        end
-        local confirmVisible = not hidden
-        if confirmVisible then
-            if KeyIsEnter(nk) then
-                if _pending then
-                    local ok, err = pcall(function()
-                        Network.SendUpdatePolicies(_pending.id, _pending.isRegular, true)
-                        Events.AudioPlay2DSound("AS2D_INTERFACE_POLICY_CONFIRM")
-                    end)
-                    if not ok then
-                        print("ACCESSIBILITY: ERROR VirtuesPopup confirm: " .. tostring(err))
-                    end
-                    _pending = nil
-                end
-                pcall(HideConfirmInteraction)
-                return true
-            elseif KeyIsEsc(nk) then
-                _pending = nil
-                pcall(HideConfirmInteraction)
-                return true
-            end
-            return true   -- swallow other keys while confirm is up
-        end
-
-        -- Up / Left: previous
-        if KeyIsUp(nk) or KeyIsLeft(nk) then
-            if #_virtues > 0 then
-                _cursor = ((_cursor - 2) % #_virtues) + 1
-                _announceVirtue()
-            end
-            return true
-        end
-
-        -- Down / Right: next
-        if KeyIsDown(nk) or KeyIsRight(nk) then
-            if #_virtues > 0 then
-                _cursor = (_cursor % #_virtues) + 1
-                _announceVirtue()
-            end
-            return true
-        end
-
-        -- Enter: select (triggers confirm popup)
-        if KeyIsEnter(nk) then
-            if #_virtues > 0 then
-                local v = _virtues[_cursor]
-                _pending = v
-                Speech.speakInterrupt("Select " .. v.name .. ". Press Enter to confirm.")
-                if v.isRegular then
-                    local ok, err = pcall(OnVirtueClicked, v.id)
-                    if not ok then print("ACCESSIBILITY: ERROR VirtuesPopup OnVirtueClicked: " .. tostring(err)) end
-                else
-                    local ok, err = pcall(OnVirtueRootClicked, v.id)
-                    if not ok then print("ACCESSIBILITY: ERROR VirtuesPopup OnVirtueRootClicked: " .. tostring(err)) end
-                end
-            end
-            return true
-        end
-
-        -- Escape: pass through to engine close
-        if KeyIsEsc(nk) then
-            HandlerStack.pop("VirtuesPopup")
-            _pushed = false
-            return false
-        end
-
-        return false
+    engineClose      = _engineClose,
+    buildItems       = function(self)
+        _buildVirtues()   -- resets _virtues, _cursor, _pending
+        return #_virtues
     end,
-}
+    formatFocused = _formatFocused,
+    -- When the sub-dialog is visible, intercept Enter to confirm and swallow
+    -- all other keys (Escape is handled by the base's wrapped engineClose).
+    onExtraKey = function(self, nk, ctrl, shift, alt)
+        if not _isConfirmVisible() then return false end
+        if KeyIsEnter(nk) then
+            if _pending then
+                local ok, err = pcall(function()
+                    Network.SendUpdatePolicies(_pending.id, _pending.isRegular, true)
+                    Events.AudioPlay2DSound("AS2D_INTERFACE_POLICY_CONFIRM")
+                end)
+                if not ok then print("ACCESSIBILITY: ERROR VirtuesPopup confirm: " .. tostring(err)) end
+                _pending = nil
+            end
+            pcall(HideConfirmInteraction)
+            return true
+        end
+        -- Sub-dialog visible: swallow any other key (don't navigate in background)
+        return true
+    end,
+    selectFocused = function(self)
+        if #_virtues == 0 then return end
+        local v = _virtues[self:focus()]
+        _pending = v
+        Speech.speakInterrupt("Select " .. v.name .. ". Press Enter to confirm.")
+        if v.isRegular then
+            local ok, err = pcall(OnVirtueClicked, v.id)
+            if not ok then print("ACCESSIBILITY: ERROR VirtuesPopup OnVirtueClicked: " .. tostring(err)) end
+        else
+            local ok, err = pcall(OnVirtueRootClicked, v.id)
+            if not ok then print("ACCESSIBILITY: ERROR VirtuesPopup OnVirtueRootClicked: " .. tostring(err)) end
+        end
+    end,
+})
 
--- ── Announce on popup show ────────────────────────────────────────────────────
+-- ── Popup show handler ───────────────────────────────────────────────────────
+local _pushed = false
 local function _onVirtuesPopup(popupInfo)
     local pt = _getPopupType()
     if pt == nil or popupInfo.Type ~= pt then return end
-    if _pushed then return end   -- guard: event fires once but double-check
-    local ok, err = pcall(function()
-        _buildVirtues()
-        local count = #_virtues
-        if count == 0 then
-            Speech.speakQueued("Choose virtue. Nothing available.")
-            return
-        end
-        Speech.speakQueued("Choose virtue. " .. tostring(count) .. " available.")
-        _announceVirtue()
-    end)
-    if not ok then
-        print("ACCESSIBILITY: ERROR VirtuesPopup show: " .. tostring(err))
-    end
-    HandlerStack.push(_handler)
+    if _pushed then return end
+    _screen:open()
     _pushed = true
 end
 Events.SerialEventGameMessagePopup.Add(_onVirtuesPopup)
--- Deferred install: avoid double-call during popup init (base file calls SetInputHandler
--- before our include; second call at load time corrupts the preprocessor list → crash).
--- CivBEAccess_GameReady fires from LoadScreenClose after all InGame UI is initialised.
+
+-- Deferred install: avoid double-call during popup init.
 pcall(function()
-    LuaEvents.CivBEAccess_GameReady.Add(function()
-        HandlerStack.install()
-    end)
+    LuaEvents.CivBEAccess_GameReady.Add(function() HandlerStack.install() end)
 end)
 
-print("ACCESSIBILITY: VirtuesPopupAccess loaded.")
+print("ACCESSIBILITY: VirtuesPopupAccess loaded (Screen base).")
