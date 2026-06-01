@@ -97,5 +97,39 @@ do
     expect("Escape on empty Virtues calls engine close", _closed == true)
 end
 
+-- ── Bug 3: TechTree intro speech must not be cancelled by focused-tech speak ─
+do
+    HandlerStack = nil; Input = nil
+    include("CivBEAccess_HandlerStack")
+
+    _spoken = {}
+    OnClose = function() end
+
+    package.loaded["CivBEAccess_TechTreeAccess"] = nil
+    CivBEAccess_TechTreeAccess = nil
+    include("CivBEAccess_TechTreeAccess")
+    -- GameReady is what gates the push; fire it then drive show.
+    pcall(function() LuaEvents.CivBEAccess_GameReady() end)
+    if type(ShowHideHandler) == "function" then ShowHideHandler(false, false) end
+
+    -- After open, the very first speech utterance must be ONE speakInterrupt that
+    -- contains both the title and the first tech — not a queued+interrupt pair.
+    local interruptCount = 0
+    local queuedCount    = 0
+    local firstText      = nil
+    for _, s in ipairs(_spoken) do
+        if s.kind == "speak" then
+            if firstText == nil then firstText = s.text end
+            if s.interrupt then interruptCount = interruptCount + 1
+            else                  queuedCount    = queuedCount    + 1 end
+        end
+    end
+
+    expect("TechTree first utterance contains 'Technology Web'",
+           firstText ~= nil and firstText:find("Technology Web") ~= nil)
+    expect("TechTree opens with exactly one speak (no queue+interrupt race)",
+           (interruptCount + queuedCount) == 1)
+end
+
 print(string.format("\n[ScreenBase regressions] %d pass, %d fail", _pass, _fail))
 if _fail > 0 then os.exit(1) end
