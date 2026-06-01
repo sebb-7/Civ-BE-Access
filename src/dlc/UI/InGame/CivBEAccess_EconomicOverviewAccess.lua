@@ -196,11 +196,18 @@ local _screen = Screen.new({
 		self:speakFocused()
 	end,
 	selectFocused = function(self)
+		-- Enter opens the city view for the focused city. UI.SelectCity is the
+		-- same API CityBannerManager.lua uses when the user clicks a city banner —
+		-- it fires Events.SerialEventEnterCityScreen, which is what our
+		-- CivBEAccess_CityViewAccess listens for.
 		local city = _cityAtRow(self:focus())
 		if not city then return end
-		pcall(function() UI.LookAt(Map.GetPlot(city:GetX(), city:GetY()), 0) end)
-		local okN, nameStr = pcall(function() return COL_DEFS[1].fn(city) end)
-		Speech.speakInterrupt("Jumped to " .. (okN and tostring(nameStr) or "city") .. ".")
+		local ok, err = pcall(function() UI.SelectCity(city) end)
+		if not ok then
+			print("ACCESSIBILITY: ERROR EconOverview SelectCity: " .. tostring(err))
+			-- Fallback: just jump the camera.
+			pcall(function() UI.LookAt(Map.GetPlot(city:GetX(), city:GetY()), 0) end)
+		end
 	end,
 	onTeardown = function(self) g_cityIds = {} end,
 })

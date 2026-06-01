@@ -100,9 +100,14 @@ function Screen:close()
 end
 
 -- Foreground-triggered close (a different screen claimed foreground).
--- Calls engineClose so the popup visually goes away too.
+-- Calls engineClose so the popup visually goes away, AND close() so the
+-- handler stack / Foreground claim / ModalOpen accounting are released —
+-- otherwise event-driven popups (Virtues, Production, etc.) keep their
+-- handler on top of the stack after their engine popup has been dismissed,
+-- which makes the next overlay's input route to a ghost handler.
 function Screen:_forcedClose()
     pcall(self._spec.engineClose)
+    self:close()
 end
 
 -- ── public helpers for subclasses ─────────────────────────────────────────────
