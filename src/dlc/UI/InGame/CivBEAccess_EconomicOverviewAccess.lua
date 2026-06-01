@@ -15,6 +15,7 @@ include("CivBEAccess_OverlayRouting")
 include("CivBEAccess_WorldMapAnnounce")
 include("CivBEAccess_HandlerStack")
 include("CivBEAccess_Foreground")
+include("CivBEAccess_ScreenBase")
 TRACE_LOAD("EconOverview")
 
 -- Close this popup cleanly from any context. OnClose() (defined in the base
@@ -40,8 +41,6 @@ end)
 -- City userdata must not be cached: raze/found/turn updates can invalidate handles
 -- and cause native EXCEPTION_ACCESS_VIOLATION (pcall does not catch). Keep IDs only.
 local g_cityIds = {}
-local g_row     = 1
-local g_col     = 1
 
 -- ── yield helper ─────────────────────────────────────────────────────────────
 
@@ -145,21 +144,6 @@ local function _collectCityIds()
 	end
 end
 
-local function _buildCities()
-	_collectCityIds()
-	g_row = 1
-	g_col = 1
-	TRACE("EconOverview", "BUILD", "count=%d", #g_cityIds)
-end
-
-local function _syncListAndClamp()
-	_collectCityIds()
-	local n = #g_cityIds
-	if n == 0 then return end
-	if g_row > n then g_row = n end
-	if g_row < 1 then g_row = 1 end
-end
-
 local function _cityAtRow(row)
 	local p = _activePlayer()
 	if not p or row < 1 or row > #g_cityIds then return nil end
@@ -169,156 +153,70 @@ local function _cityAtRow(row)
 	return nil
 end
 
-local function _cell()
-	_syncListAndClamp()
-	local n = #g_cityIds
+-- ── Screen instance ───────────────────────────────────────────────────────────
+
+-- Grid state: row owned by Screen (focus), col owned here.
+local g_col = 1
+
+local function _formatFocused(self)
+	local n = self:itemCount()
 	if n == 0 then return "No cities." end
-	local city = _cityAtRow(g_row)
+	local row  = self:focus()
+	local city = _cityAtRow(row)
 	if not city then
 		return string.format(
 			"City no longer available, row %d of %d. Close and reopen the overview.",
-			g_row, n
-		)
+			row, n)
 	end
 	local col = COL_DEFS[g_col]
 	local ok, val = pcall(col.fn, city)
-	if not ok then
-		print("ACCESSIBILITY: ERROR EconOverview cell col=" .. g_col .. ": " .. tostring(val))
-		val = "error"
-	end
+	if not ok then val = "error" end
 	return string.format("%s, row %d of %d, column %d of %d.",
-		tostring(val), g_row, n, g_col, #COL_DEFS)
+		tostring(val), row, n, g_col, #COL_DEFS)
 end
 
-local function _speak()
-	Speech.speakInterrupt(_cell())
-	TRACE("EconOverview", "CELL", "row=%d col=%d", g_row, g_col)
-end
-
--- ── handler table ─────────────────────────────────────────────────────────────
-
-local _handler = {
-	name             = "EconOverview",
-	capturesAllInput = false,
-
-	onActivate = function(self)
-		pcall(function() LuaEvents.CivBEAccess_ModalOpen(true) end)
-		CivBEAccess_Foreground.claim("EconOverview", _engineClose)
-		local ok, err = pcall(_buildCities)
-		if not ok then
-			print("ACCESSIBILITY: ERROR EconOverview buildCities: " .. tostring(err))
-		end
-		TRACE("EconOverview", "ACTIVATE", "cities=%d", #g_cityIds)
-		if #g_cityIds > 0 then
-			-- One speakInterrupt: title + first cell combined. Two separate calls
-			-- (speakQueued then speakInterrupt) cause the queued part to be cancelled.
-			Speech.speakInterrupt("Economic overview. " .. tostring(#g_cityIds) .. " cities. " .. _cell())
-		else
-			Speech.speakInterrupt("Economic overview. No cities.")
-		end
+local _screen = Screen.new({
+	name          = "EconOverview",
+	titleText     = "Economic overview",
+	afterHideKey  = "econ_overview",
+	engineClose   = _engineClose,
+	buildItems    = function(self)
+		_collectCityIds()
+		g_col = 1
+		return #g_cityIds
 	end,
-
-	onDeactivate = function(self)
-		pcall(function() LuaEvents.CivBEAccess_ModalOpen(false) end)
-		CivBEAccess_Foreground.release("EconOverview")
-		g_cityIds = {}
-		pcall(function() CivBEAccess_WorldMapAnnounce.afterOverlayHide("econ_overview") end)
-		TRACE("EconOverview", "DEACTIVATE", "ok")
+	formatFocused = _formatFocused,
+	-- Left/Right move within columns; Up/Down (base default) move within rows.
+	onLeft = function(self)
+		g_col = ((g_col - 2) % #COL_DEFS) + 1
+		self:speakFocused()
 	end,
-
-	handleKey = function(self, nk, ctrl, shift, alt)
-		TRACE_KEY("EconOverview", nk)
-		-- Escape: pop handler (panel close is handled by game's own ShowHideHandler).
-		if KeyIsEsc(nk) then HandlerStack.pop("EconOverview"); return true end
-		-- Up: previous row
-		if KeyIsUp(nk) then
-			_syncListAndClamp()
-			local n = #g_cityIds
-			if n == 0 then return false end
-			g_row = ((g_row - 2) % n) + 1
-			_speak()
-			return true
-		end
-		-- Down: next row
-		if KeyIsDown(nk) then
-			_syncListAndClamp()
-			local n = #g_cityIds
-			if n == 0 then return false end
-			g_row = (g_row % n) + 1
-			_speak()
-			return true
-		end
-		-- Left: previous column
-		if KeyIsLeft(nk) then
-			g_col = ((g_col - 2) % #COL_DEFS) + 1
-			_speak()
-			return true
-		end
-		-- Right: next column
-		if KeyIsRight(nk) then
-			g_col = (g_col % #COL_DEFS) + 1
-			_speak()
-			return true
-		end
-		-- Slash: re-read current cell
-		if KeyIsSlash(nk) then
-			_speak()
-			return true
-		end
-		-- Enter: jump to city on world map
-		if KeyIsEnter(nk) then
-			_syncListAndClamp()
-			if #g_cityIds > 0 then
-				local city = _cityAtRow(g_row)
-				if city then
-					local ok, err = pcall(function()
-						UI.LookAt(Map.GetPlot(city:GetX(), city:GetY()), 0)
-					end)
-					if not ok then
-						print("ACCESSIBILITY: ERROR EconOverview jump: " .. tostring(err))
-					end
-					local nm = "city"
-					local okN, nameStr = pcall(function() return COL_DEFS[1].fn(city) end)
-					if okN and nameStr then nm = tostring(nameStr) end
-					Speech.speakInterrupt("Jumped to " .. nm .. ".")
-				else
-					Speech.speakInterrupt("City not found. Reopen the overview.")
-				end
-			end
-			return true
-		end
-
-		return false
+	onRight = function(self)
+		g_col = (g_col % #COL_DEFS) + 1
+		self:speakFocused()
 	end,
-}
+	selectFocused = function(self)
+		local city = _cityAtRow(self:focus())
+		if not city then return end
+		pcall(function() UI.LookAt(Map.GetPlot(city:GetX(), city:GetY()), 0) end)
+		local okN, nameStr = pcall(function() return COL_DEFS[1].fn(city) end)
+		Speech.speakInterrupt("Jumped to " .. (okN and tostring(nameStr) or "city") .. ".")
+	end,
+	onTeardown = function(self) g_cityIds = {} end,
+})
 
 -- ── show/hide ─────────────────────────────────────────────────────────────────
 
-local _pushed   = false   -- guard: ShowHideHandler fires multiple times on show
 local _origShow = ShowHideHandler
 function ShowHideHandler(bIsHide, bInitState)
 	if _origShow then
 		local ok, err = pcall(_origShow, bIsHide, bInitState)
-		if not ok then
-			print("ACCESSIBILITY: ERROR EconOverview ShowHideHandler: " .. tostring(err))
-		end
+		if not ok then print("ACCESSIBILITY: ERROR EconOverview ShowHideHandler: " .. tostring(err)) end
 	end
-	-- Re-install _dispatch after calling original SHH (defensive; prevents original from overwriting).
 	if not bInitState then HandlerStack.install() end
 	if bInitState then return end
-	-- Ignore fires during game initialization (before GameReady signal).
-	if not bIsHide then
-		if not _pushed then
-			HandlerStack.push(_handler)
-			_pushed = true
-		end
-	else
-		if _pushed then
-			HandlerStack.pop("EconOverview")
-			_pushed = false
-		end
-	end
+	if not bIsHide then _screen:open() else _screen:close() end
 end
 ContextPtr:SetShowHideHandler(ShowHideHandler)
 
-TRACE("EconOverview", "INIT", "registered")
+TRACE("EconOverview", "INIT", "registered (Screen base)")
