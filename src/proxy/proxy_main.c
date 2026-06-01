@@ -978,6 +978,86 @@ static void load_real_dll(const char *dir) {
     log_ptr("[proxy] lua_touserdata", (void *)g_real_lua_touserdata);
 }
 
+/* ── Inline JMP-rel32 hook ────────────────────────────────────────────────────
+ * Patches the first 5 bytes of `real_addr` with `JMP rel32 → hook_addr` and
+ * allocates an executable trampoline that runs the original 5 bytes then
+ * jumps to real_addr+5. Returns the trampoline (use it in place of the
+ * original function pointer) on success, NULL on failure.
+ *
+ * Why: CivBE's HavokScript calls hksi_lua_setfenv INTERNALLY (not through
+ * the export table), so our proxy.def intercept never fires for sibling
+ * VMs. Inline hooking the function in real-DLL memory is the only way to
+ * intercept those internal calls. Confirmed needed by the 2026-06-01
+ * proxy_console.log which shows `proxy_luaL_openlibs` firing once at
+ * boot and zero `inject_globals_into_env` calls afterwards.
+ *
+ * Safety: reject prologues containing rel-addressed instructions (CALL/JMP
+ * rel32 = 0xE8/0xE9, short JMP = 0xEB, Jcc short = 0x70-0x7F). Copying
+ * those to the trampoline without relocation would crash on next call.
+ * Returns NULL in that case; calling code keeps the original (no-op) path.
+ */
+static void *install_inline_hook(void *real_addr, void *hook_addr) {
+    BYTE *r = (BYTE *)real_addr;
+    BYTE saved[5];
+    DWORD old_prot;
+    BYTE *tramp;
+    INT32 rel;
+    char dbg[160];
+    int i;
+
+    if (!real_addr || !hook_addr) return NULL;
+
+    /* Snapshot the first 5 bytes. */
+    for (i = 0; i < 5; ++i) saved[i] = r[i];
+    wsprintfA(dbg,
+        "[proxy] install_inline_hook(%p -> %p): prologue %02X %02X %02X %02X %02X",
+        real_addr, hook_addr, saved[0], saved[1], saved[2], saved[3], saved[4]);
+    log_write(dbg);
+
+    /* Reject unsafe prologues. */
+    for (i = 0; i < 5; ++i) {
+        BYTE b = saved[i];
+        if (b == 0xE8 || b == 0xE9 || b == 0xEB || (b >= 0x70 && b <= 0x7F)) {
+            log_write("[proxy] install_inline_hook: relative-addressed instruction "
+                      "in prologue, aborting (no patch installed).");
+            return NULL;
+        }
+    }
+
+    /* Trampoline = 5 saved bytes + 5-byte JMP rel32 → real+5. */
+    tramp = (BYTE *)VirtualAlloc(NULL, 16, MEM_COMMIT | MEM_RESERVE,
+                                 PAGE_EXECUTE_READWRITE);
+    if (!tramp) {
+        log_write("[proxy] install_inline_hook: VirtualAlloc trampoline failed");
+        return NULL;
+    }
+    for (i = 0; i < 5; ++i) tramp[i] = saved[i];
+    tramp[5] = 0xE9;
+    rel = (INT32)((BYTE *)real_addr + 5 - (tramp + 5 + 5));
+    tramp[6] = (BYTE)(rel & 0xFF);
+    tramp[7] = (BYTE)((rel >> 8) & 0xFF);
+    tramp[8] = (BYTE)((rel >> 16) & 0xFF);
+    tramp[9] = (BYTE)((rel >> 24) & 0xFF);
+
+    /* Patch real function start: JMP rel32 → hook. */
+    if (!VirtualProtect(real_addr, 5, PAGE_EXECUTE_READWRITE, &old_prot)) {
+        log_write("[proxy] install_inline_hook: VirtualProtect RWX failed");
+        VirtualFree(tramp, 0, MEM_RELEASE);
+        return NULL;
+    }
+    r[0] = 0xE9;
+    rel = (INT32)((BYTE *)hook_addr - ((BYTE *)real_addr + 5));
+    r[1] = (BYTE)(rel & 0xFF);
+    r[2] = (BYTE)((rel >> 8) & 0xFF);
+    r[3] = (BYTE)((rel >> 16) & 0xFF);
+    r[4] = (BYTE)((rel >> 24) & 0xFF);
+    VirtualProtect(real_addr, 5, old_prot, &old_prot);
+    FlushInstructionCache(GetCurrentProcess(), real_addr, 5);
+
+    log_write("[proxy] install_inline_hook: hook installed, trampoline ready");
+    return tramp;
+}
+
 /* Proxy intercept functions — referenced by proxy_stubs.asm */
 void proxy_luaL_openlibs(lua_State *L);
 int  proxy_luaopen_base(lua_State *L);
@@ -1006,6 +1086,26 @@ BOOL WINAPI DllMain(HINSTANCE hDll, DWORD reason, LPVOID reserved) {
         log_write("[proxy] DLL_PROCESS_ATTACH");
         load_real_dll(dir);
         if (g_hReal) proxy_init_stubs();
+        /* Inline-hook hksi_lua_setfenv. CivBE's HavokScript calls it
+         * internally (bypassing the export table), so the .def-level
+         * intercept never fires for sibling Lua VMs. Patching the function
+         * prologue in real-DLL memory catches every call regardless of
+         * how the engine reaches it. The trampoline replaces our
+         * g_real_hksi_lua_setfenv pointer so proxy_hksi_lua_setfenv's
+         * fallthrough still calls the original behavior. */
+        if (g_real_hksi_lua_setfenv) {
+            void *tramp = install_inline_hook(
+                (void *)g_real_hksi_lua_setfenv,
+                (void *)proxy_hksi_lua_setfenv);
+            if (tramp) {
+                g_real_hksi_lua_setfenv = (PFN_lua_setfenv)tramp;
+                log_write("[proxy] hksi_lua_setfenv inline hook active");
+            } else {
+                log_write("[proxy] hksi_lua_setfenv inline hook NOT installed "
+                          "(unsafe prologue or alloc failure) — falling back "
+                          "to export-only intercept");
+            }
+        }
         load_tolk(dir);
         log_write("[proxy] init complete");
         log_write("[proxy] Lua.log session mirrors reset: lua_ndjson_mirror.ndjson + civbeaccess_keyboard_trace "
