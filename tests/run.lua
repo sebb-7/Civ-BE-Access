@@ -250,6 +250,10 @@ Players = setmetatable({}, {
     end
 })
 
+-- Empty iterator factory: returns an iterator that yields no elements.
+-- Used by GameInfo table-type iterators (PolicyBranchTypes, Policies, Technologies).
+local function _empty_iter() return function() return nil end end
+
 GameInfo = {
     Units     = setmetatable({}, { __index = function(_, k)
         return { Description = "TXT_KEY_UNIT_" .. tostring(k) }
@@ -260,7 +264,11 @@ GameInfo = {
     Terrains = setmetatable({}, { __index = function(_, k)
         return { Description = "TXT_KEY_TERRAIN_" .. tostring(k) }
     end }),
-    UnitPromotions = {},
+    UnitPromotions   = {},
+    -- Callable iterators used by VirtuesPopup, TechTree, etc.
+    PolicyBranchTypes = _empty_iter,
+    Policies          = _empty_iter,
+    Technologies      = _empty_iter,
 }
 
 -- Minimal Events / GameEvents stubs that record Add() calls and let tests fire them
@@ -287,15 +295,18 @@ GameEvents = {
 }
 
 LuaEvents = {
-    TechTree_OnDoneLoading = make_event(),
+    TechTree_OnDoneLoading    = make_event(),
+    CivBEAccess_GameReady     = make_event(),   -- fired by LoadScreenClose; gates ShowHideHandler
+    CivBEAccess_ModalOpen     = make_event(),   -- fired by overlay open/close; pcall-guarded in prod
 }
 
 ButtonPopupTypes = {
-    BUTTONPOPUP_TUTORIAL         = 1,
-    BUTTONPOPUP_CHOOSEPRODUCTION  = 2,
-    BUTTONPOPUP_CHOOSETECH        = 3,
+    BUTTONPOPUP_TUTORIAL             = 1,
+    BUTTONPOPUP_CHOOSEPRODUCTION     = 2,
+    BUTTONPOPUP_CHOOSETECH           = 3,
     BUTTONPOPUP_CHOOSE_TECH_TO_STEAL = 4,
-    BUTTONPOPUP_TECH_TREE        = 100,
+    BUTTONPOPUP_TECH_TREE            = 100,
+    BUTTONPOPUP_CHOOSEPOLICY         = 200,  -- Virtues / policy popup
 }
 
 GameOptionTypes = {

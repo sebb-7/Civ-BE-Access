@@ -49,5 +49,53 @@ do
     expect("Escape on EconOverview calls engine OnClose", _closedByEngine == true)
 end
 
+-- ── Bug 2: Empty Virtues popup must announce and remain audibly escapable ────
+do
+    HandlerStack = nil
+    Input        = nil
+    include("CivBEAccess_HandlerStack")
+
+    -- Reset speech capture
+    _spoken = {}
+
+    -- Stub OnClose globally so the engine-close path is observable
+    local _closed = false
+    OnClose = function() _closed = true end
+
+    -- Force the player virtue list to be empty by stubbing Game / Players minimally
+    -- (the production polyfills in tests/run.lua already provide enough; we just
+    -- need to confirm the announce-on-empty contract).
+    package.loaded["CivBEAccess_VirtuesPopupAccess"] = nil
+    CivBEAccess_VirtuesPopupAccess = nil
+    include("CivBEAccess_VirtuesPopupAccess")
+
+    -- Drive the popup-shown event with an empty virtue list (polyfill GameInfo
+    -- briefly so the build loop runs without crashing).
+    pcall(function()
+        Events.SerialEventGameMessagePopup({
+            Type = ButtonPopupTypes and ButtonPopupTypes["BUTTONPOPUP_CHOOSEPOLICY"]
+        })
+    end)
+
+    local sawEmptyAnnouncement = false
+    for _, s in ipairs(_spoken) do
+        if s.kind == "speak"
+           and s.text:find("Nothing")
+           and s.text:find("Escape") then
+            sawEmptyAnnouncement = true; break
+        end
+    end
+    expect("Empty Virtues announces 'Nothing... Escape to close'", sawEmptyAnnouncement)
+
+    -- Drive Escape and confirm engine close is called
+    local _dispatch = nil
+    local _real_SIH = ContextPtr.SetInputHandler
+    ContextPtr.SetInputHandler = function(_, fn) _dispatch = fn end
+    HandlerStack.install()
+    ContextPtr.SetInputHandler = _real_SIH
+    if _dispatch then _dispatch(KeyEvents.KeyDown, 108, 0) end
+    expect("Escape on empty Virtues calls engine close", _closed == true)
+end
+
 print(string.format("\n[ScreenBase regressions] %d pass, %d fail", _pass, _fail))
 if _fail > 0 then os.exit(1) end
