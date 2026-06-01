@@ -1013,11 +1013,65 @@ static void load_real_dll(const char *dir) {
     log_ptr("[proxy] lua_touserdata", (void *)g_real_lua_touserdata);
 }
 
+/* MSVC may emit memcpy calls for byte-copy loops even at /Od. We compile
+ * with /NODEFAULTLIB so the CRT memcpy isn't linked. Provide our own. */
+#pragma function(memcpy)
+void *memcpy(void *dst, const void *src, size_t n) {
+    unsigned char *d = (unsigned char *)dst;
+    const unsigned char *s = (const unsigned char *)src;
+    while (n--) *d++ = *s++;
+    return dst;
+}
+
+/* ── Minimal x86 instruction-length decoder ───────────────────────────────────
+ * Returns total bytes covered by complete instructions starting at p, up to
+ * at least 5 bytes (more if needed to keep instructions complete). Returns 0
+ * if any instruction can't be decoded with the patterns this decoder knows —
+ * caller MUST abort the hook in that case. The five patterns below cover
+ * every CivBE HavokScript prologue probed so far:
+ *
+ *   0x50-0x57          push reg                 (1 byte)
+ *   0x8B /r            mov reg, reg/[mem]       (2 / 3 / 6 bytes depending on ModR/M)
+ *   0x83 /digit ib     alu reg, imm8            (3 bytes — sub esp, byte etc.)
+ *   0x81 /digit id     alu reg, imm32           (6 bytes — sub esp, imm32)
+ *   0x8B 0xFF          mov edi, edi  (MS hotpatch NOP)  (2 bytes, covered by 0x8B path)
+ */
+static int decode_x86_prologue(const BYTE *p, int max_bytes) {
+    int len = 0;
+    while (len < 5 && len < max_bytes) {
+        BYTE b = p[len];
+        if (b >= 0x50 && b <= 0x57) {
+            len += 1;
+        } else if (b == 0x8B && len + 1 < max_bytes) {
+            BYTE modrm = p[len + 1];
+            BYTE mod = (BYTE)(modrm & 0xC0);
+            if (mod == 0xC0) {
+                len += 2;                         /* mov reg, reg */
+            } else if (mod == 0x40 && len + 2 < max_bytes) {
+                len += 3;                         /* mov reg, [reg+disp8] */
+            } else if (mod == 0x80 && len + 5 < max_bytes) {
+                len += 6;                         /* mov reg, [reg+disp32] */
+            } else if (mod == 0x00) {
+                len += 2;                         /* mov reg, [reg]   (no disp) */
+            } else {
+                return 0;
+            }
+        } else if (b == 0x83 && len + 2 < max_bytes) {
+            len += 3;                             /* alu r/m32, imm8 */
+        } else if (b == 0x81 && len + 5 < max_bytes) {
+            len += 6;                             /* alu r/m32, imm32 */
+        } else {
+            return 0;
+        }
+    }
+    return len >= 5 ? len : 0;
+}
+
 /* ── Inline JMP-rel32 hook ────────────────────────────────────────────────────
  * Patches the first 5 bytes of `real_addr` with `JMP rel32 → hook_addr` and
- * allocates an executable trampoline that runs the original 5 bytes then
- * jumps to real_addr+5. Returns the trampoline (use it in place of the
- * original function pointer) on success, NULL on failure.
+ * allocates an executable trampoline that runs the original N bytes (where
+ * N >= 5, sized by the prologue's instruction boundaries) then jumps to
+ * real_addr+N. Returns the trampoline on success, NULL on failure.
  *
  * Why: CivBE's HavokScript calls hksi_lua_setfenv INTERNALLY (not through
  * the export table), so our proxy.def intercept never fires for sibling
@@ -1033,48 +1087,65 @@ static void load_real_dll(const char *dir) {
  */
 static void *install_inline_hook(void *real_addr, void *hook_addr) {
     BYTE *r = (BYTE *)real_addr;
-    BYTE saved[5];
+    BYTE saved[16];
     DWORD old_prot;
     BYTE *tramp;
     INT32 rel;
-    char dbg[160];
+    char dbg[200];
     int i;
+    int saved_len;
+    int tramp_size;
 
     if (!real_addr || !hook_addr) return NULL;
 
-    /* Snapshot the first 5 bytes. */
-    for (i = 0; i < 5; ++i) saved[i] = r[i];
+    /* Snapshot enough bytes to decode 5+ bytes of complete instructions. */
+    for (i = 0; i < 16; ++i) saved[i] = r[i];
+    saved_len = decode_x86_prologue(saved, 16);
     wsprintfA(dbg,
-        "[proxy] install_inline_hook(%p -> %p): prologue %02X %02X %02X %02X %02X",
-        real_addr, hook_addr, saved[0], saved[1], saved[2], saved[3], saved[4]);
+        "[proxy] install_inline_hook(%p -> %p): prologue %02X %02X %02X %02X %02X "
+        "%02X %02X %02X savedLen=%d",
+        real_addr, hook_addr, saved[0], saved[1], saved[2], saved[3], saved[4],
+        saved[5], saved[6], saved[7], saved_len);
     log_write(dbg);
 
-    /* Reject unsafe prologues. */
-    for (i = 0; i < 5; ++i) {
+    if (saved_len < 5) {
+        log_write("[proxy] install_inline_hook: prologue undecodable, aborting "
+                  "(no patch installed). Game runs unhooked.");
+        return NULL;
+    }
+
+    /* Reject prologues containing relative-addressed instructions among the
+     * bytes we are about to relocate to the trampoline. JMP/CALL rel32 and
+     * Jcc short would need offset relocation that this minimal decoder does
+     * not implement. */
+    for (i = 0; i < saved_len; ++i) {
         BYTE b = saved[i];
         if (b == 0xE8 || b == 0xE9 || b == 0xEB || (b >= 0x70 && b <= 0x7F)) {
             log_write("[proxy] install_inline_hook: relative-addressed instruction "
-                      "in prologue, aborting (no patch installed).");
+                      "in saved bytes, aborting.");
             return NULL;
         }
     }
 
-    /* Trampoline = 5 saved bytes + 5-byte JMP rel32 → real+5. */
-    tramp = (BYTE *)VirtualAlloc(NULL, 16, MEM_COMMIT | MEM_RESERVE,
+    /* Trampoline = saved_len bytes + 5-byte JMP rel32 → real+saved_len. */
+    tramp_size = saved_len + 5;
+    tramp = (BYTE *)VirtualAlloc(NULL, tramp_size + 16, MEM_COMMIT | MEM_RESERVE,
                                  PAGE_EXECUTE_READWRITE);
     if (!tramp) {
         log_write("[proxy] install_inline_hook: VirtualAlloc trampoline failed");
         return NULL;
     }
-    for (i = 0; i < 5; ++i) tramp[i] = saved[i];
-    tramp[5] = 0xE9;
-    rel = (INT32)((BYTE *)real_addr + 5 - (tramp + 5 + 5));
-    tramp[6] = (BYTE)(rel & 0xFF);
-    tramp[7] = (BYTE)((rel >> 8) & 0xFF);
-    tramp[8] = (BYTE)((rel >> 16) & 0xFF);
-    tramp[9] = (BYTE)((rel >> 24) & 0xFF);
+    for (i = 0; i < saved_len; ++i) tramp[i] = saved[i];
+    tramp[saved_len] = 0xE9;
+    rel = (INT32)((BYTE *)real_addr + saved_len - (tramp + saved_len + 5));
+    tramp[saved_len + 1] = (BYTE)(rel & 0xFF);
+    tramp[saved_len + 2] = (BYTE)((rel >> 8) & 0xFF);
+    tramp[saved_len + 3] = (BYTE)((rel >> 16) & 0xFF);
+    tramp[saved_len + 4] = (BYTE)((rel >> 24) & 0xFF);
 
-    /* Patch real function start: JMP rel32 → hook. */
+    /* Patch real function start: JMP rel32 → hook. Only 5 bytes need to
+     * change. Any saved bytes beyond byte 5 stay in place; they will not be
+     * reached because byte 0 is now a JMP to the hook. */
     if (!VirtualProtect(real_addr, 5, PAGE_EXECUTE_READWRITE, &old_prot)) {
         log_write("[proxy] install_inline_hook: VirtualProtect RWX failed");
         VirtualFree(tramp, 0, MEM_RELEASE);
@@ -1089,7 +1160,9 @@ static void *install_inline_hook(void *real_addr, void *hook_addr) {
     VirtualProtect(real_addr, 5, old_prot, &old_prot);
     FlushInstructionCache(GetCurrentProcess(), real_addr, 5);
 
-    log_write("[proxy] install_inline_hook: hook installed, trampoline ready");
+    wsprintfA(dbg, "[proxy] install_inline_hook: hook installed, trampoline %p "
+              "(saved %d bytes)", tramp, saved_len);
+    log_write(dbg);
     return tramp;
 }
 
