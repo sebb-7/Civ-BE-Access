@@ -10,6 +10,7 @@ All notable changes to CivBE-Access are documented here.
 
 ### Bug fixes:
 - **Quest log now closes reliably on Escape; Up/Down navigates quests.**
+- **Covert operations panel closes on Escape; Up/Down cycles agents.**
 - **Move-to and other unit-target modes now respond to arrow keys (with Shift for the diagonal hex directions).** They were dead — the old keymap only accepted Windows VK codes for Q/E/A/D/Z/C plus numpad keys, neither of which match the actual CivBE-internal codes for this keymap.
 - **The map cursor now moves by arrow keys on the bare world map as well,** for the same reason.
 - **Escape now closes the city view.** In specialist mode, the first Escape exits specialist mode; a second Escape closes the city view.
