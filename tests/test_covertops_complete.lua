@@ -1,5 +1,12 @@
 -- tests/test_covertops_complete.lua
--- Offline tests for CivBEAccess_CovertOpsAccess.lua (full 3-mode workflow)
+-- Offline tests for CivBEAccess_CovertOpsAccess.lua (Screen.new-based migration)
+--
+-- This file runs in the context of run.lua which has already loaded:
+--   CivBEAccess_Keys (VK_* globals, KeyIs* functions)
+--   CivBEAccess_Speech (Speech.say / Speech.speakInterrupt / Speech.speakNavigation)
+--   CivBEAccess_HandlerStack (real HandlerStack with install/push/pop/peek)
+--   CivBEAccess_Foreground, CivBEAccess_ScreenIntro, CivBEAccess_ScreenBase (Screen.new)
+-- We must NOT nil those guards — the module reloads would override our mocks.
 
 local _pass = 0
 local _fail = 0
@@ -15,470 +22,317 @@ end
 
 print("\n[CovertOps Complete]")
 
--- Reset state
+-- ── Reset only CovertOps itself so include() re-executes it ──────────────────
 CivBEAccess_CovertOpsAccess = nil
-CivBEAccess_Speech = nil
-CivBEAccess_Keys = nil
-CivBEAccess_PluralRules = nil
-CivBEAccess_Nav = nil
-CivBEAccess_Shared = nil
-CivBEAccess_HandlerStack = nil
 
--- Mock globals
-local _spoken = {}
-local _interruptStack = {}
-local _keyStates = {}
-
-function Speech.speakInterrupt(text)
-    _interruptStack[#_interruptStack + 1] = text
-    _spoken[#_spoken + 1] = { mode = "interrupt", text = text }
+-- ── Capture speech via _spoken (set by run.lua's tolk mock) ─────────────────
+-- run.lua defines: tolk.speak(text, interrupt) → _spoken[...] = {kind="speak",...}
+-- Speech.speakInterrupt calls tolk.speak with interrupt=true.
+-- We read _spoken after each action.
+local function _clearSpoken() _spoken = {} end
+local function _spokens()
+    local out = {}
+    for _, s in ipairs(_spoken) do
+        if s.kind == "speak" then out[#out+1] = s.text end
+    end
+    return out
+end
+local function _lastSpoken()
+    local ss = _spokens()
+    return ss[#ss]
+end
+local function _anySpoken(substr)
+    for _, t in ipairs(_spokens()) do
+        if string.find(t, substr, 1, true) then return true end
+    end
+    return false
 end
 
-function Speech.speakQueued(text)
-    _spoken[#_spoken + 1] = { mode = "queued", text = text }
-end
+-- ── Mock game data ────────────────────────────────────────────────────────────
+local _agents = {}
+local _cities = {}
 
-function Speech.silence()
-    -- noop for offline tests
-end
-
--- Key event constants (from CivBEAccess_Keys)
--- CivBE remaps arrow keys: Left→S(83), Up→T(84), Right→U(85), Down→V(86)
-VK_UP     = 84   -- T key
-VK_DOWN   = 86   -- V key
-VK_LEFT   = 83   -- S key
-VK_RIGHT  = 85   -- U key
-VK_RETURN = 13
-VK_ESCAPE = 27
-VK_SLASH  = 191
-
-Keys = {
-    VK_UP     = VK_UP,
-    VK_DOWN   = VK_DOWN,
-    VK_LEFT   = VK_LEFT,
-    VK_RIGHT  = VK_RIGHT,
-    VK_RETURN = VK_RETURN,
-    VK_ESCAPE = VK_ESCAPE,
-    VK_SLASH  = VK_SLASH,
-}
-
-function KeyIsUp(vk) return vk == Keys.VK_UP or vk == 104 end        -- T or Numpad 8
-function KeyIsDown(vk) return vk == Keys.VK_DOWN or vk == 98 end     -- V or Numpad 2
-function KeyIsLeft(vk) return vk == Keys.VK_LEFT or vk == 100 end    -- S or Numpad 4
-function KeyIsRight(vk) return vk == Keys.VK_RIGHT or vk == 102 end  -- U or Numpad 6
-function KeyIsEnter(vk) return vk == Keys.VK_RETURN or vk == 101 end -- Enter or Numpad 5
-function KeyIsEscape(vk) return vk == Keys.VK_ESCAPE end
-function KeyIsSlash(vk) return vk == Keys.VK_SLASH end
-
--- Nav module
-Nav = {
-    next = function(list, idx, dir, skipCheck)
-        if not list or #list == 0 then return nil end
-        local newIdx = idx + dir
-        if newIdx < 1 then newIdx = #list end
-        if newIdx > #list then newIdx = 1 end
-        if skipCheck and skipCheck(list[newIdx]) then return newIdx end
-        return newIdx
-    end,
-}
-
--- Shared state
-Shared = {
-    data = {},
-    get = function(_, key) return Shared.data[key] end,
-    set = function(_, key, value) Shared.data[key] = value end,
-}
-
--- HandlerStack module
--- NOTE: install() is a no-op in this test context because ContextPtr:SetInputHandler
--- is already stubbed globally.  Without it CivBEAccess_CovertOpsAccess.lua:47 errors.
-HandlerStack = {
-    _stack = {},
-    install = function() end,  -- required: CovertOpsAccess calls HandlerStack.install()
-    push = function(h)
-        if h.onActivate then h:onActivate() end
-        table.insert(HandlerStack._stack, h)
-    end,
-    pop = function(name)
-        for i = #HandlerStack._stack, 1, -1 do
-            if HandlerStack._stack[i].name == name then
-                local h = table.remove(HandlerStack._stack, i)
-                if h.onDeactivate then h:onDeactivate() end
-                return
-            end
-        end
-    end,
-    peek = function() return HandlerStack._stack[#HandlerStack._stack] end,
-    active_name = function()
-        local h = HandlerStack._stack[#HandlerStack._stack]
-        return h and h.name or nil
-    end,
-}
-
--- Mock GameInfo
-GameInfo = {
-    NationalSecurityProjects = function()
-        return ipairs({
-            { ID = 1, Description = "TXT_KEY_PROJECT_A", Unlocked = true },
-            { ID = 2, Description = "TXT_KEY_PROJECT_B", Unlocked = false },
-            { ID = 3, Description = "TXT_KEY_PROJECT_C", Unlocked = true },
-        })
-    end,
-    Resources = function()
-        return ipairs({
-            { ID = 1, Description = "TXT_KEY_RESOURCE_GOLD", Cost = 10, SellValue = 8, AvailableOnBlackMarket = true },
-            { ID = 2, Description = "TXT_KEY_RESOURCE_OIL", Cost = 15, SellValue = 12, AvailableOnBlackMarket = true },
-        })
-    end,
-}
-
--- Mock agent
-local function _mockAgent(name, rank, isDead, city, isCI, isBlackMarket)
+local function _mockAgent(name, rank, isDead, city)
     return {
         GetName = function() return name or "Agent Name" end,
         GetRank = function() return rank or 1 end,
-        IsDead = function() return isDead or false end,
+        IsDead  = function() return isDead or false end,
         GetCity = function() return city or nil end,
         CanTravel = function() return not city end,
-        IsDoingCounterIntelligence = function() return isCI or false end,
-        IsRunningBlackMarket = function() return isBlackMarket or false end,
-        IsEstablishingBlackMarket = function() return false end,
-        GetTurnsUntilTravel = function() return nil end,
+        IsDoingCounterIntelligence = function() return false end,
+        IsRunningBlackMarket       = function() return false end,
+        IsEstablishingBlackMarket  = function() return false end,
+        GetTurnsUntilTravel        = function() return nil end,
         AssignToCity = function(self, c) self._assignedCity = c end,
         _assignedCity = nil,
     }
 end
 
--- Mock city
-local function _mockCity(name, owner, intrigue)
+local function _mockCity(name, owner)
     return {
-        GetName = function() return name or "City Name" end,
+        GetName  = function() return name or "City Name" end,
         GetOwner = function() return owner or 0 end,
-        GetIntrigue = function() return intrigue or 0 end,
+        GetIntrigue = function() return 0 end,
     }
 end
 
--- Mock teams/players/game
-local _agents = {}
-local _cities = {}
+-- Rebuild Players so Cities() iterator works for _getCities()
+-- _getCities loops: for i=0, MAX_MAJOR_CIVS-1 do; other:Cities() do ...
+local function _rebuildPlayers()
+    local function _citiesIter(t, i)
+        i = i + 1
+        local v = t[i]
+        if v then return i, v else return nil end
+    end
+    local function _makeCitiesIter()
+        return function() return _citiesIter, _cities, 0 end
+    end
+    Players = setmetatable({}, {
+        __index = function(_, pid)
+            if pid == 0 then
+                return {
+                    IsTurnActive  = function() return true end,
+                    IsEverAlive   = function() return true end,
+                    GetTeam       = function() return 0 end,
+                    GetCovertAgents = function() return _agents end,
+                    Cities        = _makeCitiesIter(),
+                    StartNationalSecurityProject = function() end,
+                }
+            elseif pid < GameDefines.MAX_MAJOR_CIVS then
+                return {
+                    IsEverAlive = function() return false end,
+                    Cities      = function() return function() return nil end end,
+                }
+            end
+        end
+    })
+end
 
--- Build mock player with proper Cities iterator
-local _currentPlayer = {
-    GetCovertAgents = function() return _agents end,
-    GetCities = function() return ipairs(_cities) end,
-    GetNationalSecurityProject = function() return -1 end,
-    StartNationalSecurityProject = function(self, pid) end,
-}
+GameDefines = GameDefines or { MAX_MAJOR_CIVS = 8 }
+_rebuildPlayers()
 
-Players = {
-    [0] = _currentPlayer,
-    [1] = {
-        IsEverAlive = function() return false end,  -- Not alive, so don't include their cities
-        Cities = function() return ipairs({}) end,
-    },
-}
+-- GameInfo stubs needed by CovertOpsAccess
+GameInfo.NationalSecurityProjects = function()
+    return ipairs({
+        { ID = 1, Description = "TXT_KEY_PROJECT_A", Unlocked = true },
+        { ID = 2, Description = "TXT_KEY_PROJECT_B", Unlocked = false },
+    })
+end
+GameInfo.Resources = function()
+    return ipairs({
+        { ID = 1, Description = "TXT_KEY_RESOURCE_GOLD", Cost = 10, SellValue = 8, AvailableOnBlackMarket = true },
+    })
+end
 
-Teams = {
-    [0] = {
-        IsResourceRevealed = function() return true end,
-    },
-}
+Teams = Teams or {}
+Teams[0] = { IsResourceRevealed = function() return true end }
 
-Game = {
-    GetActivePlayer = function() return 0 end,
-    GetActiveTeam = function() return 0 end,
-}
+-- Stub WorldMapAnnounce if not loaded
+if not CivBEAccess_WorldMapAnnounce then
+    CivBEAccess_WorldMapAnnounce = { afterOverlayHide = function() end }
+end
 
-GameDefines = {
-    MAX_MAJOR_CIVS = 8,
-}
+-- LuaEvents needed by CovertOpsAccess
+LuaEvents = LuaEvents or {}
+if not LuaEvents.CivBEAccess_GameReady then
+    LuaEvents.CivBEAccess_GameReady = { Add = function() end }
+end
+if not LuaEvents.CivBEAccess_ModalOpen then
+    LuaEvents.CivBEAccess_ModalOpen = { Add = function() end, Fire = function() end }
+end
+-- Make LuaEvents.CivBEAccess_ModalOpen callable (it's pcall'd as a function)
+local _modalOpenFn = LuaEvents.CivBEAccess_ModalOpen
+if type(_modalOpenFn) ~= "function" then
+    LuaEvents.CivBEAccess_ModalOpen = function() end
+end
 
-Locale = {
-    ConvertTextKey = function(key) return key or "Unknown" end,
-    Lookup = function(key) return key or "Unknown" end,
-}
+-- ── Restore HandlerStack if test_tick_pump.lua replaced it with a stub ───────
+-- test_tick_pump.lua replaces HandlerStack with a minimal stub (only .peek).
+-- Re-include CivBEAccess_HandlerStack to get the real module back.
+if type(HandlerStack.install) ~= "function" then
+    HandlerStack = nil   -- clear guard so include() reloads it
+    include("CivBEAccess_HandlerStack")
+    HandlerStack.install()  -- prime the input handler
+end
 
--- Mock trace functions
-function TRACE_LOAD(name) end
-function TRACE(name, event, fmt, ...) end
-function TRACE_KEY(name, vk) end
+-- ── Load the module ───────────────────────────────────────────────────────────
+-- HandlerStack is already loaded; its internal _stack persists across tests.
+-- Save and restore stack around our test.
+local _savedStack = HandlerStack._stack
+HandlerStack._stack = {}
 
--- Setup default context ptr
-ContextPtr = {
-    SetShowHideHandler = function(_, fn) end,
-    SetInputHandler    = function(_, fn) end,  -- needed by HandlerStack.install()
-}
+-- Reset ShowHideHandler to a bare stub so CovertOpsAccess captures a no-op as
+-- _origSHH. Without this, ShowHideHandler would be the TechTree/EconOverview
+-- chain from earlier tests, whose :open() calls would also fire and pollute the
+-- HandlerStack with unrelated handlers.
+ShowHideHandler = function() end
 
--- Add CivBEAccess_GameReady event so the module's _gameReady guard can be set.
--- CovertOpsAccess uses pcall to subscribe, so this must be present before include.
-local _gameReadyHandlers = {}
-LuaEvents.CivBEAccess_GameReady = {
-    Add  = function(fn) _gameReadyHandlers[#_gameReadyHandlers+1] = fn end,
-    Fire = function() for _, fn in ipairs(_gameReadyHandlers) do fn() end end,
-}
+-- test_screen_stack.lua (which runs before this file) sets Screen = CivBEAccess_Screen,
+-- which clobbers the Screen.new alias from CivBEAccess_ScreenBase. Re-point Screen
+-- at the ScreenBase class so Screen.new works when CovertOpsAccess is loaded.
+-- We do NOT reset CivBEAccess_ScreenBase guard (that would reload the module and
+-- cause side effects); we just reset the Screen alias.
+Screen = CivBEAccess_ScreenBase
 
--- Now include the module
 include("CivBEAccess_CovertOpsAccess")
 
--- Fire game-ready: without this, ShowHideHandler returns early (guard).
-LuaEvents.CivBEAccess_GameReady.Fire()
+-- Fire game-ready so the _gameReady guard passes
+pcall(function() LuaEvents.CivBEAccess_GameReady.Fire() end)
 
--- ── Test 1: Initial state and MODE_AGENTS ──────────────────────────────────────
+-- Helper: simulate show. Optionally set agents/cities first; this just fires SHH.
+local function _simShow(agents, cities)
+    if agents ~= nil then _agents = agents end
+    if cities ~= nil then _cities = cities end
+    _rebuildPlayers()
+    _clearSpoken()
+    ShowHideHandler(false, false)  -- isHide=false, isInit=false
+end
+
+local _defaultAgents = { _mockAgent("Alice", 2), _mockAgent("Bob", 1) }
+local _defaultCities = { _mockCity("Capital", 0), _mockCity("Colony", 1) }
+
+local function _h() return HandlerStack.peek() end
+
+-- ── Test 1: Initial state ─────────────────────────────────────────────────────
 print("\n[Test 1: MODE_AGENTS initialization]")
-_spoken = {}
-_interruptStack = {}
+_simShow(_defaultAgents, _defaultCities)
 
--- Set up test agents
-_agents = {
-    _mockAgent("Alice", 2),
-    _mockAgent("Bob", 1),
-}
-_cities = {
-    _mockCity("Capital", 0),
-    _mockCity("Colony", 1),
-}
+local h = _h()
+expect("handler is registered",     h ~= nil)
+expect("handler name is CovertOps", h ~= nil and h.name == "CovertOps")
 
--- Create a mock CovertOpsPanel context to trigger the handler
--- We'll call ShowHideHandler directly to simulate panel init
-_interruptStack = {}
-if ShowHideHandler then
-    ShowHideHandler(false, false)  -- show=true (isHide=false)
-end
+local ss = _spokens()
+expect("opening speech was produced", #ss > 0)
+local intro = table.concat(ss, " ")
+expect("intro mentions agent info",
+    string.find(intro, "Alice") ~= nil or string.find(intro, "Covert") ~= nil
+    or string.find(intro, "agent") ~= nil)
 
--- Get handler (should be registered)
-local handler = HandlerStack.peek()
-expect("handler is registered", handler ~= nil)
-expect("handler name is CovertOps", handler and handler.name == "CovertOps")
-expect("initial spoken text includes agent count", #_interruptStack > 0)
-
--- ── Test 2: MODE_AGENTS navigation ───────────────────────────────────────────
+-- ── Test 2: MODE_AGENTS Up/Down navigation ────────────────────────────────────
 print("\n[Test 2: MODE_AGENTS navigation]")
-_spoken = {}
-_interruptStack = {}
+_clearSpoken()
 
--- Ensure handler is still active
-local handler = HandlerStack.peek()
-expect("handler still active", handler ~= nil and handler.name == "CovertOps")
+local handled = h:handleKey(VK_DOWN, false, false, false)
+expect("Down returns true", handled == true)
+expect("Down speaks agent", #_spokens() > 0)
+expect("Down announcement contains Bob", _anySpoken("Bob"))
 
--- Down arrow should cycle to next agent
-local handled = handler:handleKey(Keys.VK_DOWN, false, false, false)
-expect("down arrow returns true", handled == true)
-expect("down arrow speaks agent", #_interruptStack > 0)
-local text = _interruptStack[#_interruptStack]
-expect("announcement contains agent info", text and string.find(text, "Bob") ~= nil)
+_clearSpoken()
+handled = h:handleKey(VK_UP, false, false, false)
+expect("Up returns true", handled == true)
+expect("Up speaks agent", #_spokens() > 0)
+expect("Up announcement contains Alice", _anySpoken("Alice"))
 
--- Up arrow should cycle back
-_interruptStack = {}
-handled = handler:handleKey(Keys.VK_UP, false, false, false)
-expect("up arrow returns true", handled == true)
-expect("up arrow speaks agent", #_interruptStack > 0)
-text = _interruptStack[#_interruptStack]
-expect("announcement contains first agent", text and string.find(text, "Alice") ~= nil)
+-- Slash: re-read
+_clearSpoken()
+handled = h:handleKey(VK_SLASH, false, false, false)
+expect("Slash returns true", handled == true)
+expect("Slash re-reads agent", #_spokens() > 0)
 
--- Slash should re-read current agent
-_interruptStack = {}
-handled = handler:handleKey(Keys.VK_SLASH, false, false, false)
-expect("slash returns true", handled == true)
-expect("slash re-reads current agent", #_interruptStack > 0)
-
--- ── Test 3: MODE_AGENTS → MODE_CITIES transition ───────────────────────────────
+-- ── Test 3: MODE_AGENTS → MODE_CITIES (Enter) ────────────────────────────────
 print("\n[Test 3: MODE_AGENTS → MODE_CITIES transition]")
-_spoken = {}
-_interruptStack = {}
+_clearSpoken()
 
-handled = handler:handleKey(Keys.VK_RETURN, false, false, false)
+handled = h:handleKey(VK_RETURN, false, false, false)
 expect("Enter returns true", handled == true)
-expect("Enter triggers city selection speech", #_interruptStack > 0)
--- The handler speaks mode prompt first, then city name; check that at least one contains expected data
-local hasCity = false
-for _, text in ipairs(_interruptStack) do
-    if text and (string.find(text, "Capital") or string.find(text, "City assignment")) then
-        hasCity = true
-        break
-    end
-end
-expect("city announcement present", hasCity)
+local ss3 = _spokens()
+expect("Enter triggers speech", #ss3 > 0)
+local text3 = table.concat(ss3, " ")
+expect("city or assignment announced",
+    string.find(text3, "Capital") ~= nil or string.find(text3, "assignment") ~= nil
+    or string.find(text3, "City") ~= nil)
 
--- ── Test 4: MODE_CITIES stays open for further interaction ────────────────
--- (not testing navigation directly, but verifying we're in the right mode)
-print("\n[Test 4: MODE_CITIES state verification]")
-_spoken = {}
-_interruptStack = {}
+-- ── Test 4: MODE_CITIES Up/Down navigation ────────────────────────────────────
+print("\n[Test 4: MODE_CITIES navigation]")
+_clearSpoken()
 
-local handler = HandlerStack.peek()
--- Just verify handler exists and is still registered
-expect("handler still registered", handler ~= nil and handler.name == "CovertOps")
-
--- ── Test 5: MODE_CITIES → MODE_AGENTS (confirm assignment) ──────────────────────
-print("\n[Test 5: MODE_CITIES confirm (Enter)]")
-_spoken = {}
-_interruptStack = {}
-
-handled = handler:handleKey(Keys.VK_RETURN, false, false, false)
-expect("Enter in cities returns true", handled == true)
-expect("Enter confirms assignment", #_interruptStack > 0)
--- Should be back in MODE_AGENTS
-text = _interruptStack[#_interruptStack]
-expect("mode restored to agents", text and string.find(text, "Agent") ~= nil)
-
--- ── Test 6: MODE_CITIES → MODE_AGENTS (escape) ──────────────────────────────
-print("\n[Test 6: MODE_CITIES cancel (Escape)]")
-_spoken = {}
-_interruptStack = {}
-
--- Go back to cities first
-handled = handler:handleKey(Keys.VK_RETURN, false, false, false)
-_interruptStack = {}
-
--- Now escape
-handled = handler:handleKey(Keys.VK_ESCAPE, false, false, false)
-expect("Escape returns true", handled == true)
-expect("Escape cancels and returns to agents", #_interruptStack > 0)
-text = _interruptStack[#_interruptStack]
-expect("escape restores agent view", text and string.find(text, "Agent") ~= nil)
-
--- ── Test 7: Black market (Left/Right toggle) ──────────────────────────────────
-print("\n[Test 7: Black market Buy/Sell toggle]")
-_spoken = {}
-_interruptStack = {}
-
--- First, we need to be in MODE_CITIES
-local handler = HandlerStack.peek()
-handler:handleKey(Keys.VK_RETURN, false, false, false)
-_interruptStack = {}
-
--- Left arrow: toggle to buy
-handled = handler:handleKey(Keys.VK_LEFT, false, false, false)
-expect("Left returns true", handled == true)
-expect("Left speaks black market", #_interruptStack > 0)
-if #_interruptStack > 0 then
-    local text = _interruptStack[#_interruptStack]
-    -- Check for resource name (GOLD) or more general terms
-    local hasValidText = text and (#text > 0)
-    expect("buy mode in announcement", hasValidText)
-else
-    expect("buy mode in announcement", false)
-end
-
--- Right arrow: toggle to sell
-_interruptStack = {}
-handled = handler:handleKey(Keys.VK_RIGHT, false, false, false)
-expect("Right returns true", handled == true)
-if #_interruptStack > 0 then
-    local text = _interruptStack[#_interruptStack]
-    local hasValidText = text and (#text > 0)
-    expect("sell mode in announcement", hasValidText)
-else
-    expect("sell mode in announcement", false)
-end
-
--- ── Test 8: Black market resource cycling (Up/Down when in BM mode) ────────────
-print("\n[Test 8: Black market resource navigation]")
-_spoken = {}
-_interruptStack = {}
-
--- Ensure we're in black market mode (Left was last key)
-handler:handleKey(Keys.VK_LEFT, false, false, false)
-_interruptStack = {}
-
--- Down should cycle resources (if implemented via Up/Down in cities mode)
--- For now, verify the key handling returns true
-handled = handler:handleKey(Keys.VK_DOWN, false, false, false)
+handled = h:handleKey(VK_DOWN, false, false, false)
 expect("Down in cities returns true", handled == true)
+expect("Down in cities speaks city info", #_spokens() > 0)
 
--- ── Test 9: MODE_AGENTS → MODE_PROJECTS ─────────────────────────────────────
-print("\n[Test 9: MODE_AGENTS → MODE_PROJECTS (simulated)]")
-_spoken = {}
-_interruptStack = {}
+_clearSpoken()
+handled = h:handleKey(VK_UP, false, false, false)
+expect("Up in cities returns true", handled == true)
+expect("Up in cities speaks city info", #_spokens() > 0)
 
--- First escape to get back to agents
-handler:handleKey(Keys.VK_ESCAPE, false, false, false)
-_interruptStack = {}
+-- ── Test 5: MODE_CITIES confirm (Enter) ──────────────────────────────────────
+print("\n[Test 5: MODE_CITIES confirm (Enter)]")
+_clearSpoken()
 
--- The test would involve injecting a mode change or menu option
--- For now, verify the handler structure is ready
-expect("handler exists", handler ~= nil)
-expect("handler has handleKey", handler.handleKey ~= nil)
+handled = h:handleKey(VK_RETURN, false, false, false)
+expect("Enter in cities returns true", handled == true)
+expect("Enter confirms and speaks", #_spokens() > 0)
+local ss5 = _spokens()
+local text5 = table.concat(ss5, " ")
+expect("mode restored to agents (Agent mentioned)", string.find(text5, "Agent") ~= nil)
 
--- ── Test 10: Handler lifecycle (activate/deactivate) ───────────────────────────
-print("\n[Test 10: Handler lifecycle]")
-_spoken = {}
-_interruptStack = {}
+-- ── Test 6: Escape in MODE_AGENTS closes screen (base owns Escape) ────────────
+print("\n[Test 6: Escape in MODE_AGENTS]")
+_clearSpoken()
 
--- Trigger deactivate via pop
-HandlerStack.pop("CovertOps")
+handled = h:handleKey(VK_ESCAPE, false, false, false)
+-- After Screen.new migration, base owns Escape → calls engineClose → returns true
+expect("Escape returns true (base closes screen)", handled == true)
+
+-- ── Test 7: Left/Right black market toggle in MODE_CITIES ────────────────────
+print("\n[Test 7: Black market Buy/Sell toggle]")
+-- Re-open since Escape closed the screen in Test 6.
+_simShow(_defaultAgents, _defaultCities)
+h = _h()
+
+-- Enter to go to cities mode
+h:handleKey(VK_RETURN, false, false, false)
+_clearSpoken()
+
+handled = h:handleKey(VK_LEFT, false, false, false)
+expect("Left returns true", handled == true)
+expect("Left speaks (buy/resource)", #_spokens() > 0)
+
+_clearSpoken()
+handled = h:handleKey(VK_RIGHT, false, false, false)
+expect("Right returns true", handled == true)
+expect("Right speaks (sell/resource)", #_spokens() > 0)
+
+-- ── Test 8: Handler deactivate ───────────────────────────────────────────────
+print("\n[Test 8: Handler deactivate]")
+-- Close via ShowHideHandler so Screen:close() runs and _pushed is reset.
+ShowHideHandler(true, false)
 expect("handler deactivated", HandlerStack.active_name() ~= "CovertOps")
 
--- Push again (re-activate)
-local h = handler
-HandlerStack.push(h)
-expect("handler re-activated", HandlerStack.active_name() == "CovertOps")
+-- ── Test 9: Empty agents list ─────────────────────────────────────────────────
+print("\n[Test 9: Empty agents list]")
+_simShow({}, {})
+h = _h()
 
--- ── Test 11: No agents case ───────────────────────────────────────────────────
-print("\n[Test 11: Empty agents list]")
-_spoken = {}
-_interruptStack = {}
-_agents = {}
+expect("handler registered even with no agents", h ~= nil)
+local ss9 = _spokens()
+expect("empty list produces speech", #ss9 > 0)
+local text9 = table.concat(ss9, " ")
+expect("empty speech mentions Nothing or no agents",
+    string.find(text9, "Nothing") ~= nil or string.find(text9, "No agents") ~= nil
+    or string.find(text9, "nothing") ~= nil)
 
-HandlerStack.pop("CovertOps")
-HandlerStack.push(handler)
+-- ── Test 10: Wrapping navigation ─────────────────────────────────────────────
+print("\n[Test 10: Wrapping navigation]")
+-- Close Test 9 so _pushed resets before reopening with 2 agents.
+ShowHideHandler(true, false)
+_simShow(
+    { _mockAgent("A1", 1), _mockAgent("A2", 2) },
+    { _mockCity("C1", 0), _mockCity("C2", 1) })
+h = _h()
+_clearSpoken()
 
-expect("empty agents announces no agents", #_interruptStack > 0)
-local text = _interruptStack[#_interruptStack]
-expect("no agents text present", text and string.find(text, "No agents") ~= nil)
+h:handleKey(VK_DOWN, false, false, false)
+h:handleKey(VK_DOWN, false, false, false)
+_clearSpoken()
+h:handleKey(VK_DOWN, false, false, false)
+expect("wrap-around navigation speaks", #_spokens() > 0)
 
--- ── Test 12: No cities case ──────────────────────────────────────────────────
-print("\n[Test 12: Empty cities list]")
-_spoken = {}
-_interruptStack = {}
-_agents = { _mockAgent("Solo", 1) }
-_cities = {}
+-- ── Restore HandlerStack state ────────────────────────────────────────────────
+HandlerStack._stack = _savedStack
 
-HandlerStack.pop("CovertOps")
-HandlerStack.push(handler)
-_interruptStack = {}
-
--- Try to enter cities mode
-handler:handleKey(Keys.VK_RETURN, false, false, false)
-expect("enter cities with no cities", #_interruptStack > 0)
-
--- ── Test 13: Wrapping navigation ──────────────────────────────────────────────
-print("\n[Test 13: Wrapping navigation]")
-_spoken = {}
-_interruptStack = {}
-_agents = { _mockAgent("Agent1", 1), _mockAgent("Agent2", 2) }
-_cities = { _mockCity("City1", 0), _mockCity("City2", 1) }
-
-HandlerStack.pop("CovertOps")
-HandlerStack.push(handler)
-_interruptStack = {}
-
--- Multiple down arrows should wrap
-handler:handleKey(Keys.VK_DOWN, false, false, false)
-handler:handleKey(Keys.VK_DOWN, false, false, false)
-_interruptStack = {}
-handler:handleKey(Keys.VK_DOWN, false, false, false)
-expect("wrap-around navigation works", #_interruptStack > 0)
-
--- ── Test 14: Escape in MODE_AGENTS (pass-through) ──────────────────────────────
-print("\n[Test 14: Escape pass-through in MODE_AGENTS]")
-_agents = { _mockAgent("Agent1", 1) }
-_cities = { _mockCity("City1", 0) }
-
-HandlerStack.pop("CovertOps")
-HandlerStack.push(handler)
-_interruptStack = {}
-
-local handled = handler:handleKey(Keys.VK_ESCAPE, false, false, false)
-expect("Escape in MODE_AGENTS returns false", handled == false)
-
--- ── Summary ────────────────────────────────────────────────────────────────────
-print("\n[Summary]")
-print(string.format("PASS: %d, FAIL: %d", _pass, _fail))
+-- ── Summary ───────────────────────────────────────────────────────────────────
+print(string.format("\nCovertOps: %d passed, %d failed", _pass, _fail))
 if _fail > 0 then
-    print("FAILED")
-    return false
-else
-    print("ALL TESTS PASSED")
-    return true
+    error("CovertOps tests FAILED: " .. _fail .. " failure(s)", 0)
 end

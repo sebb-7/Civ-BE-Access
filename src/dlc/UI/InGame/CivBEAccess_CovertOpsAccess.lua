@@ -1,33 +1,27 @@
 -- CivBEAccess_CovertOpsAccess.lua
 -- Accessibility layer for the Covert Operations panel (espionage screen).
 --
--- Supports 3 sequential modes + black market sub-flow:
+-- Supports 2 primary modes wired through Screen.new:
 --
--- MODE_AGENTS (default)
---   Up / Down        — cycle through agents (4 collapsible sections)
---   Enter            — select agent → enter MODE_CITIES
---   Slash            — re-read current agent
---   Escape           — dismiss (passed to original handler)
+-- MODE_AGENTS (default, Screen.new top-level)
+--   Up / Down        — cycle through agents
+--   Enter            — select agent and enter MODE_CITIES
+--   Slash            — re-read current agent (base Slash handler)
+--   Escape           — close screen (base Escape handler)
 --   Announcement:    "(Agent name). Rank: (rank). Status: (alive/dead/traveling). City: (assignment)."
 --
--- MODE_CITIES (after agent selection)
+-- MODE_CITIES (after agent selection, handled via onUp/onDown/onLeft/onRight/onExtraKey)
 --   Up / Down        — cycle through cities
 --   Enter            — confirm assignment → return to MODE_AGENTS
---   Escape           — cancel → back to MODE_AGENTS
---   Announcement:    "(City name). City N of M. Current agent: (name or unassigned)."
+--   Left / Right     — toggle black market Buy/Sell
+--   Escape           — close screen (base Escape handler)
+--   Announcement:    "(City name). City N of M."
 --
--- MODE_PROJECTS (National Security Projects)
+-- MODE_PROJECTS (National Security Projects, entered via onExtraKey P key)
 --   Up / Down        — cycle through projects
 --   Enter            — confirm selection → return to MODE_AGENTS
---   Escape           — cancel → back to MODE_AGENTS
+--   Escape           — close screen (base Escape handler)
 --   Announcement:    "(Project name). Unlocked: yes/no."
---
--- BLACK MARKET (sub-flow in MODE_CITIES)
---   Left / Right     — toggle Buy/Sell
---   Up / Down        — adjust quantity
---   Enter            — confirm trade
---   Escape           — cancel
---   Announcement:    "(Resource). (Buy/Sell) price: X gold. Qty: N of Max."
 --
 -- Loaded by CovertOpsPanel.lua via be_injector.py.
 
@@ -41,6 +35,7 @@ include("CivBEAccess_Nav")
 include("CivBEAccess_Shared")
 include("CivBEAccess_WorldMapAnnounce")
 include("CivBEAccess_HandlerStack")
+include("CivBEAccess_ScreenBase")
 TRACE_LOAD("CovertOps")
 
 
@@ -58,14 +53,14 @@ local MODE_CITIES    = "cities"
 local MODE_PROJECTS  = "projects"
 
 -- ── State ─────────────────────────────────────────────────────────────────────
-local _mode         = MODE_AGENTS      -- current mode
-local _agentIdx     = 1                -- currently focused agent (1-based)
-local _cityIdx      = 1                -- currently focused city (1-based)
-local _projectIdx   = 1                -- currently focused project (1-based)
-local _selectedAgent = nil              -- selected agent when in MODE_CITIES
-local _blackMarketIdx = 1               -- black market resource index
-local _isBuying     = true              -- true=buy, false=sell
-local _visible      = false
+local _mode          = MODE_AGENTS
+local _agentIdx      = 1
+local _cityIdx       = 1
+local _projectIdx    = 1
+local _selectedAgent = nil
+local _blackMarketIdx = 1
+local _isBuying      = true
+local _agents        = {}   -- cached for current open
 
 -- ── Data helpers ──────────────────────────────────────────────────────────────
 
@@ -91,8 +86,7 @@ local function _getAgents()
 end
 
 local function _getCities()
-    -- Returns all cities where the active player can assign the selected agent.
-    -- For now: all cities on the map that belong to any known player (incl. own).
+    -- All cities on the map that belong to any known player (incl. own).
     local p = _player()
     if not p then return {} end
     local cities = {}
@@ -110,7 +104,6 @@ local function _getCities()
 end
 
 local function _getProjects()
-    -- Returns all available National Security Projects
     local projects = {}
     local ok = pcall(function()
         if GameInfo.NationalSecurityProjects then
@@ -123,7 +116,6 @@ local function _getProjects()
 end
 
 local function _getBlackMarketResources()
-    -- Returns available black market resources
     local p = _player()
     if not p then return {} end
     local resources = {}
@@ -166,18 +158,15 @@ local function _agentStatus(agent)
     return (ok and status) or "unknown status"
 end
 
-local function _speakAgent(agent, idx, total)
-    if not agent then
-        Speech.speakInterrupt("No agents.")
-        return
-    end
+local function _formatAgent(agent, idx, total)
+    if not agent then return "No agents." end
     local ok, msg = pcall(function()
-        local name = Locale.ConvertTextKey(agent:GetName())
-        local rank = _rankName(agent:GetRank())
+        local name   = Locale.ConvertTextKey(agent:GetName())
+        local rank   = _rankName(agent:GetRank())
         local status = _agentStatus(agent)
         return string.format("%s. %s. %s. Agent %d of %d.", name, rank, status, idx, total)
     end)
-    Speech.speakInterrupt((ok and msg) or "Agent info unavailable.")
+    return (ok and msg) or "Agent info unavailable."
 end
 
 local function _speakCity(city, idx, total)
@@ -192,7 +181,6 @@ local function _speakCity(city, idx, total)
         if owner then
             pcall(function() ownerName = Locale.Lookup(owner:GetNameKey()) end)
         end
-        -- Intrigue level (approximate from city data)
         local intrigue = 0
         pcall(function() intrigue = city:GetIntrigue() end)
         local parts = { name }
@@ -233,286 +221,194 @@ local function _speakBlackMarketResource(resource, idx, total, isBuying, qty, ma
     Speech.speakInterrupt((ok and msg) or "Resource info unavailable.")
 end
 
--- ── MODE_AGENTS handlers ──────────────────────────────────────────────────────
+-- ── Screen instance ───────────────────────────────────────────────────────────
 
-local function _handleAgentsMode(nk)
-    -- Slash: re-read current agent
-    if KeyIsSlash(nk) then
-        local agents = _getAgents()
-        if #agents > 0 then
-            _agentIdx = math.max(1, math.min(_agentIdx, #agents))
-            _speakAgent(agents[_agentIdx], _agentIdx, #agents)
-        else
-            Speech.speakInterrupt("No agents.")
-        end
-        return true
-    end
+local _screen = Screen.new({
+    name         = "CovertOps",
+    titleText    = "Covert operations",
+    afterHideKey = "covert_ops",
+    engineClose  = function()
+        if type(OnClose) == "function" then pcall(OnClose) end
+    end,
 
-    -- Up/Down: cycle agents
-    if KeyIsUp(nk) then
-        local agents = _getAgents()
-        if #agents > 0 then
-            local newIdx = Nav.next(agents, _agentIdx, -1, _alwaysNav)
-            if newIdx then _agentIdx = newIdx end
-            _speakAgent(agents[_agentIdx], _agentIdx, #agents)
-        end
-        return true
-    end
+    buildItems = function(self)
+        _mode          = MODE_AGENTS
+        _agentIdx      = 1
+        _cityIdx       = 1
+        _projectIdx    = 1
+        _selectedAgent = nil
+        _blackMarketIdx = 1
+        _isBuying      = true
+        _agents        = _getAgents()
+        TRACE("CovertOps", "BUILD", "agents=%d", #_agents)
+        return #_agents
+    end,
 
-    if KeyIsDown(nk) then
-        local agents = _getAgents()
-        if #agents > 0 then
-            local newIdx = Nav.next(agents, _agentIdx, 1, _alwaysNav)
-            if newIdx then _agentIdx = newIdx end
-            _speakAgent(agents[_agentIdx], _agentIdx, #agents)
-        end
-        return true
-    end
+    formatFocused = function(self)
+        local idx = self:focus()
+        local a   = _agents[idx]
+        return _formatAgent(a, idx, #_agents)
+    end,
 
-    -- Enter: enter MODE_CITIES to assign the current agent
-    if KeyIsEnter(nk) then
-        local agents = _getAgents()
-        if #agents > 0 then
-            _agentIdx = math.max(1, math.min(_agentIdx, #agents))
-            _selectedAgent = agents[_agentIdx]
+    -- Enter in MODE_AGENTS: select agent and enter city assignment.
+    -- Enter in MODE_CITIES: confirm assignment and return to MODE_AGENTS.
+    -- Enter in MODE_PROJECTS: confirm project and return to MODE_AGENTS.
+    selectFocused = function(self)
+        if _mode == MODE_AGENTS then
+            local idx = self:focus()
+            _agentIdx = idx
+            _selectedAgent = _agents[idx]
             _mode = MODE_CITIES
             _cityIdx = 1
-            Speech.speakInterrupt("City assignment. Arrow keys to navigate, Enter to confirm, Escape to cancel.")
+            Speech.speakInterrupt("City assignment. Arrow keys to navigate, Enter to confirm.")
             local cities = _getCities()
             if #cities > 0 then
                 _speakCity(cities[_cityIdx], _cityIdx, #cities)
-            end
-        end
-        return true
-    end
-
-    -- Escape: pass through (CovertOpsPanel handles dismiss)
-    return false
-end
-
--- ── MODE_CITIES handlers ──────────────────────────────────────────────────────
-
-local function _handleCitiesMode(nk)
-    local cities = _getCities()
-
-    -- Up/Down: cycle cities
-    if KeyIsUp(nk) then
-        if #cities > 0 then
-            local newIdx = Nav.next(cities, _cityIdx, -1, _alwaysNav)
-            if newIdx then _cityIdx = newIdx end
-            _speakCity(cities[_cityIdx], _cityIdx, #cities)
-        end
-        return true
-    end
-
-    if KeyIsDown(nk) then
-        if #cities > 0 then
-            local newIdx = Nav.next(cities, _cityIdx, 1, _alwaysNav)
-            if newIdx then _cityIdx = newIdx end
-            _speakCity(cities[_cityIdx], _cityIdx, #cities)
-        end
-        return true
-    end
-
-    -- Left/Right: toggle black market buy/sell
-    if KeyIsLeft(nk) then
-        _isBuying = true
-        local resources = _getBlackMarketResources()
-        if #resources > 0 then
-            _blackMarketIdx = math.max(1, math.min(_blackMarketIdx, #resources))
-            _speakBlackMarketResource(resources[_blackMarketIdx], _blackMarketIdx, #resources, _isBuying, 1, 999)
-        else
-            Speech.speakInterrupt("Black market mode: buy. No resources available.")
-        end
-        return true
-    end
-
-    if KeyIsRight(nk) then
-        _isBuying = false
-        local resources = _getBlackMarketResources()
-        if #resources > 0 then
-            _blackMarketIdx = math.max(1, math.min(_blackMarketIdx, #resources))
-            _speakBlackMarketResource(resources[_blackMarketIdx], _blackMarketIdx, #resources, _isBuying, 1, 999)
-        else
-            Speech.speakInterrupt("Black market mode: sell. No resources available.")
-        end
-        return true
-    end
-
-    -- Enter: confirm city assignment
-    if KeyIsEnter(nk) then
-        if _selectedAgent and #cities > 0 then
-            _cityIdx = math.max(1, math.min(_cityIdx, #cities))
-            local city = cities[_cityIdx]
-            local ok, err = pcall(function()
-                _selectedAgent:AssignToCity(city)
-            end)
-            if not ok then
-                print("ACCESSIBILITY: ERROR CovertOps city assignment: " .. tostring(err))
-                Speech.speakInterrupt("Assignment failed.")
             else
-                Speech.speakInterrupt("Agent assigned.")
+                Speech.speakInterrupt("No cities available.")
+            end
+        elseif _mode == MODE_CITIES then
+            local cities = _getCities()
+            if _selectedAgent and #cities > 0 then
+                _cityIdx = math.max(1, math.min(_cityIdx, #cities))
+                local city = cities[_cityIdx]
+                local ok, err = pcall(function() _selectedAgent:AssignToCity(city) end)
+                if not ok then
+                    print("ACCESSIBILITY: ERROR CovertOps city assignment: " .. tostring(err))
+                    Speech.speakInterrupt("Assignment failed.")
+                else
+                    Speech.speakInterrupt("Agent assigned.")
+                end
+            end
+            _mode = MODE_AGENTS
+            _selectedAgent = nil
+            _agents = _getAgents()
+            self._count = #_agents
+            _agentIdx = math.max(1, math.min(_agentIdx, #_agents))
+            self._focus = _agentIdx
+            if #_agents > 0 then
+                Speech.speakInterrupt(_formatAgent(_agents[_agentIdx], _agentIdx, #_agents))
+            end
+        elseif _mode == MODE_PROJECTS then
+            local projects = _getProjects()
+            local p = _player()
+            if p and #projects > 0 then
+                _projectIdx = math.max(1, math.min(_projectIdx, #projects))
+                local project = projects[_projectIdx]
+                local ok, err = pcall(function() p:StartNationalSecurityProject(project.ID) end)
+                if not ok then
+                    print("ACCESSIBILITY: ERROR CovertOps project selection: " .. tostring(err))
+                    Speech.speakInterrupt("Project selection failed.")
+                else
+                    Speech.speakInterrupt("Project selected.")
+                end
+            end
+            _mode = MODE_AGENTS
+            _agents = _getAgents()
+            self._count = #_agents
+            _agentIdx = math.max(1, math.min(_agentIdx, #_agents))
+            self._focus = _agentIdx
+            if #_agents > 0 then
+                Speech.speakInterrupt(_formatAgent(_agents[_agentIdx], _agentIdx, #_agents))
             end
         end
-        _mode = MODE_AGENTS
-        _selectedAgent = nil
-        _agentIdx = math.max(1, math.min(_agentIdx, #_getAgents()))
-        if #_getAgents() > 0 then
-            _speakAgent(_getAgents()[_agentIdx], _agentIdx, #_getAgents())
-        end
-        return true
-    end
-
-    -- Escape: cancel and return to MODE_AGENTS
-    if KeyIsEsc(nk) then
-        _mode = MODE_AGENTS
-        _selectedAgent = nil
-        Speech.speakInterrupt("Canceled.")
-        local agents = _getAgents()
-        if #agents > 0 then
-            _agentIdx = math.max(1, math.min(_agentIdx, #agents))
-            _speakAgent(agents[_agentIdx], _agentIdx, #agents)
-        end
-        return true
-    end
-
-    return false
-end
-
--- ── MODE_PROJECTS handlers ────────────────────────────────────────────────────
-
-local function _handleProjectsMode(nk)
-    local projects = _getProjects()
-
-    -- Up/Down: cycle projects
-    if KeyIsUp(nk) then
-        if #projects > 0 then
-            local newIdx = Nav.next(projects, _projectIdx, -1, _alwaysNav)
-            if newIdx then _projectIdx = newIdx end
-            _speakProject(projects[_projectIdx], _projectIdx, #projects)
-        end
-        return true
-    end
-
-    if KeyIsDown(nk) then
-        if #projects > 0 then
-            local newIdx = Nav.next(projects, _projectIdx, 1, _alwaysNav)
-            if newIdx then _projectIdx = newIdx end
-            _speakProject(projects[_projectIdx], _projectIdx, #projects)
-        end
-        return true
-    end
-
-    -- Enter: confirm project selection
-    if KeyIsEnter(nk) then
-        local p = _player()
-        if p and #projects > 0 then
-            _projectIdx = math.max(1, math.min(_projectIdx, #projects))
-            local project = projects[_projectIdx]
-            local ok, err = pcall(function()
-                p:StartNationalSecurityProject(project.ID)
-            end)
-            if not ok then
-                print("ACCESSIBILITY: ERROR CovertOps project selection: " .. tostring(err))
-                Speech.speakInterrupt("Project selection failed.")
-            else
-                Speech.speakInterrupt("Project selected.")
-            end
-        end
-        _mode = MODE_AGENTS
-        _agentIdx = math.max(1, math.min(_agentIdx, #_getAgents()))
-        if #_getAgents() > 0 then
-            _speakAgent(_getAgents()[_agentIdx], _agentIdx, #_getAgents())
-        end
-        return true
-    end
-
-    -- Escape: cancel and return to MODE_AGENTS
-    if KeyIsEsc(nk) then
-        _mode = MODE_AGENTS
-        Speech.speakInterrupt("Canceled.")
-        local agents = _getAgents()
-        if #agents > 0 then
-            _agentIdx = math.max(1, math.min(_agentIdx, #agents))
-            _speakAgent(agents[_agentIdx], _agentIdx, #agents)
-        end
-        return true
-    end
-
-    return false
-end
-
--- ── On-show summary ───────────────────────────────────────────────────────────
-local function _onShow()
-    _mode = MODE_AGENTS
-    _agentIdx = 1
-    _cityIdx  = 1
-    _projectIdx = 1
-    _selectedAgent = nil
-    _blackMarketIdx = 1
-    _isBuying = true
-    _visible = true
-    local agents = _getAgents()
-    TRACE("CovertOps", "BUILD", "agents=%d", #agents)
-    local count = #agents
-    if count == 0 then
-        Speech.speakInterrupt("Covert Operations. No agents available.")
-        return
-    end
-    -- Build full opening announcement as one speakInterrupt to avoid cancellation.
-    local ok, agentMsg = pcall(function()
-        local a = agents[1]
-        local name = Locale.ConvertTextKey(a:GetName())
-        local rank = _rankName(a:GetRank())
-        local status = _agentStatus(a)
-        return string.format("%s. %s. %s. Agent 1 of %d.", name, rank, status, count)
-    end)
-    local intro = string.format("Covert Operations. %d agent%s. ", count, count == 1 and "" or "s")
-    Speech.speakInterrupt(intro .. ((ok and agentMsg) or ""))
-end
-
--- ── Handler table ─────────────────────────────────────────────────────────────
-local _handler = {
-    name             = "CovertOps",
-    -- capturesAllInput = false so Escape passes through to C++ in MODE_AGENTS.
-    -- MODE_CITIES and MODE_PROJECTS handle Escape explicitly (return true).
-    capturesAllInput = false,
-
-    onActivate = function(self)
-        pcall(function() LuaEvents.CivBEAccess_ModalOpen(true) end)
-        _onShow()
     end,
 
-    onDeactivate = function(self)
-        pcall(function() LuaEvents.CivBEAccess_ModalOpen(false) end)
-        _visible = false
-        _mode = MODE_AGENTS
-        _agentIdx = 1
-        _cityIdx  = 1
-        _projectIdx = 1
+    -- Up/Down: mode-dependent navigation.
+    onUp = function(self)
+        if _mode == MODE_AGENTS then
+            if #_agents > 0 then
+                local newIdx = Nav.next(_agents, _agentIdx, -1, _alwaysNav)
+                if newIdx then _agentIdx = newIdx end
+                self._focus = _agentIdx
+                Speech.speakInterrupt(_formatAgent(_agents[_agentIdx], _agentIdx, #_agents))
+            end
+        elseif _mode == MODE_CITIES then
+            local cities = _getCities()
+            if #cities > 0 then
+                local newIdx = Nav.next(cities, _cityIdx, -1, _alwaysNav)
+                if newIdx then _cityIdx = newIdx end
+                _speakCity(cities[_cityIdx], _cityIdx, #cities)
+            end
+        elseif _mode == MODE_PROJECTS then
+            local projects = _getProjects()
+            if #projects > 0 then
+                local newIdx = Nav.next(projects, _projectIdx, -1, _alwaysNav)
+                if newIdx then _projectIdx = newIdx end
+                _speakProject(projects[_projectIdx], _projectIdx, #projects)
+            end
+        end
+    end,
+
+    onDown = function(self)
+        if _mode == MODE_AGENTS then
+            if #_agents > 0 then
+                local newIdx = Nav.next(_agents, _agentIdx, 1, _alwaysNav)
+                if newIdx then _agentIdx = newIdx end
+                self._focus = _agentIdx
+                Speech.speakInterrupt(_formatAgent(_agents[_agentIdx], _agentIdx, #_agents))
+            end
+        elseif _mode == MODE_CITIES then
+            local cities = _getCities()
+            if #cities > 0 then
+                local newIdx = Nav.next(cities, _cityIdx, 1, _alwaysNav)
+                if newIdx then _cityIdx = newIdx end
+                _speakCity(cities[_cityIdx], _cityIdx, #cities)
+            end
+        elseif _mode == MODE_PROJECTS then
+            local projects = _getProjects()
+            if #projects > 0 then
+                local newIdx = Nav.next(projects, _projectIdx, 1, _alwaysNav)
+                if newIdx then _projectIdx = newIdx end
+                _speakProject(projects[_projectIdx], _projectIdx, #projects)
+            end
+        end
+    end,
+
+    -- Left/Right: black market toggle (in MODE_CITIES).
+    onLeft = function(self)
+        if _mode == MODE_CITIES then
+            _isBuying = true
+            local resources = _getBlackMarketResources()
+            if #resources > 0 then
+                _blackMarketIdx = math.max(1, math.min(_blackMarketIdx, #resources))
+                _speakBlackMarketResource(resources[_blackMarketIdx], _blackMarketIdx, #resources, _isBuying, 1, 999)
+            else
+                Speech.speakInterrupt("Black market mode: buy. No resources available.")
+            end
+        else
+            self:speakFocused()
+        end
+    end,
+
+    onRight = function(self)
+        if _mode == MODE_CITIES then
+            _isBuying = false
+            local resources = _getBlackMarketResources()
+            if #resources > 0 then
+                _blackMarketIdx = math.max(1, math.min(_blackMarketIdx, #resources))
+                _speakBlackMarketResource(resources[_blackMarketIdx], _blackMarketIdx, #resources, _isBuying, 1, 999)
+            else
+                Speech.speakInterrupt("Black market mode: sell. No resources available.")
+            end
+        else
+            self:speakFocused()
+        end
+    end,
+
+    onTeardown = function(self)
+        _agents        = {}
+        _mode          = MODE_AGENTS
+        _agentIdx      = 1
+        _cityIdx       = 1
+        _projectIdx    = 1
         _selectedAgent = nil
-        pcall(function() CivBEAccess_WorldMapAnnounce.afterOverlayHide("covert_ops") end)
         TRACE("CovertOps", "HIDE", "ok")
     end,
+})
 
-    handleKey = function(self, nk, ctrl, shift, alt)
-        TRACE_KEY("CovertOps", nk)
+-- ── show/hide ─────────────────────────────────────────────────────────────────
 
-        if _mode == MODE_AGENTS then
-            return _handleAgentsMode(nk)
-        elseif _mode == MODE_CITIES then
-            return _handleCitiesMode(nk)
-        elseif _mode == MODE_PROJECTS then
-            return _handleProjectsMode(nk)
-        end
-
-        -- Escape: pass through (CovertOpsPanel handles dismiss)
-        return false
-    end,
-}
-
--- ── Wrap ShowHideHandler ──────────────────────────────────────────────────────
-local _pushed  = false   -- guard: ShowHideHandler fires multiple times on show
 local _origSHH = ShowHideHandler
 function ShowHideHandler(isHide, isInit)
     if _origSHH then
@@ -522,13 +418,8 @@ function ShowHideHandler(isHide, isInit)
         end
     end
     if not isInit then HandlerStack.install() end
-    if isInit then return end
-    if not _gameReady then return end
-    if not isHide then
-        if not _pushed then HandlerStack.push(_handler); _pushed = true end
-    else
-        if _pushed then HandlerStack.pop("CovertOps"); _pushed = false end
-    end
+    if isInit or not _gameReady then return end
+    if not isHide then _screen:open() else _screen:close() end
 end
 ContextPtr:SetShowHideHandler(ShowHideHandler)
 
