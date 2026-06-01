@@ -139,7 +139,7 @@ end
 local _handler = {
     name             = "ProductionPopup",
     capturesAllInput = true,
-    passthroughKeys  = { [27] = true },   -- VK_ESCAPE passes through to engine OnClose
+    passthroughEsc   = true,              -- any Escape variant (KeyIsEsc) reaches engine OnClose
     handleKey        = function(self, nk, ctrl, shift, alt)
         -- In move-city interface mode, let engine handle input.
         if UI and UI.GetInterfaceMode

@@ -218,7 +218,7 @@ end)
 local _unitMenuHandler = {
     name             = "UnitActionMenu",
     capturesAllInput = true,
-    passthroughKeys  = { [27] = true },   -- Escape reaches engine to close menu
+    passthroughEsc   = true,              -- any Escape variant reaches engine to close menu
 
     onActivate = function(self)
         _acc_action_menu_open = true
@@ -245,7 +245,7 @@ local _unitMenuHandler = {
 local _targetHandler = {
     name             = "TargetSelector",
     capturesAllInput = true,
-    passthroughKeys  = { [27] = true },
+    passthroughEsc   = true,              -- any Escape variant reaches engine to cancel targeting
 
     onActivate = function(self)
         TRACE("WorldView", "TARGET_PUSH", "active")

@@ -5,7 +5,12 @@
 -- Handler shape (all fields except name are optional):
 --   name             (string, required)  — used by pop() and logs
 --   capturesAllInput (bool)              — swallow unhandled keys when true (modal default)
---   passthroughKeys  ({[nk]=true})       — even when capturesAllInput, let these through
+--   passthroughKeys  ({[nk]=true} OR fn) — even when capturesAllInput, let these through.
+--                                          Table form lists explicit codes; function form
+--                                          is a predicate (e.g. KeyIsEsc) checked per-key.
+--   passthroughEsc   (bool)              — shorthand for "let any Escape variant through".
+--                                          Equivalent to passthroughKeys=KeyIsEsc but
+--                                          centralises the helper lookup. PREFER this.
 --   onActivate       (fn(self))          — fired on first push only
 --   onResume         (fn(self))          — fired when a handler above is popped and this
 --                                          handler is re-exposed; silent input restoration.
@@ -41,10 +46,25 @@ local function _dispatch(uiMsg, wParam, lParam)
           tostring(nk), tostring(_stack[#_stack] and _stack[#_stack].name))
     for i = #_stack, 1, -1 do
         local h = _stack[i]
-        -- passthroughKeys: let Escape (or other explicit keys) reach the engine
-        -- even when capturesAllInput=true.
-        if h.capturesAllInput and h.passthroughKeys and h.passthroughKeys[nk] then
-            break
+        -- passthroughKeys: let specific keys reach the engine even when
+        -- capturesAllInput=true. Two forms supported:
+        --   passthroughKeys = { [27] = true }  -- explicit table of codes
+        --   passthroughKeys = KeyIsEsc          -- predicate function(nk)->bool
+        -- Plus a shorthand: passthroughEsc = true ⇒ KeyIsEsc(nk) automatically.
+        -- The shorthand exists because Escape is by far the most common
+        -- passthrough; pinning it to KeyIsEsc means a single edit in Keys.lua
+        -- (e.g. adding vk=103 for this user's keyboard) lights up every
+        -- screen at once, instead of every screen having to list every code.
+        if h.capturesAllInput then
+            local letThrough = false
+            if h.passthroughEsc and KeyIsEsc and KeyIsEsc(nk) then
+                letThrough = true
+            elseif type(h.passthroughKeys) == "function" then
+                letThrough = h.passthroughKeys(nk) == true
+            elseif h.passthroughKeys and h.passthroughKeys[nk] then
+                letThrough = true
+            end
+            if letThrough then break end
         end
         local consumed = false
         if h.handleKey then

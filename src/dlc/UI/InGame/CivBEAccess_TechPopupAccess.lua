@@ -95,7 +95,7 @@ end
 local _handler = {
     name             = "TechPopup",
     capturesAllInput = true,
-    passthroughKeys  = { [27] = true },   -- VK_ESCAPE passes through to engine close
+    passthroughEsc   = true,              -- any Escape variant reaches engine close
     handleKey        = function(self, nk, ctrl, shift, alt)
         -- Up / Left: previous
         local isUp = KeyIsUp(nk)

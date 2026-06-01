@@ -127,7 +127,7 @@ local _handler = {
 
         return false
     end,
-    passthroughKeys  = { [27] = true },   -- VK_ESCAPE passes through to engine close
+    passthroughEsc   = true,              -- any Escape variant reaches engine close
 }
 
 -- ── Wrap ShowHideHandler ──────────────────────────────────────────────────────
