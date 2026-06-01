@@ -9,12 +9,15 @@
 --
 -- Up/Down browse available routes; Enter picks; second Enter confirms.
 -- Escape closes (or cancels the confirm sub-panel).
+--
+-- NOTE: This popup is ShowHideHandler-based, not event-driven.
 if CivBEAccess_TradeRouteAccess then return end
 CivBEAccess_TradeRouteAccess = true
 
 include("CivBEAccess_Speech")
 include("CivBEAccess_Keys")
 include("CivBEAccess_HandlerStack")
+include("CivBEAccess_ScreenBase")
 
 -- Game-ready guard: suppress ShowHideHandler fires during game initialization.
 local _gameReady = false
@@ -23,7 +26,6 @@ pcall(function()
 end)
 
 local _routes  = {}   -- flat list of g_Model entries (populated on show)
-local _cursor  = 1
 local _pending = nil  -- route selected but awaiting Enter-confirm
 
 -- ── Build route list ──────────────────────────────────────────────────────────
@@ -31,7 +33,6 @@ local _pending = nil  -- route selected but awaiting Enter-confirm
 -- Called from our ShowHideHandler wrapper, after _origSHH() returns.
 local function _buildRoutes()
     _routes  = {}
-    _cursor  = 1
     _pending = nil
     if type(g_Model) ~= "table" then return end
     for _, route in ipairs(g_Model) do
@@ -50,92 +51,82 @@ local function _routeLabel(route)
     return name
 end
 
-local function _announceRoute()
-    if #_routes == 0 then
-        Speech.speakInterrupt("No trade routes available.")
-        return
-    end
-    local r   = _routes[_cursor]
-    local pos = tostring(_cursor) .. " of " .. tostring(#_routes)
-    Speech.speakInterrupt(pos .. ". " .. _routeLabel(r))
+-- ── Confirm sub-dialog helper ─────────────────────────────────────────────────
+local function _isConfirmVisible()
+    if not Controls.ChooseConfirm then return false end
+    local ok, hidden = pcall(function() return Controls.ChooseConfirm:IsHidden() end)
+    if not ok then return false end
+    return hidden == false
 end
 
--- ── Handler ───────────────────────────────────────────────────────────────────
-local _handler = {
-    name             = "TradeRoute",
+-- ── Engine close ──────────────────────────────────────────────────────────────
+-- When the confirm sub-dialog is visible, Escape cancels it; otherwise close the popup.
+local function _engineClose()
+    if _isConfirmVisible() then
+        _pending = nil
+        pcall(OnConfirmNo)
+        return
+    end
+    -- No global OnClose for this popup — let the engine dismiss it via Escape passthrough.
+    -- The base will return true (consuming Escape) after calling engineClose, but the
+    -- engine's own Escape handler in the injected base file will not fire. Instead we
+    -- directly hide the popup window. If there is a global OnClose/OnHide, call it.
+    pcall(function()
+        if type(OnHide) == "function" then OnHide() end
+    end)
+end
+
+-- ── Format focused route ──────────────────────────────────────────────────────
+local function _formatFocused(self)
+    if #_routes == 0 then return "" end
+    local r   = _routes[self:focus()]
+    if not r then return "" end
+    local pos = tostring(self:focus()) .. " of " .. tostring(#_routes)
+    return pos .. ". " .. _routeLabel(r)
+end
+
+-- ── Screen instance ───────────────────────────────────────────────────────────
+local _screen = Screen.new({
+    name             = "TradeRoutePopup",
+    titleText        = "Choose trade route",
     capturesAllInput = true,
-    handleKey        = function(self, nk, ctrl, shift, alt)
-        -- If the confirm sub-panel is visible, Enter confirms, Escape hides it.
-        local hidden = true
-        if Controls.ChooseConfirm then
-            local ok, v = pcall(function() return Controls.ChooseConfirm:IsHidden() end)
-            if ok then hidden = v end
-        end
-        if not hidden then
-            if KeyIsEnter(nk) then
-                local ok, err = pcall(OnConfirmYes)
-                if not ok then
-                    print("ACCESSIBILITY: ERROR TradeRoute OnConfirmYes: " .. tostring(err))
-                end
-                _pending = nil
-                return true
-            elseif KeyIsEsc(nk) then
-                _pending = nil
-                pcall(OnConfirmNo)
-                return true
-            end
-            return true   -- swallow other keys while confirm is up
-        end
-
-        -- Up / Left: previous
-        if KeyIsUp(nk) or KeyIsLeft(nk) then
-            if #_routes > 0 then
-                _cursor = ((_cursor - 2) % #_routes) + 1
-                _announceRoute()
-            end
-            return true
-        end
-
-        -- Down / Right: next
-        if KeyIsDown(nk) or KeyIsRight(nk) then
-            if #_routes > 0 then
-                _cursor = (_cursor % #_routes) + 1
-                _announceRoute()
-            end
-            return true
-        end
-
-        -- Enter: select
-        if KeyIsEnter(nk) then
-            if #_routes > 0 then
-                local r = _routes[_cursor]
-                _pending = r
-                local ok, err = pcall(SelectTradeDestinationChoice,
-                                      r.PlotX, r.PlotY, r.TradeConnectionType)
-                if not ok then
-                    print("ACCESSIBILITY: ERROR TradeRoute SelectDest: " .. tostring(err))
-                end
-                Speech.speakInterrupt("Confirm " .. _routeLabel(r) .. ". Press Enter to confirm.")
-            end
-            return true
-        end
-
-        -- Escape: let through (passthroughKeys handles closing)
-        if KeyIsEsc(nk) then
-            return false
-        end
-
-        return false
+    engineClose      = _engineClose,
+    buildItems       = function(self)
+        return #_routes
     end,
-    passthroughEsc   = true,              -- any Escape variant reaches engine close
-}
+    formatFocused = _formatFocused,
+    selectFocused = function(self)
+        if #_routes == 0 then return end
+        local r = _routes[self:focus()]
+        _pending = r
+        local ok, err = pcall(SelectTradeDestinationChoice,
+                              r.PlotX, r.PlotY, r.TradeConnectionType)
+        if not ok then
+            print("ACCESSIBILITY: ERROR TradeRoute SelectDest: " .. tostring(err))
+        end
+        Speech.speakInterrupt("Confirm " .. _routeLabel(r) .. ". Press Enter to confirm.")
+    end,
+    -- Confirm sub-dialog: Enter confirms, other keys are swallowed while visible.
+    onExtraKey = function(self, nk, ctrl, shift, alt)
+        if not _isConfirmVisible() then return false end
+        if KeyIsEnter(nk) then
+            local ok, err = pcall(OnConfirmYes)
+            if not ok then
+                print("ACCESSIBILITY: ERROR TradeRoute OnConfirmYes: " .. tostring(err))
+            end
+            _pending = nil
+            return true
+        end
+        -- Swallow all other keys while confirm is up (Escape is handled by engineClose above).
+        return true
+    end,
+})
 
 -- ── Wrap ShowHideHandler ──────────────────────────────────────────────────────
 -- The original ShowHideHandler fires SerialEventGameMessagePopupShown first,
 -- then calls RefreshData() + SortData() + DisplayData().  We must call
 -- _buildRoutes() AFTER all of that, so we wrap ShowHideHandler and run our
 -- logic once the original returns.
-local _pushed  = false   -- guard: ShowHideHandler fires multiple times on show
 local _origSHH = ShowHideHandler
 function ShowHideHandler(bIsHide, bInitState)
     if _origSHH then
@@ -148,25 +139,16 @@ function ShowHideHandler(bIsHide, bInitState)
     if bInitState then return end
     if not _gameReady then return end
     if bIsHide then
-        if _pushed then HandlerStack.pop("TradeRoute"); _pushed = false end
-    elseif not _pushed then
+        _screen:close()
+    elseif not _screen._pushed then
         local ok, err = pcall(function()
             _buildRoutes()
-            local count = #_routes
-            if count == 0 then
-                Speech.speakQueued("Choose trade route. No routes available.")
-                return
-            end
-            Speech.speakQueued(
-                "Choose trade route. " .. tostring(count) .. " available.")
-            _announceRoute()
         end)
         if not ok then
             print("ACCESSIBILITY: ERROR TradeRoute show: " .. tostring(err))
         end
-        HandlerStack.push(_handler)
-        _pushed = true
+        _screen:open()
     end
 end
 ContextPtr:SetShowHideHandler(ShowHideHandler)
-print("ACCESSIBILITY: TradeRouteAccess loaded.")
+print("ACCESSIBILITY: TradeRouteAccess loaded (Screen base).")
