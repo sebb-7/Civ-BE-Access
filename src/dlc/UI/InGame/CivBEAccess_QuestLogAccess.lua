@@ -11,6 +11,7 @@ include("CivBEAccess_WorldMapAnnounce")
 include("CivBEAccess_OverlayRouting")
 include("CivBEAccess_HandlerStack")
 include("CivBEAccess_Keys")
+include("CivBEAccess_ScreenBase")
 
 
 -- Game-ready guard: suppress ShowHideHandler fires during game initialization.
@@ -19,21 +20,9 @@ pcall(function()
     LuaEvents.CivBEAccess_GameReady.Add(function() _gameReady = true end)
 end)
 
-local function _vkNum(wParam)
-    return tonumber(wParam) or -1
-end
-
---- Firaxis sometimes delivers Escape as numeric VK; vanilla QuestLog only compares Keys.VK_ESCAPE.
-local function _escapeLike(wParam)
-    if Keys and Keys.VK_ESCAPE ~= nil and wParam == Keys.VK_ESCAPE then
-        return true
-    end
-    return _vkNum(wParam) == 27
-end
-
 -- ── State ────────────────────────────────────────────────────────────────────
-local _focus    = 1   -- index into the current tab's visible quest list
-local _filterIdx = 1  -- which tab is active: 1=quests, 2=domestic, 3=victory
+local _filterIdx = 1   -- which tab is active: 1=quests, 2=domestic, 3=victory
+local _quests    = {}  -- cached list for the current tab (rebuilt on open/tab switch)
 
 -- ── Tab descriptors ───────────────────────────────────────────────────────────
 -- Base game has two tabs (no domestic); Expansion1 adds a third.
@@ -139,143 +128,95 @@ local function _questObjectiveText(quest)
     return table.concat(parts, ". ")
 end
 
--- ── Speech helpers ────────────────────────────────────────────────────────────
-local function _clampFocus(quests)
-    if _focus < 1 then _focus = 1 end
-    if #quests > 0 and _focus > #quests then _focus = #quests end
-end
+-- ── Screen instance ───────────────────────────────────────────────────────────
 
-local function _speakFocus(quests)
-    if #quests == 0 then Speech.speakInterrupt("No quests."); return end
-    _clampFocus(quests)
-    Speech.speakInterrupt(_questLabel(quests[_focus]))
-end
+local _screen = Screen.new({
+    name         = "QuestLog",
+    titleText    = "Quest log",
+    afterHideKey = "quest_log",
+    engineClose  = function()
+        if type(OnClose) == "function" then pcall(OnClose) end
+    end,
 
-local function _speakTab()
-    local tab = _currentTab()
-    local quests = _getVisibleQuests()
-    local n = #quests
-    local suffix = n == 1 and " quest." or " quests."
-    local header = tab.label .. ". " .. tostring(n) .. suffix
-    if n == 0 then
-        Speech.speakInterrupt(header .. " No quests.")
-    else
-        -- One speakInterrupt combining header + first quest label so neither is cancelled.
-        _clampFocus(quests)
-        Speech.speakInterrupt(header .. " " .. _questLabel(quests[_focus]))
-    end
-end
-
--- ── handler table ─────────────────────────────────────────────────────────────
-
-local _handler = {
-    name             = "QuestLog",
-    capturesAllInput = true,
-
-    onActivate = function(self)
-        pcall(function() LuaEvents.CivBEAccess_ModalOpen(true) end)
-        CivBEAccess_Shared.set("acc_quest_log_visible", true)
+    buildItems = function(self)
         if CivBEAccess_OverlayRouting and CivBEAccess_OverlayRouting.closeOtherPopupsExcept then
             pcall(function()
                 CivBEAccess_OverlayRouting.closeOtherPopupsExcept(
                     ButtonPopupTypes and ButtonPopupTypes.BUTTONPOPUP_QUEST_LOG)
             end)
         end
-        _focus     = 1
         _filterIdx = 1
-        _speakTab()
+        _quests    = _getVisibleQuests()
+        local tab  = _currentTab()
+        -- Also compose a richer titleText for the intro that includes tab name.
+        -- We inject into the spec temporarily — reset on each rebuild.
+        self._spec.titleText = tab.label
+        return #_quests
     end,
 
-    onDeactivate = function(self)
-        pcall(function() LuaEvents.CivBEAccess_ModalOpen(false) end)
-        CivBEAccess_Shared.set("acc_quest_log_visible", false)
-        CivBEAccess_WorldMapAnnounce.afterOverlayHide("quest_log")
+    formatFocused = function(self)
+        local idx = self:focus()
+        local q   = _quests[idx]
+        if not q then return "Quest unavailable." end
+        return _questLabel(q)
     end,
 
-    handleKey = function(self, nk, ctrl, shift, alt)
-        -- Up: previous quest
-        if KeyIsUp(nk) then
-            local quests = _getVisibleQuests()
-            _focus = _focus - 1
-            _speakFocus(quests)
-            return true
-        end
-
-        -- Down: next quest
-        if KeyIsDown(nk) then
-            local quests = _getVisibleQuests()
-            _focus = _focus + 1
-            _speakFocus(quests)
-            return true
-        end
-
-        -- Enter: read current quest with full detail (prologue + objectives)
-        if KeyIsEnter(nk) then
-            local quests = _getVisibleQuests()
-            if #quests == 0 then Speech.speakInterrupt("No quests."); return true end
-            _clampFocus(quests)
-            local q       = quests[_focus]
-            local label   = _questLabel(q)
-            local prologue = _questPrologueText(q)
-            local objs    = _questObjectiveText(q)
-            local parts   = { label }
-            if prologue ~= "" then table.insert(parts, prologue) end
-            if objs     ~= "" then table.insert(parts, objs) end
-            Speech.speakInterrupt(table.concat(parts, ". "))
-            return true
-        end
-
-        -- Tab: cycle through filter tabs
-        if nk == Keys.VK_TAB then
-            local t = _tabList()
-            _filterIdx = (_filterIdx % #t) + 1
-            _focus     = 1
-            local tab  = t[_filterIdx]
-            if tab.fn then pcall(tab.fn, nil) end
-            _speakTab()
-            return true
-        end
-
-        -- Slash: re-read current state
-        if nk == Keys.VK_OEM_2 then
-            local quests = _getVisibleQuests()
-            _speakFocus(quests)
-            return true
-        end
-
-        -- Escape: always close explicitly
-        if _escapeLike(nk) then
-            if OnClose then pcall(OnClose) end
-            return true
-        end
-
-        -- F1: let through (do not swallow)
-        local isF1 = (Keys and nk == Keys.VK_F1) or nk == 112
-        if isF1 then return false end
-
-        return false  -- capturesAllInput swallows unhandled
+    -- Enter: read focused quest with full detail (prologue + objectives).
+    selectFocused = function(self)
+        local idx = self:focus()
+        local q   = _quests[idx]
+        if not q then Speech.speakInterrupt("No quests."); return end
+        local label   = _questLabel(q)
+        local prologue = _questPrologueText(q)
+        local objs    = _questObjectiveText(q)
+        local parts   = { label }
+        if prologue ~= "" then table.insert(parts, prologue) end
+        if objs     ~= "" then table.insert(parts, objs) end
+        Speech.speakInterrupt(table.concat(parts, ". "))
     end,
-}
 
--- ── Wrap ShowHideHandler ──────────────────────────────────────────────────────
-local _pushed      = false   -- guard: ShowHideHandler fires multiple times on show
-local _origShowHide = ShowHideHandler
-function ShowHideHandler(isHide, isInit)
-    if _origShowHide then
-        local ok, err = pcall(_origShowHide, isHide, isInit)
-        if not ok then
-            print("ACCESSIBILITY: ERROR QuestLog ShowHide: " .. tostring(err))
+    -- Tab: cycle through filter tabs.
+    onExtraKey = function(self, nk, ctrl, shift, alt)
+        if nk ~= Keys.VK_TAB then return false end
+        local t = _tabList()
+        _filterIdx = (_filterIdx % #t) + 1
+        local tab = t[_filterIdx]
+        if tab.fn then pcall(tab.fn, nil) end
+        -- Rebuild the quest list for the new tab and reset focus.
+        _quests = _getVisibleQuests()
+        local count = #_quests
+        self._spec.titleText = tab.label
+        self._count = count
+        self._focus = 1
+        -- Announce: tab label + count + first quest (or empty).
+        local suffix = count == 1 and " quest." or " quests."
+        local header = tab.label .. ". " .. tostring(count) .. suffix
+        if count == 0 then
+            Speech.speakInterrupt(header .. " No quests.")
+        else
+            Speech.speakInterrupt(header .. " " .. _questLabel(_quests[1]))
         end
+        return true
+    end,
+
+    onTeardown = function(self)
+        _quests    = {}
+        _filterIdx = 1
+        self._spec.titleText = "Quest log"
+    end,
+})
+
+-- ── show/hide ─────────────────────────────────────────────────────────────────
+
+local _origShow = ShowHideHandler
+function ShowHideHandler(bIsHide, bInitState)
+    if _origShow then
+        local ok, err = pcall(_origShow, bIsHide, bInitState)
+        if not ok then print("ACCESSIBILITY: ERROR QuestLog ShowHideHandler: " .. tostring(err)) end
     end
-    if not isInit then HandlerStack.install() end
-    if isInit then return end
-    if not _gameReady then return end
-    -- Ignore fires during game initialization (before GameReady signal).
-    if not isHide then
-        if not _pushed then HandlerStack.push(_handler); _pushed = true end
-    else
-        if _pushed then HandlerStack.pop("QuestLog"); _pushed = false end
-    end
+    if not bInitState then HandlerStack.install() end
+    if bInitState or not _gameReady then return end
+    if not bIsHide then _screen:open() else _screen:close() end
 end
 ContextPtr:SetShowHideHandler(ShowHideHandler)
 
