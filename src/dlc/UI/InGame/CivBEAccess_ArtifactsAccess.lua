@@ -1,13 +1,18 @@
 -- CivBEAccess_ArtifactsAccess.lua
 -- Accessibility layer for the Artifacts Combiner popup (3-slot artifact combiner).
 --
+-- NOTE: This popup is event-driven (Events.SerialEventGameMessagePopup + OnHide),
+-- NOT ShowHideHandler-based. Screen.new is used but wired to the event callbacks
+-- rather than a ShowHideHandler shell. This is a Phase-C-style popup hosted in a
+-- Phase-B migration slot; the event wiring is preserved from the original.
+--
 -- Key map (active when Artifacts popup is visible):
---   Up / Down   — cycle through available artifacts in your collection
---   1 / 2 / 3  — place currently focused artifact into slot 1, 2, or 3
---   Ctrl+1/2/3 — clear slot 1, 2, or 3
---   Enter       — combine (when 3 slots filled)
---   Slash       — re-read slots and focused artifact
---   Escape      — handled by original handler (closes popup)
+--   Up / Down   -- cycle through available artifacts in your collection
+--   1 / 2 / 3  -- place currently focused artifact into slot 1, 2, or 3
+--   Ctrl+1/2/3 -- clear slot 1, 2, or 3
+--   Enter       -- combine (when 3 slots filled) or read slot state
+--   Slash       -- re-read slots and focused artifact (base Slash handler)
+--   Escape      -- close screen (base Escape handler)
 --
 -- On show: announces artifact count and reads first artifact.
 
@@ -18,12 +23,12 @@ include("CivBEAccess_Speech")
 include("CivBEAccess_Keys")
 include("CivBEAccess_Shared")
 include("CivBEAccess_HandlerStack")
+include("CivBEAccess_ScreenBase")
 TRACE_LOAD("Artifacts")
 
 -- ── State ─────────────────────────────────────────────────────────────────────
-local _artifacts = {}   -- flat list from m_player:GetArtifactData()
-local _focus     = 1    -- currently browsed artifact
-local _slots     = { nil, nil, nil }   -- artifact index in each slot (nil = empty)
+local _artifacts = {}              -- flat list from player:GetArtifactData()
+local _slots     = { nil, nil, nil }  -- artifact .idx placed in each slot
 
 -- ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -48,10 +53,10 @@ local function _buildArtifactList()
             local info = GameInfo.Artifacts[ad.Type]
             if info then
                 _artifacts[#_artifacts + 1] = {
-                    idx         = ad.Index,
-                    name        = Locale.ConvertTextKey(info.Description),
-                    category    = info.Category,
-                    condition   = p:GetArtifactValueAtIndex(ad.Index),
+                    idx       = ad.Index,
+                    name      = Locale.ConvertTextKey(info.Description),
+                    category  = info.Category,
+                    condition = p:GetArtifactValueAtIndex(ad.Index),
                 }
             end
         end
@@ -61,22 +66,11 @@ local function _buildArtifactList()
     end
 end
 
-local function _speakArtifact(a, pos, total)
-    if not a then
-        Speech.speakInterrupt("No artifacts.")
-        return
-    end
-    local msg = string.format("%s. %s condition. Artifact %d of %d.",
-        a.name, _conditionLabel(a.condition), pos, total)
-    Speech.speakInterrupt(msg)
-end
-
 local function _speakSlots()
     local parts = {}
     for i = 1, 3 do
         local slotIdx = _slots[i]
         if slotIdx then
-            -- Find artifact name by index
             local name = "artifact"
             for _, a in ipairs(_artifacts) do
                 if a.idx == slotIdx then name = a.name; break end
@@ -89,84 +83,76 @@ local function _speakSlots()
     Speech.speakInterrupt(table.concat(parts, ". ") .. ".")
 end
 
--- ── On-show ────────────────────────────────────────────────────────────────────
+-- ── Screen instance ───────────────────────────────────────────────────────────
 
-local function _onShow()
-    _focus    = 1
-    _slots    = { nil, nil, nil }
-    _buildArtifactList()
-    TRACE("Artifacts", "BUILD", "count=%d", #_artifacts)
-    TRACE("Artifacts", "SLOTS", "slot1=%s slot2=%s slot3=%s",
-        tostring(_slots[1]), tostring(_slots[2]), tostring(_slots[3]))
-    local count = #_artifacts
-    if count == 0 then
-        Speech.speakInterrupt("Artifact Combiner. No artifacts available.")
-        return
-    end
-    Speech.speakInterrupt(string.format("Artifact Combiner. %d artifact%s available.", count, count == 1 and "" or "s"))
-    _speakArtifact(_artifacts[1], 1, count)
-end
-
--- ── Handler table ─────────────────────────────────────────────────────────────
-local _handler = {
-    name             = "Artifacts",
-    capturesAllInput = true,
-
-    onActivate = function(self)
-        _onShow()
+local _screen = Screen.new({
+    name         = "Artifacts",
+    titleText    = "Artifacts",
+    afterHideKey = "artifacts",
+    engineClose  = function()
+        -- Artifacts popup uses UIManager:DequeuePopup; OnClose may not exist.
+        -- Fall back to the HandlerStack pop path (OnHide handles it).
     end,
 
-    onDeactivate = function(self)
-        _artifacts = {}
+    buildItems = function(self)
         _slots = { nil, nil, nil }
-        TRACE("Artifacts", "HIDE", "ok")
+        _buildArtifactList()
+        TRACE("Artifacts", "BUILD", "count=%d", #_artifacts)
+        return #_artifacts
     end,
 
-    handleKey = function(self, nk, ctrl, shift, alt)
-        -- Slash: re-read slots and focused
-        if KeyIsSlash(nk) then
+    formatFocused = function(self)
+        local idx = self:focus()
+        local a   = _artifacts[idx]
+        if not a then return "No artifacts." end
+        return string.format("%s. %s condition. Artifact %d of %d.",
+            a.name, _conditionLabel(a.condition), idx, #_artifacts)
+    end,
+
+    -- Enter: combine if 3 slots filled; otherwise read slot state.
+    selectFocused = function(self)
+        local allFilled = _slots[1] and _slots[2] and _slots[3]
+        if allFilled then
+            local ok, err = pcall(function()
+                for slotNum = 1, 3 do
+                    local targetIdx = _slots[slotNum]
+                    for _, a in ipairs(_artifacts) do
+                        if a.idx == targetIdx then
+                            OnClickDropArea(slotNum)
+                            break
+                        end
+                    end
+                end
+                OnClickCombine()
+            end)
+            if not ok then
+                print("ACCESSIBILITY: ERROR Artifacts combine: " .. tostring(err))
+                Speech.speakInterrupt("Combine failed.")
+            else
+                Speech.speakInterrupt("Combining artifacts.")
+            end
+        else
             _speakSlots()
-            if #_artifacts > 0 then
-                _focus = math.max(1, math.min(_focus, #_artifacts))
-                _speakArtifact(_artifacts[_focus], _focus, #_artifacts)
-            end
-            return true
         end
+    end,
 
-        -- Up: prev artifact
-        if KeyIsUp(nk) then
-            if #_artifacts > 0 then
-                _focus = _focus > 1 and (_focus - 1) or #_artifacts
-                _speakArtifact(_artifacts[_focus], _focus, #_artifacts)
-            end
-            return true
-        end
-
-        -- Down: next artifact
-        if KeyIsDown(nk) then
-            if #_artifacts > 0 then
-                _focus = _focus < #_artifacts and (_focus + 1) or 1
-                _speakArtifact(_artifacts[_focus], _focus, #_artifacts)
-            end
-            return true
-        end
-
-        -- 1/2/3: place artifact in slot (Ctrl+1/2/3 = clear slot)
-        -- Digit keys use numeric comparison (no KeyIs predicate for digits)
+    -- Slash re-reads slots then focused artifact.
+    -- Override to also call _speakSlots (base Slash only calls speakFocused).
+    onExtraKey = function(self, nk, ctrl, shift, alt)
+        -- Digit keys: place or clear slots.
         local slotNum = nil
         if nk == 49 or nk == 97  then slotNum = 1 end  -- 1 / numpad 1
         if nk == 50 or nk == 98  then slotNum = 2 end  -- 2 / numpad 2
         if nk == 51 or nk == 99  then slotNum = 3 end  -- 3 / numpad 3
         if slotNum then
             if ctrl then
-                -- Clear slot
                 _slots[slotNum] = nil
                 Speech.speakInterrupt("Slot " .. slotNum .. " cleared.")
             else
                 if #_artifacts == 0 then
                     Speech.speakInterrupt("No artifacts to place.")
                 else
-                    local a = _artifacts[_focus]
+                    local a = _artifacts[self:focus()]
                     _slots[slotNum] = a.idx
                     Speech.speakInterrupt(a.name .. " placed in slot " .. slotNum .. ".")
                 end
@@ -174,63 +160,36 @@ local _handler = {
             return true
         end
 
-        -- Enter: combine if all 3 slots filled
-        if KeyIsEnter(nk) then
-            local allFilled = _slots[1] and _slots[2] and _slots[3]
-            if allFilled then
-                local ok, err = pcall(function()
-                    for slotNum = 1, 3 do
-                        local targetIdx = _slots[slotNum]
-                        for _, a in ipairs(_artifacts) do
-                            if a.idx == targetIdx then
-                                OnClickDropArea(slotNum)
-                                break
-                            end
-                        end
-                    end
-                    OnClickCombine()
-                end)
-                if not ok then
-                    Speech.speakInterrupt("Combine failed: " .. tostring(err))
-                else
-                    Speech.speakInterrupt("Combining artifacts.")
-                    HandlerStack.pop("Artifacts")
-                end
-            else
-                Speech.speakInterrupt("Fill all 3 slots before combining.")
-                _speakSlots()
-            end
-            return true
-        end
-
-        -- Escape: pass through
         return false
     end,
-}
 
--- ── Wrap OnHide to track visibility and pop handler ──────────────────────────
+    onTeardown = function(self)
+        _artifacts = {}
+        _slots = { nil, nil, nil }
+        TRACE("Artifacts", "HIDE", "ok")
+    end,
+})
+
+-- ── Wrap OnHide to close screen ───────────────────────────────────────────────
 local _origOnHide = OnHide
 function OnHide(...)
-    HandlerStack.pop("Artifacts")
-    _artifacts = {}
-    _slots = { nil, nil, nil }
+    _screen:close()
     if _origOnHide then return _origOnHide(...) end
 end
 
--- Hook Show event — ArtifactsPopup uses SetHideHandler, not SetShowHideHandler.
--- We subscribe to the popup event to detect "show".
+-- Hook show event — ArtifactsPopup uses SetHideHandler, not SetShowHideHandler.
+-- Subscribe to the popup event to detect "show".
 Events.SerialEventGameMessagePopup.Add(function(popupInfo)
     if not popupInfo then return end
-    -- BUTTONPOPUP_ARTIFACTS_LIBRARY or BUTTONPOPUP_ARTIFACT_ACQUIRED may trigger this
     local lib = ButtonPopupTypes and ButtonPopupTypes.BUTTONPOPUP_ARTIFACTS_LIBRARY
     if lib and popupInfo.Type == lib then
-        -- Small delay for UI to settle
+        -- Small delay for UI to settle before announcing.
         local _w = 0
         ContextPtr:SetUpdate(function(dt)
             _w = _w + dt
             if _w >= 0.15 then
                 ContextPtr:ClearUpdate()
-                HandlerStack.push(_handler)
+                _screen:open()
             end
         end)
     end
