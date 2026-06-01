@@ -9,6 +9,7 @@ All notable changes to CivBE-Access are documented here.
 - **Overview menus are becoming mutually exclusive.** Opening one accessible overview now closes whichever was open before, so menus no longer stack on top of each other — open the Economic overview, press the Diplomacy key, and Economic closes as Diplomacy opens; Escape returns you to the map. First wired for the Economic and Diplomacy overviews (extending to the rest).
 
 ### Bug fixes:
+- **Unit upgrade popup closes on Escape; Up/Down navigates upgrade options.**
 - **Quest log now closes reliably on Escape; Up/Down navigates quests.**
 - **Covert operations panel closes on Escape; Up/Down cycles agents.**
 - **Trade route overview closes on Escape; Tab cycles between active, available, and incoming routes.**
