@@ -41,6 +41,13 @@ VK_ESCAPE  = 103  -- Escape (CORRECTED from 108 — see KeyIsEsc for compat note
 VK_SPACE   = 100  -- Space
 VK_TAB     = 101  -- Tab
 
+-- Modifiers (confirmed by 2026-06-01 user correction)
+VK_ALT     = 107  -- Alt. NOT numpad-add as the Windows VK reference would
+                  -- suggest. Earlier traces saw vk=107 autorepeating 50+ times
+                  -- in 2 seconds during gameplay — that was a held Alt key.
+                  -- The CivBEAccess_KeyProbe vk_names table previously labelled
+                  -- 107 as "numpad add"; corrected below.
+
 -- Nav cluster (confirmed)
 VK_HOME    = 78
 VK_PRIOR   = 79   -- Page Up
