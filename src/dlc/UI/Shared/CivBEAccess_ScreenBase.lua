@@ -20,10 +20,15 @@ if TRACE_LOAD then TRACE_LOAD("ScreenBase") end
 -- need afterOverlayHide; pcall the include so this base loads in any VM.
 pcall(include, "CivBEAccess_WorldMapAnnounce")
 
-local Screen = {}
-Screen.__index = Screen
-CivBEAccess_ScreenBase = Screen
-_G.Screen = Screen   -- short alias matching the spec in the plan
+-- Use a renamed local so the bare `Screen = ...` assignment below resolves to
+-- a GLOBAL (which is how subclasses reference Screen.new). CivBE's HavokScript
+-- UI VMs do not expose `_G` (HandlerStack's INSTALL_PROBE logs `globals=noG`),
+-- so the previous `_G.Screen = Screen` crashed at file load and prevented every
+-- migrated overlay from registering.
+local _ScreenClass = {}
+_ScreenClass.__index = _ScreenClass
+CivBEAccess_ScreenBase = _ScreenClass
+Screen = _ScreenClass   -- global alias used by subclasses: `Screen.new({...})`
 
 local function _required(spec, key, kind)
     if type(spec[key]) ~= kind then
