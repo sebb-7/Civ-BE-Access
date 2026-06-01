@@ -735,17 +735,22 @@ local _baselineHandler = {
             end
             if dir then return CivBEAccess_UnitActions.directMove(dir) end
 
-            -- Alt + action shortcuts (no ctrl)
-            if     nk == Keys.M                              then return CivBEAccess_UnitActions.enterMoveTargetMode()
-            elseif nk == Keys.F                              then return CivBEAccess_UnitActions.executeFirstActionOfTypes(CivBEAccess_UnitActions.ALT_TYPES.SENTRY)
-            elseif nk == Keys.S or nk == Keys.VK_NUMPAD5 then return CivBEAccess_UnitActions.executeFirstActionOfTypes(CivBEAccess_UnitActions.ALT_TYPES.SLEEP)
-            elseif nk == Keys.W or nk == Keys.VK_NUMPAD8 then return CivBEAccess_UnitActions.executeFirstActionOfTypes(CivBEAccess_UnitActions.ALT_TYPES.WAKE)
-            elseif nk == Keys.X or nk == Keys.VK_NUMPAD2 then return CivBEAccess_UnitActions.executeFirstActionOfTypes(CivBEAccess_UnitActions.ALT_TYPES.SKIP)
-            elseif nk == Keys.H                              then return CivBEAccess_UnitActions.executeFirstActionOfTypes(CivBEAccess_UnitActions.ALT_TYPES.HEAL)
-            elseif nk == Keys.R                              then return CivBEAccess_UnitActions.enterRangedTargetMode()
-            elseif nk == Keys.P                              then return CivBEAccess_UnitActions.executeFirstActionOfTypes(CivBEAccess_UnitActions.ALT_TYPES.PILLAGE)
-            elseif nk == Keys.U                              then return CivBEAccess_UnitActions.executeFirstActionOfTypes(CivBEAccess_UnitActions.ALT_TYPES.UPGRADE)
-            elseif nk == Keys.N                              then return CivBEAccess_UnitActions.renameSelectedUnit()
+            -- Alt + action shortcuts (no ctrl). Each predicate accepts BOTH the
+            -- Firaxis `Keys.<X>` Windows-VK value AND our CivBE-empirical
+            -- `VK_LETTER_<X>` (1-26 alphabetical) so the same shortcut works
+            -- regardless of which key code the keyboard actually delivers.
+            -- Without VK_LETTER_*, every Alt+letter shortcut was dead on the
+            -- 2026-06-01-probed keyboard (Keys.M=77 but the M key emits vk=13).
+            if     nk == Keys.M or nk == VK_LETTER_M then return CivBEAccess_UnitActions.enterMoveTargetMode()
+            elseif nk == Keys.F or nk == VK_LETTER_F then return CivBEAccess_UnitActions.executeFirstActionOfTypes(CivBEAccess_UnitActions.ALT_TYPES.SENTRY)
+            elseif nk == Keys.S or nk == VK_LETTER_S or nk == Keys.VK_NUMPAD5 then return CivBEAccess_UnitActions.executeFirstActionOfTypes(CivBEAccess_UnitActions.ALT_TYPES.SLEEP)
+            elseif nk == Keys.W or nk == VK_LETTER_W or nk == Keys.VK_NUMPAD8 then return CivBEAccess_UnitActions.executeFirstActionOfTypes(CivBEAccess_UnitActions.ALT_TYPES.WAKE)
+            elseif nk == Keys.X or nk == VK_LETTER_X or nk == Keys.VK_NUMPAD2 then return CivBEAccess_UnitActions.executeFirstActionOfTypes(CivBEAccess_UnitActions.ALT_TYPES.SKIP)
+            elseif nk == Keys.H or nk == VK_LETTER_H then return CivBEAccess_UnitActions.executeFirstActionOfTypes(CivBEAccess_UnitActions.ALT_TYPES.HEAL)
+            elseif nk == Keys.R or nk == VK_LETTER_R then return CivBEAccess_UnitActions.enterRangedTargetMode()
+            elseif nk == Keys.P or nk == VK_LETTER_P then return CivBEAccess_UnitActions.executeFirstActionOfTypes(CivBEAccess_UnitActions.ALT_TYPES.PILLAGE)
+            elseif nk == Keys.U or nk == VK_LETTER_U then return CivBEAccess_UnitActions.executeFirstActionOfTypes(CivBEAccess_UnitActions.ALT_TYPES.UPGRADE)
+            elseif nk == Keys.N or nk == VK_LETTER_N then return CivBEAccess_UnitActions.renameSelectedUnit()
             end
         end
 

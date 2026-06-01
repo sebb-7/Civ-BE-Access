@@ -357,6 +357,10 @@ Every `pcall` / error branch must print a distinct `ACCESSIBILITY: ERROR: …` l
 
 - **New overlay screens MUST use `Screen.new` from `CivBEAccess_ScreenBase`.** Do not hand-write handler tables with `KeyIsEsc(nk) then HandlerStack.pop(...); return true end` — that pattern repeatedly shipped with Escape consumed but the engine popup left visible. The base enforces `engineClose` on Escape, a single-utterance intro (title + count + first item via `CivBEAccess_ScreenIntro`), audible empty-list state ("…Press Escape to close."), and HandlerStack/Foreground/ModalOpen wiring. Subclasses provide only `buildItems`, `formatFocused`, `engineClose`, `titleText`, plus optional `onUp/onDown/onLeft/onRight/onExtraKey/selectFocused/onTeardown/afterHideKey/emptyText/capturesAllInput`. Reference implementations: `CivBEAccess_EconomicOverviewAccess.lua` (queued popup with ShowHideHandler), `CivBEAccess_VirtuesPopupAccess.lua` (event-driven popup with a sub-dialog handled via `onExtraKey` + wrapped `engineClose`), `CivBEAccess_TechTreeAccess.lua` (`onExtraKey` for filter mode + ring nav via `onUp/onDown` overrides).
 
+- **Hex direction movement MUST use `KeyIsHex*` predicates.** CivBE's 6-direction hex cursor (target mode AND world-map cursor) uses `KeyIsHexNW/NE/W/E/SW/SE(nk, shift)` from `CivBEAccess_Keys.lua`. They accept BOTH arrow keys (with Shift on Up/Down for NW/SW diagonals) AND the Civ V Access spatial QEADZC letter layout. Do NOT hard-code `Keys.Q / Keys.E / Keys.VK_NUMPAD*` — those are Windows-VK constants that do not match CivBE's actual delivered codes on the empirically-probed keyboard (Q=17, A=1, no numpad).
+
+- **Alt+letter unit shortcuts must accept BOTH `Keys.<X>` and `VK_LETTER_<X>`.** WorldView's Alt+M/F/S/W/X/H/R/P/U/N shortcuts (move-target, sentry, sleep, wake, skip, heal, ranged, pillage, upgrade, rename) were all dead on the 2026-06-01-probed keyboard because `Keys.M = 77` (Windows VK_M) but the M key emits vk=13 (CivBE alphabetical ordinal). The current code dual-tests both — any new letter shortcut needs the same dual-test or it dies on this keyboard class.
+
 ---
 
 ## Critical Fixes (2026-05-18)
