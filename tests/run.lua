@@ -749,6 +749,7 @@ local _subfiles = {
     "tests/test_cityview_specialist.lua",
     "tests/test_overview_format.lua",
     "tests/test_handlerstack.lua",
+    "tests/test_target_movement.lua",
     "tests/test_screen_intro.lua",
     "tests/test_screen_base.lua",
     "tests/test_screen_base_regressions.lua",
