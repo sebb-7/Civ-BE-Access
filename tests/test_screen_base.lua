@@ -62,7 +62,7 @@ do
     s:open()
     expect("empty announces with Escape hint",
         _spoken[1].text == "Fake screen. Nothing available. Press Escape to close.")
-    _dispatch(KeyEvents.KeyDown, 108, 0)  -- Escape (CivBE vk=108)
+    _dispatch(KeyEvents.KeyDown, 103, 0)  -- Escape (CivBE vk=103)
     expect("empty Escape called engineClose", isClosed() == true)
     s:close()
 end
@@ -96,7 +96,7 @@ end
 do
     local spec, isClosed = fakeSpec()
     local s = Screen.new(spec); s:open()
-    _dispatch(KeyEvents.KeyDown, 108, 0)
+    _dispatch(KeyEvents.KeyDown, 103, 0)
     expect("Escape called engineClose", isClosed() == true)
     s:close()
 end

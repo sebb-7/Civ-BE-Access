@@ -43,8 +43,8 @@ do
     -- Drive the show path so the handler pushes
     if type(ShowHideHandler) == "function" then ShowHideHandler(false, false) end
 
-    -- Send Escape (CivBE vk=108)
-    _dispatch(KeyEvents.KeyDown, 108, 0)
+    -- Send Escape (CivBE vk=103)
+    _dispatch(KeyEvents.KeyDown, 103, 0)
 
     expect("Escape on EconOverview calls engine OnClose", _closedByEngine == true)
 end
@@ -96,7 +96,7 @@ do
     ContextPtr.SetInputHandler = function(_, fn) _dispatch = fn end
     HandlerStack.install()
     ContextPtr.SetInputHandler = _real_SIH
-    if _dispatch then _dispatch(KeyEvents.KeyDown, 108, 0) end
+    if _dispatch then _dispatch(KeyEvents.KeyDown, 103, 0) end
     expect("Escape on empty Virtues calls engine close", _closed == true)
 
     -- Restore UIManager.DequeuePopup so this stub doesn't leak into other tests

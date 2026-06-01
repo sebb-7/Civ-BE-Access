@@ -215,10 +215,15 @@ pcall(function()
 end)
 
 -- ── UnitActionMenu handler ────────────────────────────────────────────────────
+-- This menu is Lua-only — the engine has no popup to close, so we must
+-- handle Escape and Enter ourselves. Do NOT set passthroughEsc here:
+-- letting Escape escape the loop sends it to the engine, which has no
+-- idea what UnitActionMenu is, so nothing closes. Instead we route the
+-- keypress to CivBEAccess_BaseMenu.handleKey which maps VK_ESCAPE →
+-- Menu.back() (closes the menu) and VK_RETURN → activate the focused item.
 local _unitMenuHandler = {
     name             = "UnitActionMenu",
     capturesAllInput = true,
-    passthroughEsc   = true,              -- any Escape variant reaches engine to close menu
 
     onActivate = function(self)
         _acc_action_menu_open = true
@@ -237,15 +242,24 @@ local _unitMenuHandler = {
         end
         local mods = { ctrl = ctrl, shift = shift, alt = alt }
         if CivBEAccess_BaseMenu.handleKey(nk, mods) then return true end
+        -- Defensive: if BaseMenu somehow didn't recognise Escape (e.g. between
+        -- close-animation and re-open), still drop the handler so the player
+        -- isn't trapped. capturesAllInput swallows everything else.
+        if KeyIsEsc(nk) then
+            if CivBEAccess_BaseMenu.back then pcall(CivBEAccess_BaseMenu.back) end
+            HandlerStack.pop("UnitActionMenu")
+            return true
+        end
         return false
     end,
 }
 
 -- ── TargetSelector handler ────────────────────────────────────────────────────
+-- Same reasoning as UnitActionMenu: Lua-only mode, engine cannot close it.
+-- Escape must call Targeting.cancel() (or equivalent) via the Targeting module.
 local _targetHandler = {
     name             = "TargetSelector",
     capturesAllInput = true,
-    passthroughEsc   = true,              -- any Escape variant reaches engine to cancel targeting
 
     onActivate = function(self)
         TRACE("WorldView", "TARGET_PUSH", "active")
@@ -263,6 +277,12 @@ local _targetHandler = {
         end
         local mods = { ctrl = ctrl, shift = shift, alt = alt }
         if CivBEAccess_Targeting.handleKey(nk, mods) then return true end
+        -- Defensive Escape: cancel targeting and drop the handler.
+        if KeyIsEsc(nk) then
+            if CivBEAccess_Targeting.cancel then pcall(CivBEAccess_Targeting.cancel) end
+            HandlerStack.pop("TargetSelector")
+            return true
+        end
         return false
     end,
 }

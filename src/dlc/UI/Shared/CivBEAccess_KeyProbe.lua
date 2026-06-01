@@ -67,8 +67,9 @@ local _vkNames = {
     [104] = "numpad 8",
     [105] = "numpad 9",
     [106] = "numpad multiply",
-    [107] = "Alt (confirmed by user 2026-06-01)",
-    [108] = "unknown — historical traces saw it triggering ExitConfirm; not the user's physical Escape (that is 103). Please probe.",
+    [106] = "Shift (confirmed by user)",
+    [107] = "Ctrl, probably — by elimination from 106=Shift, 108=Alt; not yet independently probed",
+    [108] = "Alt (confirmed by user — was previously misidentified as Escape, which caused the DiplomacySummary crash)",
     [109] = "numpad subtract",
     [112] = "F1", [113] = "F2", [114] = "F3", [115] = "F4",
     [116] = "F5", [117] = "F6", [118] = "F7", [119] = "F8",
@@ -97,7 +98,7 @@ local _handler = {
     handleKey        = function(self, nk, ctrl, shift, alt)
         -- Triple-Shift while the probe is active = deactivate. Track Shift
         -- presses; everything else resets the run.
-        if nk == 16 then
+        if nk == 106 then  -- real Shift, per 2026-06-01 user probe data
             _shiftRun = _shiftRun + 1
             if _shiftRun >= 3 then
                 _shiftRun = 0
@@ -149,7 +150,7 @@ function CivBEAccess_KeyProbe.checkToggle(nk, ctrl, shift, alt)
         -- the probe handler at the top of the stack.
         return false
     end
-    if nk == 16 then
+    if nk == 106 then  -- real Shift, per 2026-06-01 user probe data
         _shiftRun = _shiftRun + 1
         if _shiftRun >= 3 then
             _shiftRun = 0

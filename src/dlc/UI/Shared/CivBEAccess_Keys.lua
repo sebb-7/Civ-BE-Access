@@ -41,12 +41,18 @@ VK_ESCAPE  = 103  -- Escape (CORRECTED from 108 — see KeyIsEsc for compat note
 VK_SPACE   = 100  -- Space
 VK_TAB     = 101  -- Tab
 
--- Modifiers (confirmed by 2026-06-01 user correction)
-VK_ALT     = 107  -- Alt. NOT numpad-add as the Windows VK reference would
-                  -- suggest. Earlier traces saw vk=107 autorepeating 50+ times
-                  -- in 2 seconds during gameplay — that was a held Alt key.
-                  -- The CivBEAccess_KeyProbe vk_names table previously labelled
-                  -- 107 as "numpad add"; corrected below.
+-- Modifiers (confirmed by 2026-06-01 user correction — second pass)
+-- The user first reported 107 = Alt, then corrected to 108 = Alt. The earlier
+-- traces showing vk=108 followed by ExitConfirm pushes were COINCIDENCE — the
+-- popup closed for an unrelated reason while the user happened to be pressing
+-- Alt. Treating 108 as Escape (which we did) caused every Alt press to invoke
+-- engine close paths, including the DequeuePopup that crashed DiplomacySummary.
+VK_SHIFT   = 106  -- Shift key (NOT the modifier-state query — that is still
+                  -- UIManager:GetShift(). This is the keydown for Shift itself.)
+VK_ALT     = 108  -- Alt key. DO NOT add to KeyIsEsc — it is the opposite of escape.
+-- VK_CTRL is probably 107 by elimination from the discovered pattern (modifiers
+-- cluster at 106-108) but has not been independently probed. Until confirmed,
+-- handlers should query UIManager:GetControl() rather than match on vk=107.
 
 -- Nav cluster (confirmed)
 VK_HOME    = 78
@@ -139,12 +145,12 @@ function KeyIsLeft(nk)  return nk == VK_LEFT  end
 function KeyIsRight(nk) return nk == VK_RIGHT end
 function KeyIsEnter(nk) return nk == VK_RETURN or nk == 13 end
 
--- KeyIsEsc accepts 103 (empirically confirmed via KeyProbe 2026-06-01),
--- 108 (observed earlier in production traces — likely a SECOND code the
--- engine emits in some contexts; ExitConfirm pushes were seen after vk=108
--- so it is at minimum "escape-like"), and 27 (legacy Windows VK_ESCAPE
--- fallback for any path that still uses pre-remap codes).
-function KeyIsEsc(nk)   return nk == VK_ESCAPE or nk == 108 or nk == 27 end
+-- KeyIsEsc accepts ONLY 103 (the empirically-confirmed CivBE Escape) and the
+-- legacy Windows 27 as a defensive fallback. 108 used to be in this list but
+-- the user confirmed 108 = Alt — including it here was treating every Alt
+-- press as Escape, which fired engineClose paths at unexpected times and
+-- caused the DiplomacySummary DequeuePopup crash. Never put 108 back.
+function KeyIsEsc(nk)   return nk == VK_ESCAPE or nk == 27 end
 
 function KeyIsSlash(nk) return nk == VK_SLASH end
 function KeyIsPgUp(nk)  return nk == VK_PRIOR end
