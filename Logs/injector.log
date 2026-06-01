@@ -4147,3 +4147,145 @@
 2026-05-26 02:45:05,657 - be_injector - INFO - Already patched, skipping: assets\DLC\Expansion1\UI\InGame\Popups\ArtifactsPopup.lua
 2026-05-26 02:45:05,658 - be_injector - INFO - Already patched, skipping: assets\DLC\Expansion1\UI\InGame\Popups\DiplomacySummaryPopup.lua
 2026-05-26 02:45:05,660 - be_injector - INFO - Already patched, skipping: assets\DLC\Expansion1\UI\InGame\Popups\TradeRouteOverview.lua
+2026-06-01 02:29:42,463 - be_injector - INFO - Injector started
+2026-06-01 02:29:42,465 - be_injector - INFO - Already patched, skipping: assets\UI\FrontEnd\FrontEnd.lua
+2026-06-01 02:29:42,465 - be_injector - INFO - Already patched, skipping: assets\UI\FrontEnd\FrontEnd.lua
+2026-06-01 02:29:42,466 - be_injector - INFO - Already patched, skipping: assets\UI\FrontEnd\FrontEnd.lua
+2026-06-01 02:29:42,467 - be_injector - INFO - Already patched, skipping: assets\DLC\Expansion1\UI\FrontEnd\MainMenu.lua
+2026-06-01 02:29:42,468 - be_injector - INFO - Already patched, skipping: assets\DLC\Expansion1\UI\FrontEnd\GameSetup\SelectPlanet.lua
+2026-06-01 02:29:42,469 - be_injector - INFO - Already patched, skipping: assets\DLC\Expansion1\UI\FrontEnd\SinglePlayer.lua
+2026-06-01 02:29:42,470 - be_injector - INFO - Already patched, skipping by satisfied_pattern: assets\DLC\Expansion1\UI\FrontEnd\SinglePlayer.lua
+2026-06-01 02:29:42,471 - be_injector - INFO - Already patched, skipping by satisfied_pattern: assets\DLC\Expansion1\UI\FrontEnd\SinglePlayer.lua
+2026-06-01 02:29:42,471 - be_injector - INFO - Already patched, skipping: assets\DLC\Expansion1\UI\FrontEnd\SinglePlayer.lua
+2026-06-01 02:29:42,472 - be_injector - INFO - Already patched, skipping: assets\DLC\Expansion1\UI\FrontEnd\LoadMenu.lua
+2026-06-01 02:29:42,473 - be_injector - INFO - Already patched, skipping: assets\UI\FrontEnd\ExitConfirm.lua
+2026-06-01 02:29:42,474 - be_injector - INFO - Already patched, skipping: assets\DLC\Expansion1\UI\FrontEnd\GameSetup\SelectSponsor.lua
+2026-06-01 02:29:42,475 - be_injector - INFO - Already patched, skipping: assets\DLC\Expansion1\UI\FrontEnd\GameSetup\SelectSponsor.lua
+2026-06-01 02:29:42,476 - be_injector - INFO - Already patched, skipping: assets\DLC\Expansion1\UI\FrontEnd\GameSetup\SelectPlanet.lua
+2026-06-01 02:29:42,477 - be_injector - INFO - Already patched, skipping: assets\DLC\Expansion1\UI\FrontEnd\GameSetup\SelectPlanet.lua
+2026-06-01 02:29:42,479 - be_injector - WARNING - Pattern not found in assets\DLC\Expansion1\UI\FrontEnd\GameSetup\SelectPlanet.lua (no changes made)
+2026-06-01 02:29:42,480 - be_injector - INFO - Already patched, skipping: assets\DLC\Expansion1\UI\FrontEnd\GameSetup\SelectPlanet.lua
+2026-06-01 02:29:42,480 - be_injector - INFO - Already patched, skipping: assets\DLC\Expansion1\UI\FrontEnd\GameSetup\SelectPlanet.lua
+2026-06-01 02:29:42,481 - be_injector - INFO - Already patched, skipping by satisfied_pattern: assets\DLC\Expansion1\UI\FrontEnd\GameSetup\SelectPlanet.lua
+2026-06-01 02:29:42,482 - be_injector - INFO - Already patched, skipping: assets\UI\FrontEnd\GameSetup\GameSetupScreen.lua
+2026-06-01 02:29:42,483 - be_injector - INFO - Already patched, skipping: assets\UI\FrontEnd\PreGameScreen.lua
+2026-06-01 02:29:42,484 - be_injector - INFO - Already patched, skipping: assets\UI\FrontEnd\PreGameScreen.lua
+2026-06-01 02:29:42,485 - be_injector - WARNING - Pattern not found in assets\UI\FrontEnd\PreGameScreen.lua (no changes made)
+2026-06-01 02:29:42,487 - be_injector - INFO - Successfully patched: assets\UI\FrontEnd\PreGameScreen.lua
+2026-06-01 02:29:42,510 - be_injector - WARNING - Pattern not found in assets\UI\FrontEnd\PreGameScreen.lua (no changes made)
+2026-06-01 02:29:42,511 - be_injector - WARNING - Pattern not found in assets\UI\FrontEnd\PreGameScreen.lua (no changes made)
+2026-06-01 02:29:42,512 - be_injector - WARNING - Pattern not found in assets\UI\FrontEnd\PreGameScreen.lua (no changes made)
+2026-06-01 02:29:42,513 - be_injector - WARNING - Pattern not found in assets\UI\FrontEnd\PreGameScreen.lua (no changes made)
+2026-06-01 02:29:42,514 - be_injector - INFO - Already patched, skipping: assets\UI\FrontEnd\PreGameScreen.lua
+2026-06-01 02:29:42,514 - be_injector - INFO - Already patched, skipping: assets\UI\FrontEnd\PreGameScreen.lua
+2026-06-01 02:29:42,531 - be_injector - INFO - Already patched, skipping: assets\DLC\Expansion1\UI\FrontEnd\GameSetup\AdvancedSetup.lua
+2026-06-01 02:29:42,533 - be_injector - INFO - Already patched, skipping: assets\UI\Options\OptionsMenu.lua
+2026-06-01 02:29:42,534 - be_injector - INFO - Already patched, skipping: assets\UI\FrontEnd\PremiumContentMenu.lua
+2026-06-01 02:29:42,555 - be_injector - INFO - Already patched, skipping: assets\UI\InGame\WorldView\WorldView.lua
+2026-06-01 02:29:42,555 - be_injector - INFO - Already patched, skipping: assets\DLC\Expansion1\UI\InGame\WorldView\WorldView.lua
+2026-06-01 02:29:42,556 - be_injector - INFO - Already patched, skipping: assets\DLC\Expansion1\UI\InGame\WorldView\Advisors.lua
+2026-06-01 02:29:42,557 - be_injector - INFO - Already patched, skipping: assets\DLC\Expansion1\UI\InGame\WorldView\Advisors.lua
+2026-06-01 02:29:42,558 - be_injector - INFO - Already patched, skipping: assets\UI\InGame\Popups\AdvisorInfoPopup.lua
+2026-06-01 02:29:42,577 - be_injector - INFO - Already patched, skipping: assets\UI\InGame\Popups\TutorialPopup.lua
+2026-06-01 02:29:42,578 - be_injector - INFO - Already patched, skipping: assets\UI\InGame\Popups\TutorialPopup.lua
+2026-06-01 02:29:42,578 - be_injector - INFO - Already patched, skipping: assets\DLC\Expansion1\UI\InGame\Popups\TutorialPopup.lua
+2026-06-01 02:29:42,579 - be_injector - INFO - Already patched, skipping: assets\DLC\Expansion1\UI\InGame\Popups\TutorialPopup.lua
+2026-06-01 02:29:42,597 - be_injector - INFO - Already patched, skipping: assets\UI\InGame\TechPopup.lua
+2026-06-01 02:29:42,614 - be_injector - INFO - Already patched, skipping: assets\UI\InGame\TechTree\TechTree.lua
+2026-06-01 02:29:42,614 - be_injector - INFO - Already patched, skipping: assets\DLC\Expansion1\UI\InGame\TechTree\TechTree.lua
+2026-06-01 02:29:42,636 - be_injector - INFO - Already patched, skipping: assets\UI\InGame\Menus\GameMenu.lua
+2026-06-01 02:29:42,636 - be_injector - INFO - Already patched, skipping: assets\DLC\Expansion1\UI\InGame\GameMenu.lua
+2026-06-01 02:29:42,637 - be_injector - INFO - Already patched, skipping: assets\DLC\Expansion1\UI\FrontEnd\LoadScreen.lua
+2026-06-01 02:29:42,638 - be_injector - INFO - Already patched, skipping: assets\DLC\Expansion1\UI\InGame\Popups\ProductionPopup.lua
+2026-06-01 02:29:42,639 - be_injector - INFO - Already patched, skipping: assets\DLC\Expansion1\UI\InGame\Popups\VirtuesPopup.lua
+2026-06-01 02:29:42,640 - be_injector - INFO - Already patched, skipping: assets\DLC\Expansion1\UI\InGame\Popups\ChooseInternationalTradeRoutePopup.lua
+2026-06-01 02:29:42,642 - be_injector - INFO - Already patched, skipping: assets\DLC\Expansion1\UI\InGame\Popups\UnitUpgradePopup.lua
+2026-06-01 02:29:42,662 - be_injector - INFO - Already patched, skipping: assets\UI\InGame\InGame.lua
+2026-06-01 02:29:42,663 - be_injector - INFO - Already patched, skipping: assets\DLC\Expansion1\UI\InGame\InGame.lua
+2026-06-01 02:29:42,664 - be_injector - INFO - Already patched, skipping: assets\UI\InGame\InGame.lua
+2026-06-01 02:29:42,665 - be_injector - INFO - Already patched, skipping: assets\DLC\Expansion1\UI\InGame\InGame.lua
+2026-06-01 02:29:42,683 - be_injector - INFO - Already patched, skipping: assets\UI\FrontEnd\LegalScreen.lua
+2026-06-01 02:29:42,708 - be_injector - INFO - Already patched, skipping: assets\UI\InGame\CityView\CityView.lua
+2026-06-01 02:29:42,709 - be_injector - INFO - Already patched, skipping: assets\UI\InGame\CityView\CityView.lua
+2026-06-01 02:29:42,710 - be_injector - INFO - Already patched, skipping: assets\DLC\Expansion1\UI\InGame\CityView\CityView.lua
+2026-06-01 02:29:42,731 - be_injector - INFO - Already patched, skipping: assets\UI\InGame\Popups\QuestLogPopup.lua
+2026-06-01 02:29:42,732 - be_injector - INFO - Already patched, skipping: assets\DLC\Expansion1\UI\InGame\Popups\QuestLogPopup.lua
+2026-06-01 02:29:42,733 - be_injector - INFO - Already patched, skipping: assets\DLC\Expansion1\UI\InGame\Popups\CovertOpsPanel.lua
+2026-06-01 02:29:42,734 - be_injector - INFO - Already patched, skipping: assets\DLC\Expansion1\UI\InGame\Diplomacy\States\DiplomacyState_Actions.lua
+2026-06-01 02:29:42,735 - be_injector - INFO - Already patched, skipping: assets\DLC\Expansion1\UI\InGame\Popups\ArtifactsPopup.lua
+2026-06-01 02:29:42,736 - be_injector - INFO - Already patched, skipping: assets\DLC\Expansion1\UI\InGame\Popups\DiplomacySummaryPopup.lua
+2026-06-01 02:29:42,737 - be_injector - INFO - Already patched, skipping: assets\DLC\Expansion1\UI\InGame\Popups\TradeRouteOverview.lua
+2026-06-01 02:29:42,738 - be_injector - INFO - Already patched, skipping: assets\DLC\Expansion1\UI\InGame\Popups\EconomicOverview.lua
+2026-06-01 02:29:42,758 - be_injector - INFO - Already patched, skipping: assets\UI\InGame\Popups\EconomicOverview.lua
+2026-06-01 02:29:42,759 - be_injector - INFO - Already patched, skipping: assets\UI\InGame\Popups\MilitaryOverview.lua
+2026-06-01 04:12:50,899 - be_injector - INFO - Injector started
+2026-06-01 04:12:50,900 - be_injector - INFO - Already patched, skipping: assets\UI\FrontEnd\FrontEnd.lua
+2026-06-01 04:12:50,901 - be_injector - INFO - Already patched, skipping: assets\UI\FrontEnd\FrontEnd.lua
+2026-06-01 04:12:50,901 - be_injector - INFO - Already patched, skipping: assets\UI\FrontEnd\FrontEnd.lua
+2026-06-01 04:12:50,902 - be_injector - INFO - Already patched, skipping: assets\DLC\Expansion1\UI\FrontEnd\MainMenu.lua
+2026-06-01 04:12:50,902 - be_injector - INFO - Already patched, skipping: assets\DLC\Expansion1\UI\FrontEnd\GameSetup\SelectPlanet.lua
+2026-06-01 04:12:50,902 - be_injector - INFO - Already patched, skipping: assets\DLC\Expansion1\UI\FrontEnd\SinglePlayer.lua
+2026-06-01 04:12:50,903 - be_injector - INFO - Already patched, skipping by satisfied_pattern: assets\DLC\Expansion1\UI\FrontEnd\SinglePlayer.lua
+2026-06-01 04:12:50,903 - be_injector - INFO - Already patched, skipping by satisfied_pattern: assets\DLC\Expansion1\UI\FrontEnd\SinglePlayer.lua
+2026-06-01 04:12:50,904 - be_injector - INFO - Already patched, skipping: assets\DLC\Expansion1\UI\FrontEnd\SinglePlayer.lua
+2026-06-01 04:12:50,904 - be_injector - INFO - Already patched, skipping: assets\DLC\Expansion1\UI\FrontEnd\LoadMenu.lua
+2026-06-01 04:12:50,905 - be_injector - INFO - Already patched, skipping: assets\UI\FrontEnd\ExitConfirm.lua
+2026-06-01 04:12:50,905 - be_injector - INFO - Already patched, skipping: assets\DLC\Expansion1\UI\FrontEnd\GameSetup\SelectSponsor.lua
+2026-06-01 04:12:50,905 - be_injector - INFO - Already patched, skipping: assets\DLC\Expansion1\UI\FrontEnd\GameSetup\SelectSponsor.lua
+2026-06-01 04:12:50,906 - be_injector - INFO - Already patched, skipping: assets\DLC\Expansion1\UI\FrontEnd\GameSetup\SelectPlanet.lua
+2026-06-01 04:12:50,906 - be_injector - INFO - Already patched, skipping: assets\DLC\Expansion1\UI\FrontEnd\GameSetup\SelectPlanet.lua
+2026-06-01 04:12:50,907 - be_injector - WARNING - Pattern not found in assets\DLC\Expansion1\UI\FrontEnd\GameSetup\SelectPlanet.lua (no changes made)
+2026-06-01 04:12:50,907 - be_injector - INFO - Already patched, skipping: assets\DLC\Expansion1\UI\FrontEnd\GameSetup\SelectPlanet.lua
+2026-06-01 04:12:50,908 - be_injector - INFO - Already patched, skipping: assets\DLC\Expansion1\UI\FrontEnd\GameSetup\SelectPlanet.lua
+2026-06-01 04:12:50,908 - be_injector - INFO - Already patched, skipping by satisfied_pattern: assets\DLC\Expansion1\UI\FrontEnd\GameSetup\SelectPlanet.lua
+2026-06-01 04:12:50,909 - be_injector - INFO - Already patched, skipping: assets\UI\FrontEnd\GameSetup\GameSetupScreen.lua
+2026-06-01 04:12:50,909 - be_injector - INFO - Already patched, skipping: assets\UI\FrontEnd\PreGameScreen.lua
+2026-06-01 04:12:50,910 - be_injector - INFO - Already patched, skipping: assets\UI\FrontEnd\PreGameScreen.lua
+2026-06-01 04:12:50,910 - be_injector - WARNING - Pattern not found in assets\UI\FrontEnd\PreGameScreen.lua (no changes made)
+2026-06-01 04:12:50,911 - be_injector - INFO - Successfully patched: assets\UI\FrontEnd\PreGameScreen.lua
+2026-06-01 04:12:50,924 - be_injector - WARNING - Pattern not found in assets\UI\FrontEnd\PreGameScreen.lua (no changes made)
+2026-06-01 04:12:50,926 - be_injector - WARNING - Pattern not found in assets\UI\FrontEnd\PreGameScreen.lua (no changes made)
+2026-06-01 04:12:50,927 - be_injector - WARNING - Pattern not found in assets\UI\FrontEnd\PreGameScreen.lua (no changes made)
+2026-06-01 04:12:50,927 - be_injector - WARNING - Pattern not found in assets\UI\FrontEnd\PreGameScreen.lua (no changes made)
+2026-06-01 04:12:50,927 - be_injector - INFO - Already patched, skipping: assets\UI\FrontEnd\PreGameScreen.lua
+2026-06-01 04:12:50,928 - be_injector - INFO - Already patched, skipping: assets\UI\FrontEnd\PreGameScreen.lua
+2026-06-01 04:12:50,940 - be_injector - INFO - Already patched, skipping: assets\DLC\Expansion1\UI\FrontEnd\GameSetup\AdvancedSetup.lua
+2026-06-01 04:12:50,941 - be_injector - INFO - Already patched, skipping: assets\UI\Options\OptionsMenu.lua
+2026-06-01 04:12:50,941 - be_injector - INFO - Already patched, skipping: assets\UI\FrontEnd\PremiumContentMenu.lua
+2026-06-01 04:12:50,954 - be_injector - INFO - Already patched, skipping: assets\UI\InGame\WorldView\WorldView.lua
+2026-06-01 04:12:50,955 - be_injector - INFO - Already patched, skipping: assets\DLC\Expansion1\UI\InGame\WorldView\WorldView.lua
+2026-06-01 04:12:50,955 - be_injector - INFO - Already patched, skipping: assets\DLC\Expansion1\UI\InGame\WorldView\Advisors.lua
+2026-06-01 04:12:50,955 - be_injector - INFO - Already patched, skipping: assets\DLC\Expansion1\UI\InGame\WorldView\Advisors.lua
+2026-06-01 04:12:50,956 - be_injector - INFO - Already patched, skipping: assets\UI\InGame\Popups\AdvisorInfoPopup.lua
+2026-06-01 04:12:50,968 - be_injector - INFO - Already patched, skipping: assets\UI\InGame\Popups\TutorialPopup.lua
+2026-06-01 04:12:50,968 - be_injector - INFO - Already patched, skipping: assets\UI\InGame\Popups\TutorialPopup.lua
+2026-06-01 04:12:50,969 - be_injector - INFO - Already patched, skipping: assets\DLC\Expansion1\UI\InGame\Popups\TutorialPopup.lua
+2026-06-01 04:12:50,969 - be_injector - INFO - Already patched, skipping: assets\DLC\Expansion1\UI\InGame\Popups\TutorialPopup.lua
+2026-06-01 04:12:50,981 - be_injector - INFO - Already patched, skipping: assets\UI\InGame\TechPopup.lua
+2026-06-01 04:12:50,992 - be_injector - INFO - Already patched, skipping: assets\UI\InGame\TechTree\TechTree.lua
+2026-06-01 04:12:50,992 - be_injector - INFO - Already patched, skipping: assets\DLC\Expansion1\UI\InGame\TechTree\TechTree.lua
+2026-06-01 04:12:51,005 - be_injector - INFO - Already patched, skipping: assets\UI\InGame\Menus\GameMenu.lua
+2026-06-01 04:12:51,006 - be_injector - INFO - Already patched, skipping: assets\DLC\Expansion1\UI\InGame\GameMenu.lua
+2026-06-01 04:12:51,006 - be_injector - INFO - Already patched, skipping: assets\DLC\Expansion1\UI\FrontEnd\LoadScreen.lua
+2026-06-01 04:12:51,007 - be_injector - INFO - Already patched, skipping: assets\DLC\Expansion1\UI\InGame\Popups\ProductionPopup.lua
+2026-06-01 04:12:51,007 - be_injector - INFO - Already patched, skipping: assets\DLC\Expansion1\UI\InGame\Popups\VirtuesPopup.lua
+2026-06-01 04:12:51,008 - be_injector - INFO - Already patched, skipping: assets\DLC\Expansion1\UI\InGame\Popups\ChooseInternationalTradeRoutePopup.lua
+2026-06-01 04:12:51,008 - be_injector - INFO - Already patched, skipping: assets\DLC\Expansion1\UI\InGame\Popups\UnitUpgradePopup.lua
+2026-06-01 04:12:51,019 - be_injector - INFO - Already patched, skipping: assets\UI\InGame\InGame.lua
+2026-06-01 04:12:51,020 - be_injector - INFO - Already patched, skipping: assets\DLC\Expansion1\UI\InGame\InGame.lua
+2026-06-01 04:12:51,020 - be_injector - INFO - Already patched, skipping: assets\UI\InGame\InGame.lua
+2026-06-01 04:12:51,021 - be_injector - INFO - Already patched, skipping: assets\DLC\Expansion1\UI\InGame\InGame.lua
+2026-06-01 04:12:51,030 - be_injector - INFO - Already patched, skipping: assets\UI\FrontEnd\LegalScreen.lua
+2026-06-01 04:12:51,043 - be_injector - INFO - Already patched, skipping: assets\UI\InGame\CityView\CityView.lua
+2026-06-01 04:12:51,044 - be_injector - INFO - Already patched, skipping: assets\UI\InGame\CityView\CityView.lua
+2026-06-01 04:12:51,044 - be_injector - INFO - Already patched, skipping: assets\DLC\Expansion1\UI\InGame\CityView\CityView.lua
+2026-06-01 04:12:51,057 - be_injector - INFO - Already patched, skipping: assets\UI\InGame\Popups\QuestLogPopup.lua
+2026-06-01 04:12:51,057 - be_injector - INFO - Already patched, skipping: assets\DLC\Expansion1\UI\InGame\Popups\QuestLogPopup.lua
+2026-06-01 04:12:51,058 - be_injector - INFO - Already patched, skipping: assets\DLC\Expansion1\UI\InGame\Popups\CovertOpsPanel.lua
+2026-06-01 04:12:51,058 - be_injector - INFO - Already patched, skipping: assets\DLC\Expansion1\UI\InGame\Diplomacy\States\DiplomacyState_Actions.lua
+2026-06-01 04:12:51,059 - be_injector - INFO - Already patched, skipping: assets\DLC\Expansion1\UI\InGame\Popups\ArtifactsPopup.lua
+2026-06-01 04:12:51,059 - be_injector - INFO - Already patched, skipping: assets\DLC\Expansion1\UI\InGame\Popups\DiplomacySummaryPopup.lua
+2026-06-01 04:12:51,060 - be_injector - INFO - Already patched, skipping: assets\DLC\Expansion1\UI\InGame\Popups\TradeRouteOverview.lua
+2026-06-01 04:12:51,060 - be_injector - INFO - Already patched, skipping: assets\DLC\Expansion1\UI\InGame\Popups\EconomicOverview.lua
+2026-06-01 04:12:51,062 - be_injector - INFO - Already patched, skipping: assets\UI\InGame\Popups\EconomicOverview.lua
+2026-06-01 04:12:51,063 - be_injector - INFO - Already patched, skipping: assets\UI\InGame\Popups\MilitaryOverview.lua
