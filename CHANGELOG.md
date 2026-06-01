@@ -8,6 +8,7 @@ All notable changes to CivBE-Access are documented here.
 - **Overview menus are becoming mutually exclusive.** Opening one accessible overview now closes whichever was open before, so menus no longer stack on top of each other — open the Economic overview, press the Diplomacy key, and Economic closes as Diplomacy opens; Escape returns you to the map. First wired for the Economic and Diplomacy overviews (extending to the rest).
 
 ### Bug fixes:
+- **Escape now closes the city view.** In specialist mode, the first Escape exits specialist mode; a second Escape closes the city view.
 - **Virtues popup now announces 'Nothing available, press Escape to close' when no virtues are available, and Escape reliably closes it** (previously input was silently swallowed).
 - **Tech Web no longer cuts off its opening announcement before the first tech is spoken.**
 - **Escape now reliably closes the Military Overview panel** (previously the handler popped but the panel stayed visible).
