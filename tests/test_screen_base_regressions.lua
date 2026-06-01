@@ -15,5 +15,39 @@ print("\n[ScreenBase regressions]")
 
 -- Each individual test lives in Tasks 0.2 / 0.3 / 0.4 below.
 
+-- ── Bug 1: Escape on EconOverview must close the engine popup ────────────────
+do
+    -- Reset modules
+    HandlerStack = nil
+    Input        = nil
+    include("CivBEAccess_HandlerStack")
+
+    -- Stub the global the EconOverview file looks up at file load time
+    OnClose = nil
+    local _closedByEngine = false
+    OnClose = function() _closedByEngine = true end
+
+    -- Capture dispatch
+    local _dispatch = nil
+    local _real_SIH = ContextPtr.SetInputHandler
+    ContextPtr.SetInputHandler = function(_, fn) _dispatch = fn end
+    HandlerStack.install()
+    ContextPtr.SetInputHandler = _real_SIH
+
+    -- Load the file under test (it auto-registers ShowHideHandler etc.)
+    -- We just need the handler installed on the stack.
+    package.loaded["CivBEAccess_EconomicOverviewAccess"] = nil
+    CivBEAccess_EconomicOverviewAccess = nil
+    include("CivBEAccess_EconomicOverviewAccess")
+
+    -- Drive the show path so the handler pushes
+    if type(ShowHideHandler) == "function" then ShowHideHandler(false, false) end
+
+    -- Send Escape (CivBE vk=108)
+    _dispatch(KeyEvents.KeyDown, 108, 0)
+
+    expect("Escape on EconOverview calls engine OnClose", _closedByEngine == true)
+end
+
 print(string.format("\n[ScreenBase regressions] %d pass, %d fail", _pass, _fail))
 if _fail > 0 then os.exit(1) end
