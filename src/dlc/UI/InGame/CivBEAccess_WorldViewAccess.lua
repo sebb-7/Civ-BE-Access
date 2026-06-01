@@ -49,6 +49,11 @@ _acc_action_menu_open = false
 _acc_menu_depth       = _acc_menu_depth or "root"
 _acc_menu_group_idx   = _acc_menu_group_idx or 1
 _acc_action_groups    = _acc_action_groups or {}
+-- Toggle: when true, MapCursor.moveDirection (called from the QEADZC hex
+-- block in _baselineHandler.handleKey) appends "<x>, <y>" via speakQueued
+-- after the normal terrain glance. Toggle on/off with Alt+K. Bare K reads
+-- the current cursor coordinates regardless of the toggle.
+_acc_announce_coords  = _acc_announce_coords or false
 
 local VK_OEM_PERIOD = 190
 local VK_OEM_COMMA = 188
@@ -703,23 +708,53 @@ local _baselineHandler = {
             end
         end
 
-        -- ── Cursor hex movement: Q E A D Z C and numpad equivalents (7 9 4 6 1 3) ─
-        -- Arrow keys are reserved for menu and overlay navigation. They must NEVER be
-        -- consumed here. Pass them all through to vanilla and overlays.
+        -- ── Cursor hex movement: Q E A D Z C only (Civ V Access spatial layout) ──
+        -- Arrow keys are reserved for menu and overlay navigation; they MUST NEVER
+        -- be consumed here. KeyIsHex* matches QEADZC letters only as of the
+        -- 2026-06-01 user-requested revert from the brief arrow-key binding.
         if not alt and not ctrl and not shift then
-            local _shift = shift == true
             local dir = nil
-            if     KeyIsHexNW(nk, _shift) then dir = DirectionTypes.DIRECTION_NORTHWEST
-            elseif KeyIsHexNE(nk, _shift) then dir = DirectionTypes.DIRECTION_NORTHEAST
-            elseif KeyIsHexW(nk)          then dir = DirectionTypes.DIRECTION_WEST
-            elseif KeyIsHexE(nk)          then dir = DirectionTypes.DIRECTION_EAST
-            elseif KeyIsHexSW(nk, _shift) then dir = DirectionTypes.DIRECTION_SOUTHWEST
-            elseif KeyIsHexSE(nk, _shift) then dir = DirectionTypes.DIRECTION_SOUTHEAST
+            if     KeyIsHexNW(nk) then dir = DirectionTypes.DIRECTION_NORTHWEST
+            elseif KeyIsHexNE(nk) then dir = DirectionTypes.DIRECTION_NORTHEAST
+            elseif KeyIsHexW(nk)  then dir = DirectionTypes.DIRECTION_WEST
+            elseif KeyIsHexE(nk)  then dir = DirectionTypes.DIRECTION_EAST
+            elseif KeyIsHexSW(nk) then dir = DirectionTypes.DIRECTION_SOUTHWEST
+            elseif KeyIsHexSE(nk) then dir = DirectionTypes.DIRECTION_SOUTHEAST
             end
             if dir then
                 MapCursor.moveDirection(dir)
+                -- Auto-announce coordinates when the toggle is on.
+                if _acc_announce_coords then
+                    local plot = MapCursor.currentPlot and MapCursor.currentPlot()
+                    if plot then
+                        Speech.speakQueued(
+                            tostring(plot:GetX()) .. ", " .. tostring(plot:GetY()))
+                    end
+                end
                 return true
             end
+        end
+
+        -- ── K: announce current cursor coordinates ───────────────────────────────
+        -- Alt+K: toggle auto-announcement of coordinates after each cursor move.
+        -- K accepts both the CivBE-internal code (VK_LETTER_K = 11) and the
+        -- Firaxis Keys.K (Windows VK_K = 75) so it works on either keymap.
+        if (nk == VK_LETTER_K or (Keys and nk == Keys.K)) and not ctrl and not shift then
+            if alt then
+                _acc_announce_coords = not _acc_announce_coords
+                Speech.speakInterrupt(_acc_announce_coords
+                    and "Coordinates announce on."
+                    or  "Coordinates announce off.")
+                return true
+            end
+            local plot = MapCursor.currentPlot and MapCursor.currentPlot()
+            if plot then
+                Speech.speakInterrupt(
+                    "Tile " .. tostring(plot:GetX()) .. ", " .. tostring(plot:GetY()) .. ".")
+            else
+                Speech.speakInterrupt("No tile under cursor.")
+            end
+            return true
         end
 
         -- ── Alt + direction: move selected unit one hex ───────────────────────────

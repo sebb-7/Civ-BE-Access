@@ -160,18 +160,36 @@ function KeyIsEnd(nk)   return nk == VK_END   end
 function KeyIsBack(nk)  return nk == VK_BACK  end
 
 -- ── Hex direction predicates ─────────────────────────────────────────────────
--- CivBE maps are six-direction hex. The accessible inputs accepted are:
---   Up arrow                → NE (Shift+Up → NW)
---   Down arrow              → SE (Shift+Down → SW)
---   Left arrow              → W
---   Right arrow             → E
---   Letters Q/E/A/D/Z/C     → NW/NE/W/E/SW/SE  (Civ V Access spatial layout)
--- Each predicate takes nk plus the current shift state (default false) so
--- the up/down split between NE/NW and SE/SW is resolvable from one set of
--- callsites. W/E ignore shift.
-function KeyIsHexNW(nk, shift) return nk == VK_LETTER_Q or (nk == VK_UP   and shift == true) end
-function KeyIsHexNE(nk, shift) return nk == VK_LETTER_E or (nk == VK_UP   and not shift) end
-function KeyIsHexW(nk)          return nk == VK_LETTER_A or nk == VK_LEFT end
-function KeyIsHexE(nk)          return nk == VK_LETTER_D or nk == VK_RIGHT end
-function KeyIsHexSW(nk, shift)  return nk == VK_LETTER_Z or (nk == VK_DOWN and shift == true) end
-function KeyIsHexSE(nk, shift)  return nk == VK_LETTER_C or (nk == VK_DOWN and not shift) end
+-- CivBE maps are six-direction hex. The Civ V Access spatial QEADZC layout:
+--   Q E
+--   A D    (visual hex around the center)
+--   Z C
+-- Letters are accepted via BOTH VK_LETTER_* (CivBE alphabetical ordinal:
+-- Q=17, E=5, A=1, D=4, Z=26, C=3) AND Firaxis Keys.* (Windows VK: Q=81, …)
+-- so the same predicate works regardless of which code the host engine
+-- delivers on a given keyboard.
+--
+-- Arrow keys were briefly added to these predicates (commit 6630a1c) but
+-- the user rejected that mapping: arrows are exclusively for menu / list
+-- navigation inside overlays. Hex movement on the world map and in target
+-- mode is letters-only. The `shift` argument is kept on NW/SW/SE for API
+-- stability but is currently unused — left in place so callers do not have
+-- to be updated when modifier-aware variants come back.
+function KeyIsHexNW(nk, shift)
+    return nk == VK_LETTER_Q or (Keys and nk == Keys.Q) or false
+end
+function KeyIsHexNE(nk, shift)
+    return nk == VK_LETTER_E or (Keys and nk == Keys.E) or false
+end
+function KeyIsHexW(nk)
+    return nk == VK_LETTER_A or (Keys and nk == Keys.A) or false
+end
+function KeyIsHexE(nk)
+    return nk == VK_LETTER_D or (Keys and nk == Keys.D) or false
+end
+function KeyIsHexSW(nk, shift)
+    return nk == VK_LETTER_Z or (Keys and nk == Keys.Z) or false
+end
+function KeyIsHexSE(nk, shift)
+    return nk == VK_LETTER_C or (Keys and nk == Keys.C) or false
+end

@@ -1,7 +1,11 @@
 -- tests/test_target_movement.lua
--- Locks: arrow keys move the target cursor in Targeting mode. Was broken
--- because Targeting.handleKey only checked Keys.Q/E/A/D/Z/C (Windows VK) +
--- Keys.VK_NUMPAD* — neither set matches a CivBE-remapped no-numpad keyboard.
+-- Locks the hex-direction contract for Targeting:
+--   * Letters Q E A D Z C move the cursor (NW NE W E SW SE)
+--   * Arrow keys do NOT move the cursor — they are reserved for menu
+--     navigation inside overlays per 2026-06-01 user requirement.
+-- Originally this file expected arrow-key hex movement too. The user
+-- rejected that mapping; arrows are now letter-only. Tests updated to
+-- match.
 local _pass, _fail = 0, 0
 local function expect(desc, cond)
     if cond then print("  PASS  " .. desc); _pass = _pass + 1
@@ -26,46 +30,63 @@ Map.PlotDirection = function(x, y, dir)
     return _origPlotDirection(x, y, dir)
 end
 
--- Synthesise a Targeting state (the test seam is added in Task A.3).
-T._setStateForTests({ kind = "move", x = 5, y = 5, unit = {owner=0,id=1} })
+local function _fresh()
+    _lastDir = nil
+    T._setStateForTests({ kind = "move", x = 5, y = 5, unit = {owner=0,id=1} })
+end
 
-T.handleKey(84, {shift=false})  -- Up arrow alone → NE
-expect("Up arrow → NORTHEAST", _lastDir == DirectionTypes.DIRECTION_NORTHEAST)
-
-_lastDir = nil
-T._setStateForTests({ kind = "move", x = 5, y = 5, unit = {owner=0,id=1} })
-T.handleKey(84, {shift=true})   -- Up arrow + shift → NW
-expect("Shift+Up → NORTHWEST", _lastDir == DirectionTypes.DIRECTION_NORTHWEST)
-
-_lastDir = nil
-T._setStateForTests({ kind = "move", x = 5, y = 5, unit = {owner=0,id=1} })
-T.handleKey(86, {shift=false})  -- Down arrow alone → SE
-expect("Down arrow → SOUTHEAST", _lastDir == DirectionTypes.DIRECTION_SOUTHEAST)
-
-_lastDir = nil
-T._setStateForTests({ kind = "move", x = 5, y = 5, unit = {owner=0,id=1} })
-T.handleKey(86, {shift=true})   -- Down + shift → SW
-expect("Shift+Down → SOUTHWEST", _lastDir == DirectionTypes.DIRECTION_SOUTHWEST)
-
-_lastDir = nil
-T._setStateForTests({ kind = "move", x = 5, y = 5, unit = {owner=0,id=1} })
-T.handleKey(83, {})             -- Left arrow → W
-expect("Left arrow → WEST", _lastDir == DirectionTypes.DIRECTION_WEST)
-
-_lastDir = nil
-T._setStateForTests({ kind = "move", x = 5, y = 5, unit = {owner=0,id=1} })
-T.handleKey(85, {})             -- Right arrow → E
-expect("Right arrow → EAST", _lastDir == DirectionTypes.DIRECTION_EAST)
-
-_lastDir = nil
-T._setStateForTests({ kind = "move", x = 5, y = 5, unit = {owner=0,id=1} })
-T.handleKey(17, {})             -- Letter Q (vk=17 in CivBE) → NW
+-- ── Letters move the target cursor ───────────────────────────────────────────
+_fresh()
+T.handleKey(17, {})              -- Letter Q (vk=17) → NW
 expect("Q letter → NORTHWEST", _lastDir == DirectionTypes.DIRECTION_NORTHWEST)
 
-_lastDir = nil
-T._setStateForTests({ kind = "move", x = 5, y = 5, unit = {owner=0,id=1} })
-T.handleKey(3, {})              -- Letter C (vk=3 in CivBE) → SE
+_fresh()
+T.handleKey(5, {})               -- Letter E (vk=5)  → NE
+expect("E letter → NORTHEAST", _lastDir == DirectionTypes.DIRECTION_NORTHEAST)
+
+_fresh()
+T.handleKey(1, {})               -- Letter A (vk=1)  → W
+expect("A letter → WEST", _lastDir == DirectionTypes.DIRECTION_WEST)
+
+_fresh()
+T.handleKey(4, {})               -- Letter D (vk=4)  → E
+expect("D letter → EAST", _lastDir == DirectionTypes.DIRECTION_EAST)
+
+_fresh()
+T.handleKey(26, {})              -- Letter Z (vk=26) → SW
+expect("Z letter → SOUTHWEST", _lastDir == DirectionTypes.DIRECTION_SOUTHWEST)
+
+_fresh()
+T.handleKey(3, {})               -- Letter C (vk=3)  → SE
 expect("C letter → SOUTHEAST", _lastDir == DirectionTypes.DIRECTION_SOUTHEAST)
+
+-- ── Arrow keys do NOT move the target cursor ─────────────────────────────────
+-- They belong to menu and list navigation. Targeting must leave them alone
+-- so they fall through to overlays / vanilla.
+_fresh()
+T.handleKey(84, {})              -- Up arrow (vk=84)
+expect("Up arrow does not move target", _lastDir == nil)
+
+_fresh()
+T.handleKey(86, {})              -- Down arrow (vk=86)
+expect("Down arrow does not move target", _lastDir == nil)
+
+_fresh()
+T.handleKey(83, {})              -- Left arrow (vk=83)
+expect("Left arrow does not move target", _lastDir == nil)
+
+_fresh()
+T.handleKey(85, {})              -- Right arrow (vk=85)
+expect("Right arrow does not move target", _lastDir == nil)
+
+-- ── Shift + arrow also do nothing in target mode ─────────────────────────────
+_fresh()
+T.handleKey(84, {shift=true})    -- Shift+Up
+expect("Shift+Up does not move target", _lastDir == nil)
+
+_fresh()
+T.handleKey(86, {shift=true})    -- Shift+Down
+expect("Shift+Down does not move target", _lastDir == nil)
 
 Map.PlotDirection = _origPlotDirection
 print(string.format("\n[Target movement] %d pass, %d fail", _pass, _fail))
