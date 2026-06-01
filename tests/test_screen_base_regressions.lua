@@ -72,7 +72,7 @@ do
     -- Drive the popup-shown event with an empty virtue list (polyfill GameInfo
     -- briefly so the build loop runs without crashing).
     pcall(function()
-        Events.SerialEventGameMessagePopup({
+        Events.SerialEventGameMessagePopup.Fire({
             Type = ButtonPopupTypes and ButtonPopupTypes["BUTTONPOPUP_CHOOSEPOLICY"]
         })
     end)
@@ -109,7 +109,7 @@ do
     CivBEAccess_TechTreeAccess = nil
     include("CivBEAccess_TechTreeAccess")
     -- GameReady is what gates the push; fire it then drive show.
-    pcall(function() LuaEvents.CivBEAccess_GameReady() end)
+    pcall(function() LuaEvents.CivBEAccess_GameReady.Fire() end)
     if type(ShowHideHandler) == "function" then ShowHideHandler(false, false) end
 
     -- After open, the very first speech utterance must be ONE speakInterrupt that
