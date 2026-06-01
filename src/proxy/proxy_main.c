@@ -55,7 +55,15 @@ static PFN_lua_setfenv    g_real_hksi_lua_setfenv = NULL;
  * sidesteps whatever env-setting path HavokScript uses (which is NOT
  * hksi_lua_setfenv; that hook installed cleanly but never fired). */
 typedef void *(*PFN_hks_newstate)(const void *settings);
+typedef void *(*PFN_luaL_newstate)(void);
+typedef void *(*PFN_lua_newstate)(void *alloc, void *ud);
+typedef void *(*PFN_lua_newthread)(lua_State *L);
 static PFN_hks_newstate   g_real_hksi_hks_newstate = NULL;
+static PFN_hks_newstate   g_real_hks_newstate      = NULL;
+static PFN_luaL_newstate  g_real_luaL_newstate     = NULL;
+static PFN_lua_newstate   g_real_lua_newstate      = NULL;
+static PFN_lua_newthread  g_real_hksi_lua_newthread = NULL;
+static PFN_lua_newthread  g_real_lua_newthread      = NULL;
 static PFN_lua_getfield   g_real_lua_getfield   = NULL;
 static PFN_lua_setfield   g_real_lua_setfield   = NULL;
 static PFN_lua_pushnumber g_real_lua_pushnumber = NULL;
@@ -895,24 +903,56 @@ int proxy_hksi_lua_setfenv(lua_State *L, int idx) {
  * for sandboxing. This is the catch-all for sibling VMs that the various
  * setfenv hooks miss. */
 static LONG g_newstate_diag_n = 0;
-void *proxy_hksi_hks_newstate(const void *settings) {
-    void *L;
+
+/* Common path: inject globals into a freshly-created lua_State and log
+ * for the first N calls so we can see which entry point CivBE uses. */
+static void inject_into_new_state(void *L, const char *via) {
     LONG dn;
     char dbg[120];
-    L = g_real_hksi_hks_newstate ? g_real_hksi_hks_newstate(settings) : NULL;
-    if (!L) return L;
+    if (!L) return;
     dn = InterlockedIncrement(&g_newstate_diag_n);
-    if (dn <= 24 && log_write) {
-        wsprintfA(dbg, "[proxy] hksi_hks_newstate call#%ld L=%p", dn, L);
+    if (dn <= 32 && log_write) {
+        wsprintfA(dbg, "[proxy] %s call#%ld L=%p", via, dn, L);
         log_write(dbg);
     }
-    /* Inject — these are safe to call on a freshly created state because
-     * luaL_register only touches the globals table, which is constructed by
-     * the state itself before hksi_hks_newstate returns. */
     inject_tolk_global((lua_State *)L);
     inject_civbeaccess_global((lua_State *)L);
     inject_shared_accbe_pvqueue((lua_State *)L);
+}
+
+void *proxy_hksi_hks_newstate(const void *settings) {
+    void *L = g_real_hksi_hks_newstate ? g_real_hksi_hks_newstate(settings) : NULL;
+    inject_into_new_state(L, "hksi_hks_newstate");
     return L;
+}
+void *proxy_hks_newstate(const void *settings) {
+    void *L = g_real_hks_newstate ? g_real_hks_newstate(settings) : NULL;
+    inject_into_new_state(L, "hks_newstate");
+    return L;
+}
+void *proxy_luaL_newstate(void) {
+    void *L = g_real_luaL_newstate ? g_real_luaL_newstate() : NULL;
+    inject_into_new_state(L, "luaL_newstate");
+    return L;
+}
+void *proxy_lua_newstate(void *alloc, void *ud) {
+    void *L = g_real_lua_newstate ? g_real_lua_newstate(alloc, ud) : NULL;
+    inject_into_new_state(L, "lua_newstate");
+    return L;
+}
+/* lua_newthread / hksi_lua_newthread: coroutine-like — shares globals with
+ * parent. If CivBE uses these to create UI VMs, the new state inherits the
+ * bootstrap's _G (which already has CivBEAccess). We log the call so we can
+ * confirm but do not need to re-inject. */
+void *proxy_hksi_lua_newthread(lua_State *L) {
+    void *NL = g_real_hksi_lua_newthread ? g_real_hksi_lua_newthread(L) : NULL;
+    inject_into_new_state(NL, "hksi_lua_newthread");
+    return NL;
+}
+void *proxy_lua_newthread(lua_State *L) {
+    void *NL = g_real_lua_newthread ? g_real_lua_newthread(L) : NULL;
+    inject_into_new_state(NL, "lua_newthread");
+    return NL;
 }
 
 /* ── Helpers: find EXE directory ────────────────────────────────────────────── */
@@ -980,6 +1020,16 @@ static void load_real_dll(const char *dir) {
         "?hksi_lua_setfenv@@YAHPAUlua_State@@H@Z");
     g_real_hksi_hks_newstate = (PFN_hks_newstate) GetProcAddress(g_hReal,
         "?hksi_hks_newstate@@YAPAUlua_State@@ABVHksStateSettings@@@Z");
+    g_real_hks_newstate      = (PFN_hks_newstate) GetProcAddress(g_hReal,
+        "?hks_newstate@@YAPAUlua_State@@ABVHksStateSettings@@@Z");
+    g_real_luaL_newstate     = (PFN_luaL_newstate)GetProcAddress(g_hReal,
+        "?luaL_newstate@@YAPAUlua_State@@XZ");
+    g_real_lua_newstate      = (PFN_lua_newstate) GetProcAddress(g_hReal,
+        "?lua_newstate@@YAPAUlua_State@@P6APAXPAX0II@Z0@Z");
+    g_real_hksi_lua_newthread = (PFN_lua_newthread)GetProcAddress(g_hReal,
+        "?hksi_lua_newthread@@YAPAUlua_State@@PAU1@@Z");
+    g_real_lua_newthread      = (PFN_lua_newthread)GetProcAddress(g_hReal,
+        "?lua_newthread@@YAPAUlua_State@@PAU1@@Z");
     g_real_lua_getfield = (PFN_lua_getfield)GetProcAddress(g_hReal,
         "?lua_getfield@@YAXPAUlua_State@@HPBD@Z");
     g_real_lua_setfield = (PFN_lua_setfield)GetProcAddress(g_hReal,
@@ -1003,6 +1053,11 @@ static void load_real_dll(const char *dir) {
     log_ptr("[proxy] lua_setfenv",  (void *)g_real_lua_setfenv);
     log_ptr("[proxy] hksi_lua_setfenv", (void *)g_real_hksi_lua_setfenv);
     log_ptr("[proxy] hksi_hks_newstate", (void *)g_real_hksi_hks_newstate);
+    log_ptr("[proxy] hks_newstate",      (void *)g_real_hks_newstate);
+    log_ptr("[proxy] luaL_newstate",     (void *)g_real_luaL_newstate);
+    log_ptr("[proxy] lua_newstate",      (void *)g_real_lua_newstate);
+    log_ptr("[proxy] hksi_lua_newthread",(void *)g_real_hksi_lua_newthread);
+    log_ptr("[proxy] lua_newthread",     (void *)g_real_lua_newthread);
     log_ptr("[proxy] lua_getfield", (void *)g_real_lua_getfield);
     log_ptr("[proxy] lua_setfield", (void *)g_real_lua_setfield);
     log_ptr("[proxy] lua_tonumber",   (void *)g_real_lua_tonumber);
@@ -1214,19 +1269,23 @@ BOOL WINAPI DllMain(HINSTANCE hDll, DWORD reason, LPVOID reserved) {
                           "to export-only intercept");
             }
         }
-        /* Inline-hook hksi_hks_newstate too. The setfenv hooks never fire for
-         * sibling VMs, but every new state has to come through this function. */
-        if (g_real_hksi_hks_newstate) {
-            void *tramp = install_inline_hook(
-                (void *)g_real_hksi_hks_newstate,
-                (void *)proxy_hksi_hks_newstate);
-            if (tramp) {
-                g_real_hksi_hks_newstate = (PFN_hks_newstate)tramp;
-                log_write("[proxy] hksi_hks_newstate inline hook active");
-            } else {
-                log_write("[proxy] hksi_hks_newstate inline hook NOT installed");
+        /* Inline-hook every state-creation entry point — we don't know which
+         * one CivBE uses to create popup VMs (hksi_hks_newstate fires only
+         * for the bootstrap in practice). Each hook installs independently;
+         * whichever one fires gets us injection into the new VM. */
+        #define HOOK_NEW(real_var, real_t, hook_fn, label) \
+            if (real_var) { \
+                void *tramp = install_inline_hook((void *)(real_var), (void *)(hook_fn)); \
+                if (tramp) { real_var = (real_t)tramp; log_write("[proxy] " label " inline hook active"); } \
+                else { log_write("[proxy] " label " inline hook NOT installed"); } \
             }
-        }
+        HOOK_NEW(g_real_hksi_hks_newstate,  PFN_hks_newstate, proxy_hksi_hks_newstate,  "hksi_hks_newstate")
+        HOOK_NEW(g_real_hks_newstate,       PFN_hks_newstate, proxy_hks_newstate,       "hks_newstate")
+        HOOK_NEW(g_real_luaL_newstate,      PFN_luaL_newstate, proxy_luaL_newstate,     "luaL_newstate")
+        HOOK_NEW(g_real_lua_newstate,       PFN_lua_newstate, proxy_lua_newstate,       "lua_newstate")
+        HOOK_NEW(g_real_hksi_lua_newthread, PFN_lua_newthread, proxy_hksi_lua_newthread, "hksi_lua_newthread")
+        HOOK_NEW(g_real_lua_newthread,      PFN_lua_newthread, proxy_lua_newthread,      "lua_newthread")
+        #undef HOOK_NEW
         load_tolk(dir);
         log_write("[proxy] init complete");
         log_write("[proxy] Lua.log session mirrors reset: lua_ndjson_mirror.ndjson + civbeaccess_keyboard_trace "
