@@ -282,16 +282,25 @@ function Targeting.handleKey(wParam, mods)
     if wParam == keySpace or nk == 32 then return _preview() end
     if wParam == keyReturn or nk == 13 or KeyIsEnter(nk) then return _commit(mods.shift == true) end
 
+    local shift = mods.shift == true
     local dir = nil
-    if     wParam == Keys.Q or wParam == Keys.VK_NUMPAD7 then dir = DirectionTypes.DIRECTION_NORTHWEST
-    elseif wParam == Keys.E or wParam == Keys.VK_NUMPAD9 then dir = DirectionTypes.DIRECTION_NORTHEAST
-    elseif wParam == Keys.A or wParam == Keys.VK_NUMPAD4 then dir = DirectionTypes.DIRECTION_WEST
-    elseif wParam == Keys.D or wParam == Keys.VK_NUMPAD6 then dir = DirectionTypes.DIRECTION_EAST
-    elseif wParam == Keys.Z or wParam == Keys.VK_NUMPAD1 then dir = DirectionTypes.DIRECTION_SOUTHWEST
-    elseif wParam == Keys.C or wParam == Keys.VK_NUMPAD3 then dir = DirectionTypes.DIRECTION_SOUTHEAST
+    if     KeyIsHexNW(nk, shift) then dir = DirectionTypes.DIRECTION_NORTHWEST
+    elseif KeyIsHexNE(nk, shift) then dir = DirectionTypes.DIRECTION_NORTHEAST
+    elseif KeyIsHexW(nk)         then dir = DirectionTypes.DIRECTION_WEST
+    elseif KeyIsHexE(nk)         then dir = DirectionTypes.DIRECTION_EAST
+    elseif KeyIsHexSW(nk, shift) then dir = DirectionTypes.DIRECTION_SOUTHWEST
+    elseif KeyIsHexSE(nk, shift) then dir = DirectionTypes.DIRECTION_SOUTHEAST
     end
     if dir then return _moveCursor(dir) end
     return false
+end
+
+-- Test seam: only the offline harness should ever call this. Lets a test
+-- bootstrap a targeting state without exercising the full Targeting.enter
+-- path (which needs a real player / unit / plot graph that the polyfill
+-- does not provide).
+function Targeting._setStateForTests(s)
+    _state = s
 end
 
 print("CivBEAccess dev: targeting framework loaded.")
