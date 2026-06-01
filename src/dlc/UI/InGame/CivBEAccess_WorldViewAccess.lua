@@ -707,14 +707,14 @@ local _baselineHandler = {
         -- Arrow keys are reserved for menu and overlay navigation. They must NEVER be
         -- consumed here. Pass them all through to vanilla and overlays.
         if not alt and not ctrl and not shift then
-            local _wpn = tonumber(nk) or -1
+            local _shift = shift == true
             local dir = nil
-            if     nk == Keys.Q or nk == Keys.VK_NUMPAD7 or _wpn == 81 or _wpn == 103 then dir = DirectionTypes.DIRECTION_NORTHWEST
-            elseif nk == Keys.E or nk == Keys.VK_NUMPAD9 or _wpn == 69 or _wpn == 105 then dir = DirectionTypes.DIRECTION_NORTHEAST
-            elseif nk == Keys.A or nk == Keys.VK_NUMPAD4 or _wpn == 65 or _wpn == 100 then dir = DirectionTypes.DIRECTION_WEST
-            elseif nk == Keys.D or nk == Keys.VK_NUMPAD6 or _wpn == 68 or _wpn == 102 then dir = DirectionTypes.DIRECTION_EAST
-            elseif nk == Keys.Z or nk == Keys.VK_NUMPAD1 or _wpn == 90 or _wpn == 97  then dir = DirectionTypes.DIRECTION_SOUTHWEST
-            elseif nk == Keys.C or nk == Keys.VK_NUMPAD3 or _wpn == 67 or _wpn == 99  then dir = DirectionTypes.DIRECTION_SOUTHEAST
+            if     KeyIsHexNW(nk, _shift) then dir = DirectionTypes.DIRECTION_NORTHWEST
+            elseif KeyIsHexNE(nk, _shift) then dir = DirectionTypes.DIRECTION_NORTHEAST
+            elseif KeyIsHexW(nk)          then dir = DirectionTypes.DIRECTION_WEST
+            elseif KeyIsHexE(nk)          then dir = DirectionTypes.DIRECTION_EAST
+            elseif KeyIsHexSW(nk, _shift) then dir = DirectionTypes.DIRECTION_SOUTHWEST
+            elseif KeyIsHexSE(nk, _shift) then dir = DirectionTypes.DIRECTION_SOUTHEAST
             end
             if dir then
                 MapCursor.moveDirection(dir)
@@ -724,13 +724,14 @@ local _baselineHandler = {
 
         -- ── Alt + direction: move selected unit one hex ───────────────────────────
         if alt and not ctrl then
+            local _shift = shift == true
             local dir = nil
-            if     nk == Keys.Q or nk == Keys.VK_NUMPAD7 then dir = DirectionTypes.DIRECTION_NORTHWEST
-            elseif nk == Keys.E or nk == Keys.VK_NUMPAD9 then dir = DirectionTypes.DIRECTION_NORTHEAST
-            elseif nk == Keys.A or nk == Keys.VK_NUMPAD4 then dir = DirectionTypes.DIRECTION_WEST
-            elseif nk == Keys.D or nk == Keys.VK_NUMPAD6 then dir = DirectionTypes.DIRECTION_EAST
-            elseif nk == Keys.Z or nk == Keys.VK_NUMPAD1 then dir = DirectionTypes.DIRECTION_SOUTHWEST
-            elseif nk == Keys.C or nk == Keys.VK_NUMPAD3 then dir = DirectionTypes.DIRECTION_SOUTHEAST
+            if     KeyIsHexNW(nk, _shift) then dir = DirectionTypes.DIRECTION_NORTHWEST
+            elseif KeyIsHexNE(nk, _shift) then dir = DirectionTypes.DIRECTION_NORTHEAST
+            elseif KeyIsHexW(nk)          then dir = DirectionTypes.DIRECTION_WEST
+            elseif KeyIsHexE(nk)          then dir = DirectionTypes.DIRECTION_EAST
+            elseif KeyIsHexSW(nk, _shift) then dir = DirectionTypes.DIRECTION_SOUTHWEST
+            elseif KeyIsHexSE(nk, _shift) then dir = DirectionTypes.DIRECTION_SOUTHEAST
             end
             if dir then return CivBEAccess_UnitActions.directMove(dir) end
 
