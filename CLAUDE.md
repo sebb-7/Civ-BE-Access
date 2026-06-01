@@ -355,6 +355,8 @@ Every `pcall` / error branch must print a distinct `ACCESSIBILITY: ERROR: …` l
 
 - **Steam "Verify integrity" reverts base game patches.** `prep_game.ps1` (or `play_game.ps1`) must be re-run after any Steam update or cache verification. Consider adding a freshness check to `play_game.ps1` that warns if the patched files appear to have been reverted (e.g., compare a known line's presence).
 
+- **New overlay screens MUST use `Screen.new` from `CivBEAccess_ScreenBase`.** Do not hand-write handler tables with `KeyIsEsc(nk) then HandlerStack.pop(...); return true end` — that pattern repeatedly shipped with Escape consumed but the engine popup left visible. The base enforces `engineClose` on Escape, a single-utterance intro (title + count + first item via `CivBEAccess_ScreenIntro`), audible empty-list state ("…Press Escape to close."), and HandlerStack/Foreground/ModalOpen wiring. Subclasses provide only `buildItems`, `formatFocused`, `engineClose`, `titleText`, plus optional `onUp/onDown/onLeft/onRight/onExtraKey/selectFocused/onTeardown/afterHideKey/emptyText/capturesAllInput`. Reference implementations: `CivBEAccess_EconomicOverviewAccess.lua` (queued popup with ShowHideHandler), `CivBEAccess_VirtuesPopupAccess.lua` (event-driven popup with a sub-dialog handled via `onExtraKey` + wrapped `engineClose`), `CivBEAccess_TechTreeAccess.lua` (`onExtraKey` for filter mode + ring nav via `onUp/onDown` overrides).
+
 ---
 
 ## Critical Fixes (2026-05-18)
