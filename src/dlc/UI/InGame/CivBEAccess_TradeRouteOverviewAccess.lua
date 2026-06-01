@@ -2,10 +2,10 @@
 -- Accessibility layer for the Trade Route Overview (F10 / BUTTONPOPUP_TRADE_ROUTE_OVERVIEW).
 --
 -- Key map:
---   Tab         — cycle through tabs (YourTR → Available → With You)
---   Up / Down   — browse routes in current tab
---   Slash       — re-read current route
---   Escape      — pass through (closes popup)
+--   Tab         -- cycle through tabs (YourTR → Available → With You)
+--   Up / Down   -- browse routes in current tab
+--   Slash       -- re-read current route (base Slash handler)
+--   Escape      -- close screen (base Escape handler)
 --
 -- On show: announces current tab and route count.
 
@@ -19,6 +19,7 @@ include("CivBEAccess_Shared")
 include("CivBEAccess_OverlayRouting")
 include("CivBEAccess_WorldMapAnnounce")
 include("CivBEAccess_HandlerStack")
+include("CivBEAccess_ScreenBase")
 TRACE_LOAD("TradeRouteOverview")
 
 
@@ -28,24 +29,18 @@ pcall(function()
     LuaEvents.CivBEAccess_GameReady.Add(function() _gameReady = true end)
 end)
 
-local _focus   = 1
-
 local TAB_NAMES = { "Your Trade Routes", "Available Trade Routes", "Trade Routes With You" }
-local TAB_KEYS  = { "YourTR", "AvailableTR", "TRWithYou" }
 local TAB_FNS   = { RefreshYourTR, RefreshAvailableTR, RefreshTRWithYou }
 local _tabIdx   = 1
 
 local function _currentData()
-    -- g_Data is a global in TradeRouteOverview.lua (defined after inject)
+    -- g_Data is a global in TradeRouteOverview.lua (defined after inject).
     if type(g_Data) == "table" then return g_Data end
     return {}
 end
 
-local function _speakRoute(v, idx, total)
-    if not v then
-        Speech.speakInterrupt("No routes.")
-        return
-    end
+local function _formatRoute(v, idx, total)
+    if not v then return "Route unavailable." end
     local ok, msg = pcall(function()
         local from = v.OriginSiteName or "unknown"
         local to   = v.DestSiteName or "unknown"
@@ -61,139 +56,93 @@ local function _speakRoute(v, idx, total)
         end
         return table.concat(parts, ". ") .. string.format(". Route %d of %d.", idx, total)
     end)
-    Speech.speakInterrupt((ok and msg) or "Route unavailable.")
+    return (ok and msg) or "Route unavailable."
 end
 
-local function _announceTab()
-    local data = _currentData()
-    local count = #data
-    TRACE("TradeRoute", "ROUTES", "count=%d tab=%d", count, _tabIdx)
-    local tabName = TAB_NAMES[_tabIdx] or "Routes"
-    _focus = 1
-    if count > 0 then
-        -- One speakInterrupt: tab name + first route combined so neither is cancelled.
-        local ok, routeMsg = pcall(function()
-            local v = data[1]
-            local from = v.OriginSiteName or "unknown"
-            local to   = v.DestSiteName   or "unknown"
-            local parts = { string.format("%s to %s", from, to) }
-            if v.FromCiv and v.FromCiv ~= "" then
-                table.insert(parts, string.format("(%s to %s)", v.FromCiv, v.ToCiv or ""))
-            end
-            if v.TurnsLeft and v.TurnsLeft >= 0 then
-                local w = PluralRules and PluralRules.select(v.TurnsLeft) == "one" and "turn" or "turns"
-                table.insert(parts, tostring(v.TurnsLeft) .. " " .. w .. " left")
-            end
-            return table.concat(parts, ". ") .. ". Route 1 of " .. tostring(count) .. "."
-        end)
-        local header = string.format("%s. %d route%s. ", tabName, count, count == 1 and "" or "s")
-        Speech.speakInterrupt(header .. ((ok and routeMsg) or ""))
-    else
-        Speech.speakInterrupt(string.format("%s. No routes.", tabName))
-    end
-end
+-- ── Screen instance ───────────────────────────────────────────────────────────
 
-local function _onShow()
-    if CivBEAccess_OverlayRouting and CivBEAccess_OverlayRouting.closeOtherPopupsExcept then
-        pcall(function()
-            CivBEAccess_OverlayRouting.closeOtherPopupsExcept(
-                ButtonPopupTypes and ButtonPopupTypes.BUTTONPOPUP_TRADE_ROUTE_OVERVIEW)
-        end)
-    end
-    _focus   = 1
-    _tabIdx  = 1
-    -- Small settle time
-    local _w = 0
-    ContextPtr:SetUpdate(function(dt)
-        _w = _w + dt
-        if _w >= 0.1 then
-            ContextPtr:ClearUpdate()
-            _announceTab()
-        end
-    end)
-end
-
--- ── Handler table ─────────────────────────────────────────────────────────────
-local _handler = {
-    name             = "TradeRouteOverview",
-    -- capturesAllInput = false: Escape passes through to C++ to close the panel.
-    capturesAllInput = false,
-
-    onActivate = function(self)
-        pcall(function() LuaEvents.CivBEAccess_ModalOpen(true) end)
-        _onShow()
+local _screen = Screen.new({
+    name         = "TradeRouteOverview",
+    titleText    = "Trade routes",
+    afterHideKey = "trade_route_overview",
+    engineClose  = function()
+        if type(OnClose) == "function" then pcall(OnClose) end
     end,
 
-    onDeactivate = function(self)
-        pcall(function() LuaEvents.CivBEAccess_ModalOpen(false) end)
-        _focus  = 1
+    buildItems = function(self)
+        if CivBEAccess_OverlayRouting and CivBEAccess_OverlayRouting.closeOtherPopupsExcept then
+            pcall(function()
+                CivBEAccess_OverlayRouting.closeOtherPopupsExcept(
+                    ButtonPopupTypes and ButtonPopupTypes.BUTTONPOPUP_TRADE_ROUTE_OVERVIEW)
+            end)
+        end
         _tabIdx = 1
-        pcall(function() CivBEAccess_WorldMapAnnounce.afterOverlayHide("trade_route_overview") end)
+        self._spec.titleText = TAB_NAMES[_tabIdx]
+        local data = _currentData()
+        TRACE("TradeRoute", "ROUTES", "count=%d tab=%d", #data, _tabIdx)
+        return #data
+    end,
+
+    formatFocused = function(self)
+        local data = _currentData()
+        local idx  = self:focus()
+        return _formatRoute(data[idx], idx, #data)
+    end,
+
+    -- Tab key: cycle through the three route tabs.
+    onExtraKey = function(self, nk, ctrl, shift, alt)
+        if nk ~= VK_TAB then return false end
+        _tabIdx = _tabIdx < #TAB_NAMES and (_tabIdx + 1) or 1
+        self._spec.titleText = TAB_NAMES[_tabIdx]
+        -- Switch the actual tab in the UI so g_Data is refreshed.
+        local fn = TAB_FNS[_tabIdx]
+        if fn then pcall(fn) end
+        -- Rebuild count and reset focus.
+        local data = _currentData()
+        local count = #data
+        TRACE("TradeRoute", "TAB", "tab=%d count=%d", _tabIdx, count)
+        self._count = count
+        self._focus = 1
+        -- Announce: tab name + count + first route (or empty).
+        local tabName = TAB_NAMES[_tabIdx]
+        if count > 0 then
+            local ok, routeMsg = pcall(function()
+                local v = data[1]
+                local from = v.OriginSiteName or "unknown"
+                local to   = v.DestSiteName   or "unknown"
+                local parts = { string.format("%s to %s", from, to) }
+                if v.FromCiv and v.FromCiv ~= "" then
+                    table.insert(parts, string.format("(%s to %s)", v.FromCiv, v.ToCiv or ""))
+                end
+                if v.TurnsLeft and v.TurnsLeft >= 0 then
+                    local w = PluralRules and PluralRules.select(v.TurnsLeft) == "one" and "turn" or "turns"
+                    table.insert(parts, tostring(v.TurnsLeft) .. " " .. w .. " left")
+                end
+                return table.concat(parts, ". ") .. ". Route 1 of " .. tostring(count) .. "."
+            end)
+            local header = string.format("%s. %d route%s. ", tabName, count, count == 1 and "" or "s")
+            Speech.speakInterrupt(header .. ((ok and routeMsg) or ""))
+        else
+            Speech.speakInterrupt(tabName .. ". No routes.")
+        end
+        return true
+    end,
+
+    onTeardown = function(self)
+        _tabIdx = 1
+        self._spec.titleText = "Trade routes"
         TRACE("TradeRouteOverview", "HIDE", "ok")
     end,
+})
 
-    handleKey = function(self, nk, ctrl, shift, alt)
-        -- Tab: cycle tabs
-        if nk == VK_TAB then
-            _tabIdx = _tabIdx < #TAB_NAMES and (_tabIdx + 1) or 1
-            -- Switch the actual tab
-            local fn = TAB_FNS[_tabIdx]
-            if fn then pcall(fn) end
-            _announceTab()
-            return true
-        end
+-- ── show/hide ─────────────────────────────────────────────────────────────────
 
-        -- Slash: re-read
-        if KeyIsSlash(nk) then
-            local data = _currentData()
-            if #data > 0 then
-                _focus = math.max(1, math.min(_focus, #data))
-                _speakRoute(data[_focus], _focus, #data)
-            else
-                Speech.speakInterrupt("No routes.")
-            end
-            return true
-        end
-
-        -- Up
-        if KeyIsUp(nk) then
-            local data = _currentData()
-            if #data > 0 then
-                _focus = _focus > 1 and (_focus - 1) or #data
-                _speakRoute(data[_focus], _focus, #data)
-            end
-            return true
-        end
-
-        -- Down
-        if KeyIsDown(nk) then
-            local data = _currentData()
-            if #data > 0 then
-                _focus = _focus < #data and (_focus + 1) or 1
-                _speakRoute(data[_focus], _focus, #data)
-            end
-            return true
-        end
-
-        return false
-    end,
-}
-
--- ── Wrap ShowHideHandler ──────────────────────────────────────────────────────
-local _pushed  = false   -- guard: ShowHideHandler fires multiple times on show
 local _origSHH = ShowHideHandler
 function ShowHideHandler(bIsHide, bInitState)
     if _origSHH then pcall(_origSHH, bIsHide, bInitState) end
-    -- Re-install _dispatch after calling original SHH (defensive; prevents overwrite).
     if not bInitState then HandlerStack.install() end
-    if bInitState then return end
-    if not _gameReady then return end
-    -- Ignore fires during game initialization (before GameReady signal).
-    if not bIsHide then
-        if not _pushed then HandlerStack.push(_handler); _pushed = true end
-    else
-        if _pushed then HandlerStack.pop("TradeRouteOverview"); _pushed = false end
-    end
+    if bInitState or not _gameReady then return end
+    if not bIsHide then _screen:open() else _screen:close() end
 end
 ContextPtr:SetShowHideHandler(ShowHideHandler)
 
