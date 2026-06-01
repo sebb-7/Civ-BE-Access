@@ -158,3 +158,20 @@ function KeyIsPgDn(nk)  return nk == VK_NEXT  end
 function KeyIsHome(nk)  return nk == VK_HOME  end
 function KeyIsEnd(nk)   return nk == VK_END   end
 function KeyIsBack(nk)  return nk == VK_BACK  end
+
+-- ── Hex direction predicates ─────────────────────────────────────────────────
+-- CivBE maps are six-direction hex. The accessible inputs accepted are:
+--   Up arrow                → NE (Shift+Up → NW)
+--   Down arrow              → SE (Shift+Down → SW)
+--   Left arrow              → W
+--   Right arrow             → E
+--   Letters Q/E/A/D/Z/C     → NW/NE/W/E/SW/SE  (Civ V Access spatial layout)
+-- Each predicate takes nk plus the current shift state (default false) so
+-- the up/down split between NE/NW and SE/SW is resolvable from one set of
+-- callsites. W/E ignore shift.
+function KeyIsHexNW(nk, shift) return nk == VK_LETTER_Q or (nk == VK_UP   and shift == true) end
+function KeyIsHexNE(nk, shift) return nk == VK_LETTER_E or (nk == VK_UP   and not shift) end
+function KeyIsHexW(nk)          return nk == VK_LETTER_A or nk == VK_LEFT end
+function KeyIsHexE(nk)          return nk == VK_LETTER_D or nk == VK_RIGHT end
+function KeyIsHexSW(nk, shift)  return nk == VK_LETTER_Z or (nk == VK_DOWN and shift == true) end
+function KeyIsHexSE(nk, shift)  return nk == VK_LETTER_C or (nk == VK_DOWN and not shift) end
