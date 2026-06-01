@@ -50,6 +50,12 @@ static PFN_lua_toboolean  g_real_lua_toboolean  = NULL;
 static PFN_lua_gettop     g_real_lua_gettop     = NULL;
 static PFN_lua_setfenv    g_real_lua_setfenv    = NULL;
 static PFN_lua_setfenv    g_real_hksi_lua_setfenv = NULL;
+/* hksi_hks_newstate(const HksStateSettings&) → lua_State*. Hooked inline so
+ * we inject CivBEAccess/tolk into every new sibling VM at creation time —
+ * sidesteps whatever env-setting path HavokScript uses (which is NOT
+ * hksi_lua_setfenv; that hook installed cleanly but never fired). */
+typedef void *(*PFN_hks_newstate)(const void *settings);
+static PFN_hks_newstate   g_real_hksi_hks_newstate = NULL;
 static PFN_lua_getfield   g_real_lua_getfield   = NULL;
 static PFN_lua_setfield   g_real_lua_setfield   = NULL;
 static PFN_lua_pushnumber g_real_lua_pushnumber = NULL;
@@ -883,6 +889,32 @@ int proxy_hksi_lua_setfenv(lua_State *L, int idx) {
     return g_real_hksi_lua_setfenv ? g_real_hksi_lua_setfenv(L, idx) : 0;
 }
 
+/* HavokScript's state-creation function. Returns a fresh lua_State*. We
+ * inject CivBEAccess/tolk/ACCBEPlanetVkQueue directly into the new state
+ * here so it is present BEFORE whatever env-setting path HavokScript uses
+ * for sandboxing. This is the catch-all for sibling VMs that the various
+ * setfenv hooks miss. */
+static LONG g_newstate_diag_n = 0;
+void *proxy_hksi_hks_newstate(const void *settings) {
+    void *L;
+    LONG dn;
+    char dbg[120];
+    L = g_real_hksi_hks_newstate ? g_real_hksi_hks_newstate(settings) : NULL;
+    if (!L) return L;
+    dn = InterlockedIncrement(&g_newstate_diag_n);
+    if (dn <= 24 && log_write) {
+        wsprintfA(dbg, "[proxy] hksi_hks_newstate call#%ld L=%p", dn, L);
+        log_write(dbg);
+    }
+    /* Inject — these are safe to call on a freshly created state because
+     * luaL_register only touches the globals table, which is constructed by
+     * the state itself before hksi_hks_newstate returns. */
+    inject_tolk_global((lua_State *)L);
+    inject_civbeaccess_global((lua_State *)L);
+    inject_shared_accbe_pvqueue((lua_State *)L);
+    return L;
+}
+
 /* ── Helpers: find EXE directory ────────────────────────────────────────────── */
 static void get_exe_dir(char *buf, DWORD bufsz) {
     GetModuleFileNameA(NULL, buf, bufsz);
@@ -946,6 +978,8 @@ static void load_real_dll(const char *dir) {
         "?lua_setfenv@@YAHPAUlua_State@@H@Z");
     g_real_hksi_lua_setfenv = (PFN_lua_setfenv) GetProcAddress(g_hReal,
         "?hksi_lua_setfenv@@YAHPAUlua_State@@H@Z");
+    g_real_hksi_hks_newstate = (PFN_hks_newstate) GetProcAddress(g_hReal,
+        "?hksi_hks_newstate@@YAPAUlua_State@@ABVHksStateSettings@@@Z");
     g_real_lua_getfield = (PFN_lua_getfield)GetProcAddress(g_hReal,
         "?lua_getfield@@YAXPAUlua_State@@HPBD@Z");
     g_real_lua_setfield = (PFN_lua_setfield)GetProcAddress(g_hReal,
@@ -968,6 +1002,7 @@ static void load_real_dll(const char *dir) {
     log_ptr("[proxy] register",     (void *)g_real_luaL_register);
     log_ptr("[proxy] lua_setfenv",  (void *)g_real_lua_setfenv);
     log_ptr("[proxy] hksi_lua_setfenv", (void *)g_real_hksi_lua_setfenv);
+    log_ptr("[proxy] hksi_hks_newstate", (void *)g_real_hksi_hks_newstate);
     log_ptr("[proxy] lua_getfield", (void *)g_real_lua_getfield);
     log_ptr("[proxy] lua_setfield", (void *)g_real_lua_setfield);
     log_ptr("[proxy] lua_tonumber",   (void *)g_real_lua_tonumber);
@@ -1104,6 +1139,19 @@ BOOL WINAPI DllMain(HINSTANCE hDll, DWORD reason, LPVOID reserved) {
                 log_write("[proxy] hksi_lua_setfenv inline hook NOT installed "
                           "(unsafe prologue or alloc failure) — falling back "
                           "to export-only intercept");
+            }
+        }
+        /* Inline-hook hksi_hks_newstate too. The setfenv hooks never fire for
+         * sibling VMs, but every new state has to come through this function. */
+        if (g_real_hksi_hks_newstate) {
+            void *tramp = install_inline_hook(
+                (void *)g_real_hksi_hks_newstate,
+                (void *)proxy_hksi_hks_newstate);
+            if (tramp) {
+                g_real_hksi_hks_newstate = (PFN_hks_newstate)tramp;
+                log_write("[proxy] hksi_hks_newstate inline hook active");
+            } else {
+                log_write("[proxy] hksi_hks_newstate inline hook NOT installed");
             }
         }
         load_tolk(dir);
