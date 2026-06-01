@@ -13,6 +13,7 @@ include("CivBEAccess_Shared")
 include("CivBEAccess_OverlayRouting")
 include("CivBEAccess_WorldMapAnnounce")
 include("CivBEAccess_HandlerStack")
+include("CivBEAccess_ScreenBase")
 TRACE_LOAD("MilOverview")
 
 
@@ -21,8 +22,6 @@ TRACE_LOAD("MilOverview")
 -- CivBE sometimes shows/hides overlay contexts during the load sequence.
 
 local g_units = {}   -- list of cached unit snapshots; rebuilt on show
-local g_row   = 1
-local g_col   = 1
 
 -- ── build unit list ───────────────────────────────────────────────────────────
 
@@ -36,8 +35,6 @@ end
 
 local function _buildUnits()
     g_units = {}
-    g_row   = 1
-    g_col   = 1
     local pPlayer = Players and Game and Players[Game.GetActivePlayer()]
     if not pPlayer then return end
     local military, civilian, orbital = {}, {}, {}
@@ -113,138 +110,75 @@ local COL_DEFS = {
     },
 }
 
--- ── navigation helpers ────────────────────────────────────────────────────────
+-- ── Screen instance ───────────────────────────────────────────────────────────
 
-local function _cell()
-    if #g_units == 0 then return "No units." end
-    local u   = g_units[g_row]
+-- Grid state: row owned by Screen (focus), col owned here.
+local g_col = 1
+
+local function _engineClose()
+    if type(OnClose) == "function" then pcall(OnClose) end
+end
+
+local function _formatFocused(self)
+    local n = self:itemCount()
+    if n == 0 then return "No units." end
+    local row = self:focus()
+    local u   = g_units[row]
+    if not u then
+        return string.format("Unit no longer available, row %d of %d.", row, n)
+    end
     local col = COL_DEFS[g_col]
     local ok, val = pcall(col.fn, u)
-    if not ok then
-        print("ACCESSIBILITY: ERROR MilOverview cell col=" .. g_col .. ": " .. tostring(val))
-        val = "error"
-    end
+    if not ok then val = "error" end
     return string.format("%s, row %d of %d, column %d of %d.",
-        tostring(val), g_row, #g_units, g_col, #COL_DEFS)
+        tostring(val), row, n, g_col, #COL_DEFS)
 end
 
-local function _speak()
-    Speech.speakInterrupt(_cell())
-    TRACE("MilOverview", "CELL", "row=%d col=%d", g_row, g_col)
-end
-
--- ── handler table ─────────────────────────────────────────────────────────────
-
-local _handler = {
-    name             = "MilOverview",
-    capturesAllInput = false,
-
-    onActivate = function(self)
-        pcall(function() LuaEvents.CivBEAccess_ModalOpen(true) end)
+local _screen = Screen.new({
+    name          = "MilOverview",
+    titleText     = "Military overview",
+    afterHideKey  = "mil_overview",
+    engineClose   = _engineClose,
+    buildItems    = function(self)
         local ok, err = pcall(_buildUnits)
-        if not ok then
-            print("ACCESSIBILITY: ERROR MilOverview buildUnits: " .. tostring(err))
-        end
-        TRACE("MilOverview", "ACTIVATE", "units=%d", #g_units)
-        if #g_units > 0 then
-            -- One speakInterrupt: title + first cell combined. Two separate calls
-            -- (speakQueued then speakInterrupt) cause the queued part to be cancelled.
-            Speech.speakInterrupt("Military overview. " .. tostring(#g_units) .. " units. " .. _cell())
-        else
-            Speech.speakInterrupt("Military overview. No units.")
-        end
+        if not ok then print("ACCESSIBILITY: ERROR MilOverview buildUnits: " .. tostring(err)) end
+        g_col = 1
+        return #g_units
     end,
-
-    onDeactivate = function(self)
-        pcall(function() LuaEvents.CivBEAccess_ModalOpen(false) end)
-        g_units = {}
-        pcall(function() CivBEAccess_WorldMapAnnounce.afterOverlayHide("mil_overview") end)
-        TRACE("MilOverview", "DEACTIVATE", "ok")
+    formatFocused = _formatFocused,
+    onLeft = function(self)
+        g_col = ((g_col - 2) % #COL_DEFS) + 1
+        self:speakFocused()
     end,
-
-    handleKey = function(self, nk, ctrl, shift, alt)
-        TRACE_KEY("MilOverview", nk)
-        -- Escape: pop handler (panel close is handled by game's own ShowHideHandler).
-        if KeyIsEsc(nk) then HandlerStack.pop("MilOverview"); return true end
-        -- Up: previous row
-        if KeyIsUp(nk) then
-            if #g_units == 0 then return false end
-            g_row = ((g_row - 2) % #g_units) + 1
-            _speak()
-            return true
-        end
-        -- Down: next row
-        if KeyIsDown(nk) then
-            if #g_units == 0 then return false end
-            g_row = (g_row % #g_units) + 1
-            _speak()
-            return true
-        end
-        -- Left: previous column
-        if KeyIsLeft(nk) then
-            g_col = ((g_col - 2) % #COL_DEFS) + 1
-            _speak()
-            return true
-        end
-        -- Right: next column
-        if KeyIsRight(nk) then
-            g_col = (g_col % #COL_DEFS) + 1
-            _speak()
-            return true
-        end
-        -- Slash: re-read current cell
-        if KeyIsSlash(nk) then
-            _speak()
-            return true
-        end
-        -- Enter: jump to unit on world map
-        if KeyIsEnter(nk) then
-            if #g_units > 0 then
-                local u = g_units[g_row]
-                local ok, err = pcall(function()
-                    UI.LookAt(Map.GetPlot(u.x, u.y), 0)
-                    Events.SerialEventUnitFlagSelected(u.owner, u.id)
-                end)
-                if not ok then
-                    print("ACCESSIBILITY: ERROR MilOverview jump: " .. tostring(err))
-                end
-                Speech.speakInterrupt("Jumped to " .. u.name .. ".")
-            end
-            return true
-        end
-
-        return false
+    onRight = function(self)
+        g_col = (g_col % #COL_DEFS) + 1
+        self:speakFocused()
     end,
-}
+    selectFocused = function(self)
+        local u = g_units[self:focus()]
+        if not u then return end
+        local ok, err = pcall(function()
+            UI.LookAt(Map.GetPlot(u.x, u.y), 0)
+            Events.SerialEventUnitFlagSelected(u.owner, u.id)
+        end)
+        if not ok then print("ACCESSIBILITY: ERROR MilOverview jump: " .. tostring(err)) end
+        Speech.speakInterrupt("Jumped to " .. u.name .. ".")
+    end,
+    onTeardown = function(self) g_units = {} end,
+})
 
 -- ── show/hide ─────────────────────────────────────────────────────────────────
 
-local _pushed   = false   -- guard: ShowHideHandler fires multiple times on show
 local _origShow = ShowHideHandler
 function ShowHideHandler(bIsHide, bInitState)
     if _origShow then
         local ok, err = pcall(_origShow, bIsHide, bInitState)
-        if not ok then
-            print("ACCESSIBILITY: ERROR MilOverview ShowHideHandler: " .. tostring(err))
-        end
+        if not ok then print("ACCESSIBILITY: ERROR MilOverview ShowHideHandler: " .. tostring(err)) end
     end
-    -- Re-install _dispatch after calling original SHH in case original re-registered InputHandler.
     if not bInitState then HandlerStack.install() end
-    if bInitState then return end
-    if not _gameReady then return end
-    -- Ignore fires that occur before the game is fully loaded (init-time noise).
-    if not bIsHide then
-        if not _pushed then
-            HandlerStack.push(_handler)
-            _pushed = true
-        end
-    else
-        if _pushed then
-            HandlerStack.pop("MilOverview")
-            _pushed = false
-        end
-    end
+    if bInitState or not _gameReady then return end
+    if not bIsHide then _screen:open() else _screen:close() end
 end
 ContextPtr:SetShowHideHandler(ShowHideHandler)
 
-TRACE("MilOverview", "INIT", "registered")
+TRACE("MilOverview", "INIT", "registered (Screen base)")
