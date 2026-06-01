@@ -10,6 +10,7 @@ All notable changes to CivBE-Access are documented here.
 
 ### Bug fixes:
 - **Unit upgrade popup closes on Escape; Up/Down navigates upgrade options.**
+- **Choose-trade-route popup closes on Escape; Up/Down navigates destinations; Enter selects.**
 - **Free-tech selection popup closes on Escape; Up/Down navigates tech choices.**
 - **Advisor info article closes on Escape; Up/Down cycles slots; Enter on a related concept opens it.**
 - **Choose-production popup closes on Escape; Up/Down navigates items including disabled ones with reasons spoken.**
