@@ -224,11 +224,10 @@ local function _getCurrentTech()
     return items[_currentPos]
 end
 
-local function _announceFocusedTech()
+local function _focusedTechAnnounceText()
     local item = _getCurrentTech()
     if not item then
-        Speech.speakInterrupt("No researchable techs.")
-        return
+        return nil
     end
 
     local techID = item.id
@@ -241,7 +240,8 @@ local function _announceFocusedTech()
     local turns = nil
 
     if player then
-        nFree = player:GetNumFreeTechs()
+        local okFree, nf = pcall(function() return player:GetNumFreeTechs() end)
+        if okFree and nf then nFree = nf end
         local okTurns, tt = pcall(function()
             return player:GetResearchTurnsLeft(techID, true)
         end)
@@ -250,7 +250,8 @@ local function _announceFocusedTech()
         end
     end
 
-    if player and player:GetCurrentResearch() == techID then
+    local okCur, curRes = pcall(function() return player and player:GetCurrentResearch() end)
+    if okCur and curRes == techID then
         extra = ". Current research."
     elseif nFree > 0 then
         extra = ". Free pick."
@@ -271,7 +272,16 @@ local function _announceFocusedTech()
         posText = string.format(", ring %d", _currentRing)
     end
 
-    Speech.speakInterrupt(name .. posText .. extra)
+    return name .. posText .. extra
+end
+
+local function _announceFocusedTech()
+    local t = _focusedTechAnnounceText()
+    if t then
+        Speech.speakInterrupt(t)
+    else
+        Speech.speakInterrupt("No researchable techs.")
+    end
 end
 
 local function _moveRing(delta)
@@ -483,139 +493,87 @@ if LuaEvents then
     end
 end
 
-local _TECH_INTRO_UNAVAILABLE = "Tech web. Nothing available to research yet. Escape closes."
-local _TECH_INTRO_FMT =
-    "Technology Web. %d selectable techs. Up and Down move between tech rings; Left and Right move "
-        .. "within a ring. Enter researches. Escape closes."
+-- ── Screen instance ───────────────────────────────────────────────────────────
 
--- ── handler table ─────────────────────────────────────────────────────────────
+include("CivBEAccess_ScreenBase")
 
-local _handler = {
+local function _engineClose()
+    if type(OnClose) == "function" then pcall(OnClose) end
+end
+
+local function _formatFocused(self)
+    if type(_focusedTechAnnounceText) == "function" then
+        local ok, t = pcall(_focusedTechAnnounceText)
+        if ok and t then return t end
+    end
+    return "Tech focus unavailable."
+end
+
+-- Count total researchable techs across rings.
+local function _totalTechs()
+    local n = 0
+    if type(_rings) == "table" then
+        for _, items in pairs(_rings) do
+            if type(items) == "table" then n = n + #items end
+        end
+    end
+    return n
+end
+
+local _screen = Screen.new({
     name             = "TechTree",
+    titleText        = "Technology Web",
+    emptyText        = "No researchable techs",
+    afterHideKey     = "tech_web",
     capturesAllInput = true,
+    engineClose      = _engineClose,
+    buildItems       = function(self)
+        _acc_introSeen = false
+        local ok, err = pcall(_rebuildSelectable)
+        if not ok then print("ACCESSIBILITY: ERROR TechTree rebuild: " .. tostring(err)) end
+        return _totalTechs()
+    end,
+    formatFocused = _formatFocused,
+    onUp    = function(self) _moveRing(-1) end,
+    onDown  = function(self) _moveRing(1) end,
+    onLeft  = function(self) _moveWithinRing(-1) end,
+    onRight = function(self) _moveWithinRing(1) end,
+    selectFocused = function(self) _selectFocused() end,
+    onExtraKey = function(self, nk, ctrl, shift, alt)
+        if nk == 70 then _toggleFilterMode(); return true end
+        if _filterMode then
+            if _filterHandleKey(nk) then return true end
+        end
+        return false
+    end,
+    onTeardown = function(self)
+        CivBEAccess_Shared.set("acc_tech_web_visible", false)
+    end,
+})
 
-    onActivate = function(self)
-        pcall(function() LuaEvents.CivBEAccess_ModalOpen(true) end)
-        CivBEAccess_Shared.set("acc_tech_web_visible", true)
+-- ── show/hide ─────────────────────────────────────────────────────────────────
+
+local _origTechShowHide = ShowHideHandler
+function ShowHideHandler(bIsHide, bIsInit)
+    if _origTechShowHide then
+        local ok, err = pcall(_origTechShowHide, bIsHide, bIsInit)
+        if not ok then print("ACCESSIBILITY: ERROR TechTree ShowHideHandler: " .. tostring(err)) end
+    end
+    if not bIsInit then HandlerStack.install() end
+    if bIsInit or not _gameReady then return end
+    if not bIsHide then
         if CivBEAccess_OverlayRouting and CivBEAccess_OverlayRouting.closeOtherPopupsExcept then
             pcall(function()
                 CivBEAccess_OverlayRouting.closeOtherPopupsExcept(
                     ButtonPopupTypes and ButtonPopupTypes.BUTTONPOPUP_TECH_TREE)
             end)
         end
-        TRACE("TechTree", "SHOW", "via ShowHideHandler")
-        _acc_introSeen = false
-        local ok, err = pcall(function()
-            _rebuildSelectable()
-            -- Count total researchable techs across all rings
-            local totalTechs = 0
-            for _, items in pairs(_rings) do
-                totalTechs = totalTechs + #items
-            end
-            if totalTechs == 0 then
-                Speech.speakQueued(_TECH_INTRO_UNAVAILABLE)
-            else
-                Speech.speakQueued(string.format(_TECH_INTRO_FMT, totalTechs))
-                _announceFocusedTech()
-            end
-        end)
-        if not ok then
-            print("ACCESSIBILITY: ERROR TechTree SHOW speech: " .. tostring(err))
-        end
-    end,
-
-    onDeactivate = function(self)
-        pcall(function() LuaEvents.CivBEAccess_ModalOpen(false) end)
-        CivBEAccess_Shared.set("acc_tech_web_visible", false)
-        TRACE("TechTree", "HIDE", "via ShowHideHandler")
-        CivBEAccess_WorldMapAnnounce.afterOverlayHide("tech_web")
-    end,
-
-    handleKey = function(self, nk, ctrl, shift, alt)
-        TRACE_KEY("TechTree", nk)
-
-        -- F-key toggles filter mode (VK_F = 70)
-        if nk == 70 then
-            _toggleFilterMode()
-            return true
-        end
-
-        -- In filter mode: Up/Down/Left/Right within filter results
-        if _filterMode then
-            if _filterHandleKey(nk) then
-                return true
-            end
-        end
-
-        -- Use documented API: Keys.VK_* constants, verified against game's own code
-        local isUp    = _arrowUpLike(nk)
-        local isDown  = _arrowDnLike(nk)
-        local isLeft  = _arrowLeftLike(nk)
-        local isRight = _arrowRightLike(nk)
-        local isEnter = KeyIsEnter(nk)
-
-        -- Normal navigation mode (not in filter): Up/Down move between rings, Left/Right move within ring
-        if isUp then
-            _moveRing(-1)
-            return true
-        end
-
-        if isDown then
-            _moveRing(1)
-            return true
-        end
-
-        -- Left/Right move within ring (may be consumed by C++; kept for future use)
-        if isLeft then
-            _moveWithinRing(-1)
-            return true
-        end
-
-        if isRight then
-            _moveWithinRing(1)
-            return true
-        end
-
-        if isEnter then
-            _selectFocused()
-            return true
-        end
-
-        if KeyIsEsc(nk) then
-            if type(OnClose) == "function" then
-                pcall(OnClose)
-            end
-            return true
-        end
-
-        return false
-    end,
-}
-
--- ── show/hide ─────────────────────────────────────────────────────────────────
-
-local _pushed           = false   -- guard: ShowHideHandler fires multiple times on show
-local _origTechShowHide = ShowHideHandler
-function ShowHideHandler(bIsHide, bIsInit)
-    if _origTechShowHide then
-        local ok, err = pcall(_origTechShowHide, bIsHide, bIsInit)
-        if not ok then
-            print("ACCESSIBILITY: ERROR TechTree ShowHideHandler: " .. tostring(err))
-        end
-    end
-    -- Re-install _dispatch after calling original SHH.
-    -- TechTree.lua's own code (or UIManager internals) may re-register InputHandler;
-    -- this ensures our _dispatch is always the active handler when the popup is shown.
-    if not bIsInit then HandlerStack.install() end
-    if bIsInit then return end
-    if not _gameReady then return end
-    -- Ignore fires during game initialization (before GameReady signal).
-    if not bIsHide then
-        if not _pushed then HandlerStack.push(_handler); _pushed = true end
+        CivBEAccess_Shared.set("acc_tech_web_visible", true)
+        _screen:open()
     else
-        if _pushed then HandlerStack.pop("TechTree"); _pushed = false end
+        _screen:close()
     end
 end
 ContextPtr:SetShowHideHandler(ShowHideHandler)
 
-print("ACCESSIBILITY: TechTree keyboard access registered (v=2 left-right-escape).")
+TRACE("TechTree", "INIT", "registered (Screen base)")
