@@ -31,6 +31,7 @@ CivBEAccess_WorldViewAccess = true
 
 include("CivBEAccess_Shared")
 include("CivBEAccess_HandlerStack")
+include("CivBEAccess_KeyProbe")
 include("CivBEAccess_Keys")
 TRACE_LOAD("WorldView")
 include("CivBEAccess_CivVKeyRegistry")
@@ -288,6 +289,7 @@ local _baselineHandler = {
     capturesAllInput = false,
 
     handleKey = function(self, nk, ctrl, shift, alt)
+        if CivBEAccess_KeyProbe and CivBEAccess_KeyProbe.checkToggle(nk, ctrl, shift, alt) then return true end
         local mods  = { ctrl = ctrl, shift = shift, alt = alt }
         local _wpnEarly = nk
 
