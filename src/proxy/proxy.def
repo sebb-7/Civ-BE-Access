@@ -570,7 +570,7 @@ EXPORTS
     "?hksi_lua_replace@@YAXPAUlua_State@@H@Z" = stub_568
     "?hksi_lua_resume@@YAHPAUlua_State@@H@Z" = stub_569
     "?hksi_lua_setallocf@@YAXPAUlua_State@@P6APAXPAX1II@Z1@Z" = stub_570
-    "?hksi_lua_setfenv@@YAHPAUlua_State@@H@Z" = stub_571
+    "?hksi_lua_setfenv@@YAHPAUlua_State@@H@Z" = proxy_hksi_lua_setfenv
     "?hksi_lua_setfield@@YAXPAUlua_State@@HPBD@Z" = stub_572
     "?hksi_lua_sethook@@YAHPAUlua_State@@P6AX0PAUlua_Debug@@@ZHH@Z" = stub_573
     "?hksi_lua_setlocal@@YAPBDPAUlua_State@@PAUlua_Debug@@H@Z" = stub_574
@@ -702,7 +702,7 @@ EXPORTS
     "?lua_type@@YAHPAUlua_State@@H@Z" = stub_700
     "?lua_typename@@YAPBDPAUlua_State@@H@Z" = stub_701
     "?lua_yield@@YAHPAUlua_State@@H@Z" = stub_702
-    "?luaopen_base@@YAHPAUlua_State@@@Z" = stub_703
+    "?luaopen_base@@YAHPAUlua_State@@@Z" = proxy_luaopen_base
     "?luaopen_coroutine@@YAHPAUlua_State@@@Z" = stub_704
     "?luaopen_debug@@YAHPAUlua_State@@@Z" = stub_705
     "?luaopen_hks@@YAHPAUlua_State@@@Z" = stub_706
