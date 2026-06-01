@@ -9,6 +9,8 @@ All notable changes to CivBE-Access are documented here.
 - **Overview menus are becoming mutually exclusive.** Opening one accessible overview now closes whichever was open before, so menus no longer stack on top of each other — open the Economic overview, press the Diplomacy key, and Economic closes as Diplomacy opens; Escape returns you to the map. First wired for the Economic and Diplomacy overviews (extending to the rest).
 
 ### Bug fixes:
+- **Move-to and other unit-target modes now respond to arrow keys (with Shift for the diagonal hex directions).** They were dead — the old keymap only accepted Windows VK codes for Q/E/A/D/Z/C plus numpad keys, neither of which match the actual CivBE-internal codes for this keymap.
+- **The map cursor now moves by arrow keys on the bare world map as well,** for the same reason.
 - **Escape now closes the city view.** In specialist mode, the first Escape exits specialist mode; a second Escape closes the city view.
 - **Virtues popup now announces 'Nothing available, press Escape to close' when no virtues are available, and Escape reliably closes it** (previously input was silently swallowed).
 - **Tech Web no longer cuts off its opening announcement before the first tech is spoken.**
