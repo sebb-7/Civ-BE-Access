@@ -344,8 +344,10 @@ local _baselineHandler = {
         -- InGame Boot). We handle it here directly rather than via
         -- _acc_wv_add_mode_handler so the binding survives any table re-init.
         if InterfaceModeTypes and mode == InterfaceModeTypes.INTERFACEMODE_PLANETFALL then
-            if nk == 27 then
+            if nk == 27 or nk == 108 then
                 -- Original WorldView handler blocks Escape during planetfall.
+                -- CivBE delivers physical Escape as vk=108; legacy 27 kept as a
+                -- fallback for any path that still uses the Windows code.
                 return (_origInput and _origInput(KeyEvents.KeyDown, nk, 0)) or false
             end
             if AccPlanetfallKeyDown then
@@ -361,7 +363,11 @@ local _baselineHandler = {
             return (_origInput and _origInput(KeyEvents.KeyDown, nk, 0)) or false
         end
 
-        if nk == 27 then
+        -- Escape on the bare map: pass through to the engine so the in-game
+        -- pause/menu opens. CivBE delivers physical Escape as vk=108; the legacy
+        -- 27 is kept as a fallback. Without the 108 check, our WorldView handler
+        -- swallowed Escape and the user got no menu and no cursor movement.
+        if nk == 27 or nk == 108 then
             return (_origInput and _origInput(KeyEvents.KeyDown, nk, 0)) or false
         end
 
