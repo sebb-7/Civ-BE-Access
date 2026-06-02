@@ -299,8 +299,18 @@ local function _pushUnitMenu()
     end
 end
 
--- Helper: push TargetSelector handler (called from UnitActions when targeting starts)
+-- Helper: push TargetSelector handler (called from UnitActions when targeting
+-- starts, via the global _acc_wv_pushTarget). If targeting was launched from
+-- the unit action menu, fully close that menu and drop its handler so it does
+-- not capture keys when targeting ends. Targeting.enter() must already have run
+-- (TargetSelector.handleKey checks Targeting.isActive()).
 local function _pushTarget()
+    pcall(function()
+        if CivBEAccess_BaseMenu and CivBEAccess_BaseMenu.close then
+            CivBEAccess_BaseMenu.close()   -- no label: silent, Targeting already announced
+        end
+    end)
+    HandlerStack.removeByName("UnitActionMenu")
     if HandlerStack.active_name() ~= "TargetSelector" then
         HandlerStack.push(_targetHandler)
     end
@@ -489,8 +499,11 @@ local _baselineHandler = {
             return (_origInput and _origInput(KeyEvents.KeyDown, nk, 0)) or false
         end
 
-        local _nkEnter = KeyNorm(nk)
-        if (Keys and nk == Keys.VK_RETURN) or _nkEnter == 13 or KeyIsEnter(_nkEnter) then
+        -- Enter on the map tile = activate (select unit / open city menu).
+        -- Gated on no-alt/no-ctrl so Alt+M (vk=13 on this keyboard) is NOT
+        -- mistaken for Enter. KeyIsEnter accepts only 102 now; the old raw
+        -- `_nkEnter == 13` / `Keys.VK_RETURN`(=13) checks matched the M key.
+        if KeyIsEnter(nk) and not alt and not ctrl then
             if CivBEAccess_UnitActions.activateCursorTile() then
                 -- If activateCursorTile opened a context menu (city menu, unit picker),
                 -- push the UnitActionMenu handler so arrows navigate the menu.

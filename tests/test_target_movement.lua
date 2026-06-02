@@ -89,5 +89,12 @@ T.handleKey(86, {shift=true})    -- Shift+Down
 expect("Shift+Down does not move target", _lastDir == nil)
 
 Map.PlotDirection = _origPlotDirection
+
+-- ── KeyIsEnter must not treat the M key (vk=13) as Enter ──────────────────────
+-- On the probed keyboard Enter=102 and M=13. The legacy 13 fallback made Alt+M
+-- and M-in-menus fire Enter; it was removed.
+expect("KeyIsEnter(102) true (real Enter)", KeyIsEnter(102) == true)
+expect("KeyIsEnter(13) false (13 is the M key)", KeyIsEnter(13) == false)
+
 print(string.format("\n[Target movement] %d pass, %d fail", _pass, _fail))
 if _fail > 0 then os.exit(1) end

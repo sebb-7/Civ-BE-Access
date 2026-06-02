@@ -143,7 +143,11 @@ function KeyIsUp(nk)    return nk == VK_UP    end
 function KeyIsDown(nk)  return nk == VK_DOWN  end
 function KeyIsLeft(nk)  return nk == VK_LEFT  end
 function KeyIsRight(nk) return nk == VK_RIGHT end
-function KeyIsEnter(nk) return nk == VK_RETURN or nk == 13 end
+-- Enter is 102 ONLY on the empirically-probed keyboard. The legacy `13`
+-- fallback was REMOVED because 13 is the M key on this keyboard (VK_LETTER_M),
+-- so accepting 13 made every M press act as Enter — that broke Alt+M and made
+-- M activate menu items / commit moves. Real Enter = VK_RETURN = 102.
+function KeyIsEnter(nk) return nk == VK_RETURN end
 
 -- KeyIsEsc accepts ONLY 103 (the empirically-confirmed CivBE Escape) and the
 -- legacy Windows 27 as a defensive fallback. 108 used to be in this list but

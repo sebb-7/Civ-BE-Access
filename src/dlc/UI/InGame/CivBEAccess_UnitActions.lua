@@ -196,6 +196,10 @@ local function _executeRecord(rec)
             actionIndex = rec.index,
             commitSpeech = "Move ordered",
         })
+        -- Route subsequent keys to Targeting.handleKey. Without this the
+        -- TargetSelector handler is never pushed, so arrows/Enter go to the
+        -- world cursor instead of the target cursor (move never commits).
+        if _acc_wv_pushTarget then _acc_wv_pushTarget() end
         return true
     end
     if rec.type == "INTERFACEMODE_RANGE_ATTACK" or rec.type == "INTERFACEMODE_AIRSTRIKE" then
@@ -205,6 +209,7 @@ local function _executeRecord(rec)
             actionIndex = rec.index,
             commitSpeech = "Attack ordered",
         })
+        if _acc_wv_pushTarget then _acc_wv_pushTarget() end
         return true
     end
     local ok, err = pcall(function() Game.HandleAction(rec.index) end)

@@ -273,14 +273,14 @@ end
 function Targeting.handleKey(wParam, mods)
     if not _state then return false end
     mods = mods or {}
-    local keyEscape = Keys and Keys.VK_ESCAPE or 27
-    local keyReturn = Keys and Keys.VK_RETURN or 13
     local keySpace = Keys and Keys.VK_SPACE or 32
     local nk = KeyNorm(wParam)
 
-    if wParam == keyEscape or KeyIsEsc(nk) then return Targeting.cancel() end
-    if wParam == keySpace or nk == 32 then return _preview() end
-    if wParam == keyReturn or nk == 13 or KeyIsEnter(nk) then return _commit(mods.shift == true) end
+    -- Escape via KeyIsEsc (103 on this keyboard); Enter via KeyIsEnter (102).
+    -- The old `nk == 13` Enter check matched the M key (vk=13) and is gone.
+    if KeyIsEsc(nk) then return Targeting.cancel() end
+    if nk == keySpace or nk == 32 then return _preview() end
+    if KeyIsEnter(nk) then return _commit(mods.shift == true) end
 
     local shift = mods.shift == true
     local dir = nil
