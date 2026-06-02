@@ -7,6 +7,7 @@ CivBEMap_Scanner_Module = true
 
 include("CivBEAccess_Shared")
 include("CivBEAccess_Speech")
+include("CivBEAccess_Keys")
 include("CivBEAccess_TypeAheadSearch")
 TRACE_LOAD("Scanner")
 
@@ -1013,11 +1014,11 @@ function CivBEMap_ScannerHandleKey(ctrl, shift, alt, wParam)
     end
 
     if Scanner_IsSearchMode() then
-        if vkEq(key, VK_RET) or (Keys and vkEq(key, Keys.VK_RETURN)) then
+        if KeyIsEnter(key) then
             Scanner_SearchApply()
             return true
         end
-        if vkEq(key, VK_ESC) or (Keys and vkEq(key, Keys.VK_ESCAPE)) then
+        if KeyIsEsc(key) then
             Scanner_SearchCancel()
             return true
         end

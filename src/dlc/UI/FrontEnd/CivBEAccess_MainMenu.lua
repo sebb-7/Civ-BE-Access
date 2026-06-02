@@ -41,12 +41,8 @@ local function ArrowDownLike(k)
 end
 
 local function EnterLike(k)
-	if Keys ~= nil then
-		if k == Keys.VK_RETURN then return true end
-		if Keys.RETURN ~= nil and k == Keys.RETURN then return true end
-	end
 	local n = tonumber(k)
-	return n ~= nil and (n == 13 or n == 102)
+	return n ~= nil and KeyIsEnter(n)
 end
 
 local _LABELS = {

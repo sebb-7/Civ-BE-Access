@@ -130,18 +130,10 @@ local function _registerPreGamePlanetEvents()
 end
 _registerPreGamePlanetEvents()
 
--- Same Enter detection as planetfall / GameSetup; Keys.* may compare only by reference.
 local function _enterLike(wParam)
-    if Keys then
-        if wParam == Keys.VK_RETURN then return true end
-        if Keys.RETURN ~= nil and wParam == Keys.RETURN then return true end
-        if Keys.ENTER ~= nil and wParam == Keys.ENTER then return true end
-    end
     local n = tonumber(wParam)
     if n == nil then return false end
-    -- vk 102 is VK_NUMPAD6 (East) — never treat as Enter (conflicts hex map binds).
-    if n == 13 then return true end
-    return KeyIsEnter(n) -- adds numpad 5 where engine maps it as confirm alternate
+    return KeyIsEnter(n)
 end
 
 -- One spoken hint per Planet-section visit when routing fails (avoid repeat spam).
@@ -241,7 +233,7 @@ local function _planetTryKey(key)
         elseif KeyIsDown(nkPlanet) or nkPlanet == 40 then
             LuaEvents.AccPlanetNavDown(_navSerial)
             luaEventFired = true
-        elseif KeyIsEnter(nkPlanet) or nkPlanet == 13 then
+        elseif KeyIsEnter(nkPlanet) then
             LuaEvents.AccPlanetNavConfirm(_navSerial)
             luaEventFired = true
         elseif keyNum == _VK_SPACE or nkPlanet == 32 then

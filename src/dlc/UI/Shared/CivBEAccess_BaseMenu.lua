@@ -14,6 +14,7 @@ if CivBEAccess_BaseMenu then return end
 CivBEAccess_BaseMenu = {}
 
 include("CivBEAccess_Speech")
+include("CivBEAccess_Keys")
 include("CivBEAccess_BaseMenuItems")
 local Items = CivBEAccess_BaseMenuItems
 
@@ -374,8 +375,8 @@ function Menu.handleKey(wParam, mods)
         local frame = _currentFrame()
         return _setFocus(#_items(frame))
     end
-    if wParam == Keys.VK_RETURN or tonumber(wParam) == 13 then return _activate() end
-    if wParam == Keys.VK_ESCAPE then return Menu.back() end
+    if KeyIsEnter(tonumber(wParam) or wParam) then return _activate() end
+    if KeyIsEsc(tonumber(wParam) or wParam) then return Menu.back() end
     if wParam == Keys.VK_F1 then return Menu.reread() end
     if wParam == Keys.VK_TAB then
         return _changeTab(shift and -1 or 1) or true

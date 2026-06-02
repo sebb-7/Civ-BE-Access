@@ -21,16 +21,7 @@ local _items = {
 local g_focus = 1
 
 local function _normKey(k)
-	local nk = tonumber(k) or k
-	-- Alternate Enter (Havok trace tn=102). Do not remap if caller passed the
-	-- numeric key for VK_NUMPAD6 when that binding exists alongside 102.
-	if nk == 102 and Keys and Keys.VK_NUMPAD6 and k == Keys.VK_NUMPAD6 then
-		return nk
-	end
-	if nk == 102 then
-		return Keys.VK_RETURN
-	end
-	return nk
+	return tonumber(k) or k
 end
 
 local function _label(item)

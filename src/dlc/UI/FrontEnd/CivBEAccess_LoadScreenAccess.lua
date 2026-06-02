@@ -12,6 +12,7 @@ if CivBEAccess_LoadScreenAccess then return end
 CivBEAccess_LoadScreenAccess = true
 
 include("CivBEAccess_Speech")
+include("CivBEAccess_Keys")
 
 -- Called on every show (injector calls this after setting _acc_loadscreen_quote).
 function _acc_announce_loadscreen_quote()
@@ -26,7 +27,7 @@ end
 
 local function _installLoadScreenInput()
     ContextPtr:SetInputHandler(function(uiMsg, wParam, lParam)
-        if uiMsg == KeyEvents.KeyDown and wParam == Keys.VK_RETURN then
+        if uiMsg == KeyEvents.KeyDown and KeyIsEnter(tonumber(wParam) or wParam) then
             pcall(EndPrologue)
             return true
         end

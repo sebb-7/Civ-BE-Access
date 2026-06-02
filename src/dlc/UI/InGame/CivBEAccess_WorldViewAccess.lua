@@ -340,7 +340,7 @@ local _baselineHandler = {
             elseif _wpn == 40 or _wpn == 86 then keyName = "down"
             elseif _wpn == 37 or _wpn == 83 then keyName = "left"
             elseif _wpn == 39 or _wpn == 85 then keyName = "right"
-            elseif (Keys and nk == Keys.VK_RETURN) or _wpn == 13 or _wpn == 102
+            elseif KeyIsEnter(_wpn)
                    then keyName = "enter"
             elseif nk == Keys.VK_OEM_2 or _wpn == 191 then keyName = "slash"
             elseif _wpn == 9                            then keyName = "tab"
@@ -351,7 +351,7 @@ local _baselineHandler = {
                 return true
             end
             -- Escape: pass to engine (C++ closes the overlay)
-            if _wpn == 27 or (Keys and nk == Keys.VK_ESCAPE) then
+            if KeyIsEsc(_wpn) then
                 return (_origInput and _origInput(KeyEvents.KeyDown, nk, 0)) or false
             end
             -- All other keys: suppress (don't move cursor/camera while overlay active)

@@ -12,15 +12,8 @@ TRACE_LOAD("GameSetup")
 
 -- GameSetupScreen uses OnShowHandler + SetShowHandler, not ShowHideHandler + SetShowHideHandler
 local function _enterLike(wParam)
-    if Keys then
-        if wParam == Keys.VK_RETURN then return true end
-        if Keys.RETURN ~= nil and wParam == Keys.RETURN then return true end
-        if Keys.ENTER ~= nil and wParam == Keys.ENTER then return true end
-    end
     local n = tonumber(wParam)
     if n == nil then return false end
-    if n == 13 then return true end
-    -- vk 102 is VK_NUMPAD6 — hex East in WorldView — do not alias to Enter here.
     return KeyIsEnter(n)
 end
 

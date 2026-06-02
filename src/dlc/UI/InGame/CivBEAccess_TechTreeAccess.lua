@@ -86,11 +86,8 @@ local function _arrowRightLike(wp)
 end
 
 local function _enterLike(wp)
-    -- Check CivBE's Keys.VK_RETURN (13) or numpad 5 (101)
     local n = _vkNorm(wp)
-    if Keys and Keys.VK_RETURN ~= nil and n == Keys.VK_RETURN then return true end
-    if n == 101 then return true end  -- Numpad 5 as alternate Enter
-    return n == 13
+    return KeyIsEnter(n)
 end
 
 local function _playerCanPickTechnology(player, techID)

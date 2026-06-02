@@ -46,16 +46,9 @@ local function _vkEq(wp, keyConst, fallbackNum)
     return fallbackNum ~= nil and w == fallbackNum
 end
 
--- Enter: avoid vk 102 — it is VK_NUMPAD6 (also WorldView hex East).
 local function _enterLike(wParam)
-    if Keys then
-        if wParam == Keys.VK_RETURN then return true end
-        if Keys.RETURN ~= nil and wParam == Keys.RETURN then return true end
-        if Keys.ENTER ~= nil and wParam == Keys.ENTER then return true end
-    end
     local n = tonumber(wParam)
     if n == nil then return false end
-    if n == _VK_RETURN or n == 13 then return true end
     return KeyIsEnter(n)
 end
 

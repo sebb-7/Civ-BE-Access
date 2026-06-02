@@ -8,6 +8,7 @@ CivBEAccess_ExitConfirmAccess = true
 
 include("CivBEAccess_Speech")
 include("CivBEAccess_Input")
+include("CivBEAccess_Keys")
 
 local _origShowHide = OnShowHide
 
@@ -31,13 +32,13 @@ ContextPtr:SetShowHideHandler(OnShowHide)
 -- _onKey defined before ShowHideHandler reference so Lua can forward-ref it.
 -- (Lua closures capture by upvalue reference so definition order doesn't matter.)
 function _onKey(key)
-    if key == Keys.VK_RETURN then
+    if KeyIsEnter(key) then
         -- Enter = Yes, quit the game.
         local ok, err = pcall(OnYes)
         if not ok then
             print("ACCESSIBILITY: ERROR ExitConfirm OnYes: " .. tostring(err))
         end
-    elseif key == Keys.VK_ESCAPE then
+    elseif KeyIsEsc(key) then
         -- Escape = No, cancel.
         local ok, err = pcall(OnNo)
         if not ok then

@@ -316,7 +316,7 @@ _handlePlanetKey = function(wParam)
     local nk = KeyNorm(wParam)
 
     if _planetConfirmed then
-        if KeyIsEnter(nk) or nk == 13 or (Keys and wParam == Keys.VK_RETURN) then
+        if KeyIsEnter(nk) then
             _setKeyHandled(false)
             return false
         end
@@ -328,9 +328,8 @@ _handlePlanetKey = function(wParam)
     end
 
     if _accepting
-        and (KeyIsEnter(nk) or nk == 13
+        and (KeyIsEnter(nk)
             or nk == 32
-            or (Keys and wParam == Keys.VK_RETURN)
             or (Keys and wParam == Keys.VK_SPACE)) then
         _setKeyHandled(true)
         return true
@@ -349,13 +348,13 @@ _handlePlanetKey = function(wParam)
         local ok = _moveFocus(-1)
         _setKeyHandled(ok)
         return ok
-    elseif KeyIsEnter(nk) or nk == 13 or (Keys and wParam == Keys.VK_RETURN) then
+    elseif KeyIsEnter(nk) then
         return _handleEnter()
     elseif nk == 32 or (Keys and wParam == Keys.VK_SPACE) then
         local ok = _selectFocusedItem()
         _setKeyHandled(ok)
         return ok
-    elseif KeyIsEsc(nk) or (Keys and wParam == Keys.VK_ESCAPE) then
+    elseif KeyIsEsc(nk) then
         -- Consume Escape so vanilla SelectPlanet does not bubble to quit dialogs.
         _setKeyHandled(true)
         return true

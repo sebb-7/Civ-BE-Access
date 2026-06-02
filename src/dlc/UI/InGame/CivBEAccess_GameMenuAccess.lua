@@ -200,10 +200,8 @@ local _handler = {
 				(modsOpenOk and modsOpen)
 				or (detOpenOk and detOpen)
 
-			local isEsc = (nk == 27) or (Keys and nk == Keys.VK_ESCAPE)
-			local isRet = (nk == 13)
-				or KeyIsEnter(nk)
-				or (Keys and nk == Keys.VK_RETURN)
+			local isEsc = KeyIsEsc(nk)
+			local isRet = KeyIsEnter(nk)
 
 			if isEsc or isRet then
 				if modsOpenOk and modsOpen then
@@ -226,7 +224,7 @@ local _handler = {
 
 		local isUp   = KeyIsUp(nk)    -- CivBE Up=84/T
 		local isDown = KeyIsDown(nk)  -- CivBE Down=86/V
-		local isReturn = KeyIsEnter(nk) or (nk == 13)
+		local isReturn = KeyIsEnter(nk)
 		if isUp then
 			moveFocus(-1)
 			return true
