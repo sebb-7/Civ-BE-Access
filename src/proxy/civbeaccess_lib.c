@@ -366,6 +366,11 @@ static void *safe_deref_first_word(void *block)
  * Layer 2 (fallback, only when no pointer can be extracted): a 30 ms time
  *   window. Sibling VMs fire within the same millisecond; sequential context
  *   opens are seconds apart, so a tight window separates them safely.        */
+/* Exported so proxy_main.c can expose TryClaimInstall on the shared
+ * ACCBEPlanetVkQueue table, making it callable even in sibling VMs where
+ * CivBEAccess is nil because the main injection path didn't reach them. */
+int civbeaccess_TryClaimInstall_C(lua_State *L);
+
 static int l_TryClaimInstall(lua_State *L)
 {
     void *cpp_ptr = NULL;
@@ -434,6 +439,11 @@ static const civbe_Reg g_funcs[] = {
     { "TryClaimInstall",       l_TryClaimInstall       },
     { NULL, NULL }
 };
+
+/* Public alias so proxy_main.c can expose this via ACCBEPlanetVkQueue. */
+int civbeaccess_TryClaimInstall_C(lua_State *L) {
+    return l_TryClaimInstall(L);
+}
 
 /* ── Entry point ─────────────────────────────────────────────────────────────
  * Registers CivBEAccess in Lua state L and stores cfg for subsequent calls.

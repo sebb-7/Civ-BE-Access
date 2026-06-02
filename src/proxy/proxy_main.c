@@ -434,7 +434,25 @@ static void inject_civbeaccess_global(lua_State *L) {
 #define LUA_TNIL 0
 #define LUA_TTABLE 5
 
-static const luaL_Reg g_accbe_planet_vk_empty[] = {
+/* ── TryClaimInstall via the shared ACCBEPlanetVkQueue table ─────────────────
+ * CivBEAccess (which holds TryClaimInstall) is nil in sibling Lua VMs because
+ * the injection path (hksi_lua_setfenv / hksi_hks_newstate) does not reach
+ * them. ACCBEPlanetVkQueue IS shared — it is a single Lua table object created
+ * in the bootstrap state and copied by reference into every sibling VM's env.
+ * Exposing TryClaimInstall on ACCBEPlanetVkQueue makes it callable from any VM
+ * regardless of injection success, so HandlerStack can guard against the double-
+ * SetInputHandler that corrupts the UIManager preprocessor list.               */
+
+/* Forward-declare the implementation that lives in civbeaccess_lib.c. */
+extern int civbeaccess_TryClaimInstall_C(lua_State *L);
+
+/* Wrapper so the C function signature matches luaL_Reg. */
+static int l_pvq_TryClaimInstall(lua_State *L) {
+    return civbeaccess_TryClaimInstall_C(L);
+}
+
+static const luaL_Reg g_accbe_planet_vk_funcs[] = {
+    { "TryClaimInstall", l_pvq_TryClaimInstall },
     { NULL, NULL }
 };
 
@@ -451,7 +469,7 @@ static void inject_shared_accbe_pvqueue(lua_State *L) {
     g_real_lua_getfield(L, LUA_GLOBALSINDEX, "ACCBEPlanetVkQueue");
     if (g_real_lua_type(L, -1) != LUA_TTABLE) {
         g_real_lua_settop(L, g_real_lua_gettop(L) - 1);
-        g_real_luaL_register(L, "ACCBEPlanetVkQueue", g_accbe_planet_vk_empty);
+        g_real_luaL_register(L, "ACCBEPlanetVkQueue", g_accbe_planet_vk_funcs);
         log_write("[proxy] inject_accbe_pvqueue: registered empty ACCBEPlanetVkQueue");
     } else {
         g_real_lua_settop(L, g_real_lua_gettop(L) - 1);

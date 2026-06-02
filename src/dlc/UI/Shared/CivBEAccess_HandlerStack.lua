@@ -158,12 +158,18 @@ function HandlerStack.install()
         return
     end
 
-    -- Proxy guard (TryClaimInstall, currently always n/a).
-    if CivBEAccess and CivBEAccess.TryClaimInstall then
-        local ok, claim = pcall(CivBEAccess.TryClaimInstall)
+    -- Proxy guard: TryClaimInstall reads the C++ ContextPtr address and uses a
+    -- process-global table to deduplicate across all sibling VMs.
+    -- Primary: CivBEAccess.TryClaimInstall (nil if injection missed this VM).
+    -- Fallback: ACCBEPlanetVkQueue.TryClaimInstall (shared table the proxy
+    --   populates for ALL VMs including siblings; always reachable).
+    local _tryClaimFn = (CivBEAccess and CivBEAccess.TryClaimInstall)
+                     or (ACCBEPlanetVkQueue and ACCBEPlanetVkQueue.TryClaimInstall)
+    if _tryClaimFn then
+        local ok, claim = pcall(_tryClaimFn)
         if ok and (claim == 0 or claim == false) then
             _installed = true
-            TRACE("HandlerStack", "INSTALL", "skip (claimed by sibling via proxy)")
+            TRACE("HandlerStack", "INSTALL", "skip (claimed by sibling via TryClaimInstall)")
             return
         end
     end
