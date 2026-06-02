@@ -58,6 +58,13 @@ typedef void *(*PFN_hks_newstate)(const void *settings);
 typedef void *(*PFN_luaL_newstate)(void);
 typedef void *(*PFN_lua_newstate)(void *alloc, void *ud);
 typedef void *(*PFN_lua_newthread)(lua_State *L);
+/* hks_obj_setfenv(L, closure_obj, env_obj) → int. HavokScript's
+ * object-based env setter. lua_setfenv and hksi_lua_setfenv both never
+ * fire in production traces; this is the only setfenv variant left.
+ * If THIS fires for sibling coroutines we finally have the injection
+ * site for sandbox envs. */
+typedef int (*PFN_hks_obj_setfenv)(lua_State *L, const void *closure, const void *env);
+static PFN_hks_obj_setfenv g_real_hks_obj_setfenv = NULL;
 static PFN_hks_newstate   g_real_hksi_hks_newstate = NULL;
 static PFN_hks_newstate   g_real_hks_newstate      = NULL;
 static PFN_luaL_newstate  g_real_luaL_newstate     = NULL;
@@ -981,6 +988,24 @@ void *proxy_lua_newthread(lua_State *L) {
     return NL;
 }
 
+/* hks_obj_setfenv: HavokScript's object-based env setter. CivBE sets each
+ * sibling coroutine's sandbox env through here (lua_setfenv and
+ * hksi_lua_setfenv never fire). This DIAGNOSTIC version logs the first 24
+ * calls and passes through — no injection yet. Once we confirm it fires
+ * for each coroutine, the next iteration will inject CivBEAccess into the
+ * env table here so sandbox Lua sees it. */
+static LONG g_objsetfenv_diag_n = 0;
+int proxy_hks_obj_setfenv(lua_State *L, const void *closure, const void *env) {
+    LONG dn = InterlockedIncrement(&g_objsetfenv_diag_n);
+    if (dn <= 24 && log_write) {
+        char dbg[160];
+        wsprintfA(dbg, "[proxy] hks_obj_setfenv call#%ld L=%p closure=%p env=%p (diag only)",
+                  dn, L, closure, env);
+        log_write(dbg);
+    }
+    return g_real_hks_obj_setfenv ? g_real_hks_obj_setfenv(L, closure, env) : 0;
+}
+
 /* ── Helpers: find EXE directory ────────────────────────────────────────────── */
 static void get_exe_dir(char *buf, DWORD bufsz) {
     GetModuleFileNameA(NULL, buf, bufsz);
@@ -1056,6 +1081,8 @@ static void load_real_dll(const char *dir) {
         "?hksi_lua_newthread@@YAPAUlua_State@@PAU1@@Z");
     g_real_lua_newthread      = (PFN_lua_newthread)GetProcAddress(g_hReal,
         "?lua_newthread@@YAPAUlua_State@@PAU1@@Z");
+    g_real_hks_obj_setfenv    = (PFN_hks_obj_setfenv)GetProcAddress(g_hReal,
+        "?hks_obj_setfenv@@YAHPAUlua_State@@PBUHksObject@@1@Z");
     g_real_lua_getfield = (PFN_lua_getfield)GetProcAddress(g_hReal,
         "?lua_getfield@@YAXPAUlua_State@@HPBD@Z");
     g_real_lua_setfield = (PFN_lua_setfield)GetProcAddress(g_hReal,
@@ -1084,6 +1111,7 @@ static void load_real_dll(const char *dir) {
     log_ptr("[proxy] lua_newstate",      (void *)g_real_lua_newstate);
     log_ptr("[proxy] hksi_lua_newthread",(void *)g_real_hksi_lua_newthread);
     log_ptr("[proxy] lua_newthread",     (void *)g_real_lua_newthread);
+    log_ptr("[proxy] hks_obj_setfenv",   (void *)g_real_hks_obj_setfenv);
     log_ptr("[proxy] lua_getfield", (void *)g_real_lua_getfield);
     log_ptr("[proxy] lua_setfield", (void *)g_real_lua_setfield);
     log_ptr("[proxy] lua_tonumber",   (void *)g_real_lua_tonumber);
@@ -1311,6 +1339,7 @@ BOOL WINAPI DllMain(HINSTANCE hDll, DWORD reason, LPVOID reserved) {
         HOOK_NEW(g_real_lua_newstate,       PFN_lua_newstate, proxy_lua_newstate,       "lua_newstate")
         HOOK_NEW(g_real_hksi_lua_newthread, PFN_lua_newthread, proxy_hksi_lua_newthread, "hksi_lua_newthread")
         HOOK_NEW(g_real_lua_newthread,      PFN_lua_newthread, proxy_lua_newthread,      "lua_newthread")
+        HOOK_NEW(g_real_hks_obj_setfenv, PFN_hks_obj_setfenv, proxy_hks_obj_setfenv, "hks_obj_setfenv (DIAG)")
         #undef HOOK_NEW
         load_tolk(dir);
         log_write("[proxy] init complete");
