@@ -50,27 +50,6 @@ static PFN_lua_toboolean  g_real_lua_toboolean  = NULL;
 static PFN_lua_gettop     g_real_lua_gettop     = NULL;
 static PFN_lua_setfenv    g_real_lua_setfenv    = NULL;
 static PFN_lua_setfenv    g_real_hksi_lua_setfenv = NULL;
-/* hksi_hks_newstate(const HksStateSettings&) → lua_State*. Hooked inline so
- * we inject CivBEAccess/tolk into every new sibling VM at creation time —
- * sidesteps whatever env-setting path HavokScript uses (which is NOT
- * hksi_lua_setfenv; that hook installed cleanly but never fired). */
-typedef void *(*PFN_hks_newstate)(const void *settings);
-typedef void *(*PFN_luaL_newstate)(void);
-typedef void *(*PFN_lua_newstate)(void *alloc, void *ud);
-typedef void *(*PFN_lua_newthread)(lua_State *L);
-/* hks_obj_setfenv(L, closure_obj, env_obj) → int. HavokScript's
- * object-based env setter. lua_setfenv and hksi_lua_setfenv both never
- * fire in production traces; this is the only setfenv variant left.
- * If THIS fires for sibling coroutines we finally have the injection
- * site for sandbox envs. */
-typedef int (*PFN_hks_obj_setfenv)(lua_State *L, const void *closure, const void *env);
-static PFN_hks_obj_setfenv g_real_hks_obj_setfenv = NULL;
-static PFN_hks_newstate   g_real_hksi_hks_newstate = NULL;
-static PFN_hks_newstate   g_real_hks_newstate      = NULL;
-static PFN_luaL_newstate  g_real_luaL_newstate     = NULL;
-static PFN_lua_newstate   g_real_lua_newstate      = NULL;
-static PFN_lua_newthread  g_real_hksi_lua_newthread = NULL;
-static PFN_lua_newthread  g_real_lua_newthread      = NULL;
 static PFN_lua_getfield   g_real_lua_getfield   = NULL;
 static PFN_lua_setfield   g_real_lua_setfield   = NULL;
 static PFN_lua_pushnumber g_real_lua_pushnumber = NULL;
@@ -904,137 +883,6 @@ int proxy_hksi_lua_setfenv(lua_State *L, int idx) {
     return g_real_hksi_lua_setfenv ? g_real_hksi_lua_setfenv(L, idx) : 0;
 }
 
-/* HavokScript's state-creation function. Returns a fresh lua_State*. We
- * inject CivBEAccess/tolk/ACCBEPlanetVkQueue directly into the new state
- * here so it is present BEFORE whatever env-setting path HavokScript uses
- * for sandboxing. This is the catch-all for sibling VMs that the various
- * setfenv hooks miss. */
-static LONG g_newstate_diag_n = 0;
-
-/* Common path: inject globals into a freshly-created lua_State and log
- * for the first N calls so we can see which entry point CivBE uses. */
-static void inject_into_new_state(void *L, const char *via) {
-    LONG dn;
-    char dbg[120];
-    if (!L) return;
-    dn = InterlockedIncrement(&g_newstate_diag_n);
-    if (dn <= 32 && log_write) {
-        wsprintfA(dbg, "[proxy] %s call#%ld L=%p", via, dn, L);
-        log_write(dbg);
-    }
-    inject_tolk_global((lua_State *)L);
-    inject_civbeaccess_global((lua_State *)L);
-    inject_shared_accbe_pvqueue((lua_State *)L);
-}
-
-void *proxy_hksi_hks_newstate(const void *settings) {
-    void *L = g_real_hksi_hks_newstate ? g_real_hksi_hks_newstate(settings) : NULL;
-    inject_into_new_state(L, "hksi_hks_newstate");
-    return L;
-}
-void *proxy_hks_newstate(const void *settings) {
-    void *L = g_real_hks_newstate ? g_real_hks_newstate(settings) : NULL;
-    inject_into_new_state(L, "hks_newstate");
-    return L;
-}
-/* luaL_newstate and lua_newstate are INNER calls — hksi_hks_newstate calls
- * them while still constructing the full state. Injecting before the outer
- * setup completes crashes the game. Log and pass through; the outer
- * hksi_hks_newstate hook will catch the same state once it is fully ready. */
-void *proxy_luaL_newstate(void) {
-    void *L = g_real_luaL_newstate ? g_real_luaL_newstate() : NULL;
-    if (L && log_write) {
-        char dbg[120];
-        wsprintfA(dbg, "[proxy] luaL_newstate L=%p (no inject — inner call)", L);
-        log_write(dbg);
-    }
-    return L;
-}
-void *proxy_lua_newstate(void *alloc, void *ud) {
-    void *L = g_real_lua_newstate ? g_real_lua_newstate(alloc, ud) : NULL;
-    if (L && log_write) {
-        char dbg[120];
-        wsprintfA(dbg, "[proxy] lua_newstate L=%p (no inject — inner call)", L);
-        log_write(dbg);
-    }
-    return L;
-}
-/* lua_newthread / hksi_lua_newthread: coroutine-like — shares globals with
- * parent. The new state's stack is fresh but its _G is the parent's, so we
- * MUST NOT call luaL_register on it (that re-writes a global table that is
- * still being constructed for the coroutine and corrupts the parent state).
- * The previous version crashed CivBE on the first coroutine creation because
- * it ran the full inject_into_new_state path. Just log here. The coroutine
- * inherits CivBEAccess from the parent automatically. */
-static LONG g_thread_diag_n = 0;
-void *proxy_hksi_lua_newthread(lua_State *L) {
-    void *NL = g_real_hksi_lua_newthread ? g_real_hksi_lua_newthread(L) : NULL;
-    LONG dn = InterlockedIncrement(&g_thread_diag_n);
-    if (dn <= 24 && NL && log_write) {
-        char dbg[120];
-        wsprintfA(dbg, "[proxy] hksi_lua_newthread call#%ld L=%p (no inject — coroutine)", dn, NL);
-        log_write(dbg);
-    }
-    return NL;
-}
-void *proxy_lua_newthread(lua_State *L) {
-    void *NL = g_real_lua_newthread ? g_real_lua_newthread(L) : NULL;
-    LONG dn = InterlockedIncrement(&g_thread_diag_n);
-    if (dn <= 24 && NL && log_write) {
-        char dbg[120];
-        wsprintfA(dbg, "[proxy] lua_newthread call#%ld L=%p (no inject — coroutine)", dn, NL);
-        log_write(dbg);
-    }
-    return NL;
-}
-
-/* hks_obj_setfenv: HavokScript's object-based env setter. CivBE sets each
- * sibling coroutine's sandbox env through here (lua_setfenv and
- * hksi_lua_setfenv never fire). This DIAGNOSTIC version logs the first 24
- * calls and passes through — no injection yet. Once we confirm it fires
- * for each coroutine, the next iteration will inject CivBEAccess into the
- * env table here so sandbox Lua sees it. */
-static LONG g_objsetfenv_diag_n = 0;
-/* Hex-dump `n` bytes at `p` to the log with a label. Read-only; assumes p is
- * a valid pointer the engine handed us. Used to learn the HksObject layout
- * empirically: dumping a known table (env) and a known function (closure)
- * reveals where the type tag sits and how big the struct is, so the eventual
- * write path can be built from observed bytes rather than ABI guesses. */
-static void hexdump_obj(const char *label, const void *p, int n) {
-    char line[200];
-    char *w = line;
-    const unsigned char *b = (const unsigned char *)p;
-    int i;
-    int wlen;
-    if (!log_write || !p) return;
-    wlen = wsprintfA(w, "[proxy] DUMP %s @%p:", label, p);
-    w += wlen;
-    for (i = 0; i < n && (w - line) < (int)sizeof(line) - 4; ++i) {
-        wlen = wsprintfA(w, " %02X", b[i]);
-        w += wlen;
-    }
-    log_write(line);
-}
-
-int proxy_hks_obj_setfenv(lua_State *L, const void *closure, const void *env) {
-    LONG dn = InterlockedIncrement(&g_objsetfenv_diag_n);
-    if (dn <= 6 && log_write) {
-        char dbg[160];
-        wsprintfA(dbg, "[proxy] hks_obj_setfenv call#%ld L=%p closure=%p env=%p (DIAG read-only)",
-                  dn, L, closure, env);
-        log_write(dbg);
-        /* closure is a function (expect type tag for LUA_TFUNCTION=6),
-         * env is a table (expect LUA_TTABLE=5). 24 bytes covers HksObject
-         * sizes of 8/12/16/24 with room to see the next slot's tag. */
-        hexdump_obj("closure", closure, 24);
-        hexdump_obj("env",     env,     24);
-        /* Also dump the head of the lua_State so we can hunt for the `top`
-         * pointer (an address into the stack) and `l_gt`/globals TValue. */
-        hexdump_obj("L_head",  L,       64);
-    }
-    return g_real_hks_obj_setfenv ? g_real_hks_obj_setfenv(L, closure, env) : 0;
-}
-
 /* ── Helpers: find EXE directory ────────────────────────────────────────────── */
 static void get_exe_dir(char *buf, DWORD bufsz) {
     GetModuleFileNameA(NULL, buf, bufsz);
@@ -1098,20 +946,6 @@ static void load_real_dll(const char *dir) {
         "?lua_setfenv@@YAHPAUlua_State@@H@Z");
     g_real_hksi_lua_setfenv = (PFN_lua_setfenv) GetProcAddress(g_hReal,
         "?hksi_lua_setfenv@@YAHPAUlua_State@@H@Z");
-    g_real_hksi_hks_newstate = (PFN_hks_newstate) GetProcAddress(g_hReal,
-        "?hksi_hks_newstate@@YAPAUlua_State@@ABVHksStateSettings@@@Z");
-    g_real_hks_newstate      = (PFN_hks_newstate) GetProcAddress(g_hReal,
-        "?hks_newstate@@YAPAUlua_State@@ABVHksStateSettings@@@Z");
-    g_real_luaL_newstate     = (PFN_luaL_newstate)GetProcAddress(g_hReal,
-        "?luaL_newstate@@YAPAUlua_State@@XZ");
-    g_real_lua_newstate      = (PFN_lua_newstate) GetProcAddress(g_hReal,
-        "?lua_newstate@@YAPAUlua_State@@P6APAXPAX0II@Z0@Z");
-    g_real_hksi_lua_newthread = (PFN_lua_newthread)GetProcAddress(g_hReal,
-        "?hksi_lua_newthread@@YAPAUlua_State@@PAU1@@Z");
-    g_real_lua_newthread      = (PFN_lua_newthread)GetProcAddress(g_hReal,
-        "?lua_newthread@@YAPAUlua_State@@PAU1@@Z");
-    g_real_hks_obj_setfenv    = (PFN_hks_obj_setfenv)GetProcAddress(g_hReal,
-        "?hks_obj_setfenv@@YAHPAUlua_State@@PBUHksObject@@1@Z");
     g_real_lua_getfield = (PFN_lua_getfield)GetProcAddress(g_hReal,
         "?lua_getfield@@YAXPAUlua_State@@HPBD@Z");
     g_real_lua_setfield = (PFN_lua_setfield)GetProcAddress(g_hReal,
@@ -1134,13 +968,6 @@ static void load_real_dll(const char *dir) {
     log_ptr("[proxy] register",     (void *)g_real_luaL_register);
     log_ptr("[proxy] lua_setfenv",  (void *)g_real_lua_setfenv);
     log_ptr("[proxy] hksi_lua_setfenv", (void *)g_real_hksi_lua_setfenv);
-    log_ptr("[proxy] hksi_hks_newstate", (void *)g_real_hksi_hks_newstate);
-    log_ptr("[proxy] hks_newstate",      (void *)g_real_hks_newstate);
-    log_ptr("[proxy] luaL_newstate",     (void *)g_real_luaL_newstate);
-    log_ptr("[proxy] lua_newstate",      (void *)g_real_lua_newstate);
-    log_ptr("[proxy] hksi_lua_newthread",(void *)g_real_hksi_lua_newthread);
-    log_ptr("[proxy] lua_newthread",     (void *)g_real_lua_newthread);
-    log_ptr("[proxy] hks_obj_setfenv",   (void *)g_real_hks_obj_setfenv);
     log_ptr("[proxy] lua_getfield", (void *)g_real_lua_getfield);
     log_ptr("[proxy] lua_setfield", (void *)g_real_lua_setfield);
     log_ptr("[proxy] lua_tonumber",   (void *)g_real_lua_tonumber);
@@ -1149,159 +976,6 @@ static void load_real_dll(const char *dir) {
     log_ptr("[proxy] lua_type",       (void *)g_real_lua_type);
     log_ptr("[proxy] lua_settop",     (void *)g_real_lua_settop);
     log_ptr("[proxy] lua_touserdata", (void *)g_real_lua_touserdata);
-}
-
-/* MSVC may emit memcpy calls for byte-copy loops even at /Od. We compile
- * with /NODEFAULTLIB so the CRT memcpy isn't linked. Provide our own. */
-#pragma function(memcpy)
-void *memcpy(void *dst, const void *src, size_t n) {
-    unsigned char *d = (unsigned char *)dst;
-    const unsigned char *s = (const unsigned char *)src;
-    while (n--) *d++ = *s++;
-    return dst;
-}
-
-/* ── Minimal x86 instruction-length decoder ───────────────────────────────────
- * Returns total bytes covered by complete instructions starting at p, up to
- * at least 5 bytes (more if needed to keep instructions complete). Returns 0
- * if any instruction can't be decoded with the patterns this decoder knows —
- * caller MUST abort the hook in that case. The five patterns below cover
- * every CivBE HavokScript prologue probed so far:
- *
- *   0x50-0x57          push reg                 (1 byte)
- *   0x8B /r            mov reg, reg/[mem]       (2 / 3 / 6 bytes depending on ModR/M)
- *   0x83 /digit ib     alu reg, imm8            (3 bytes — sub esp, byte etc.)
- *   0x81 /digit id     alu reg, imm32           (6 bytes — sub esp, imm32)
- *   0x8B 0xFF          mov edi, edi  (MS hotpatch NOP)  (2 bytes, covered by 0x8B path)
- */
-static int decode_x86_prologue(const BYTE *p, int max_bytes) {
-    int len = 0;
-    while (len < 5 && len < max_bytes) {
-        BYTE b = p[len];
-        if (b >= 0x50 && b <= 0x57) {
-            len += 1;
-        } else if (b == 0x8B && len + 1 < max_bytes) {
-            BYTE modrm = p[len + 1];
-            BYTE mod = (BYTE)(modrm & 0xC0);
-            if (mod == 0xC0) {
-                len += 2;                         /* mov reg, reg */
-            } else if (mod == 0x40 && len + 2 < max_bytes) {
-                len += 3;                         /* mov reg, [reg+disp8] */
-            } else if (mod == 0x80 && len + 5 < max_bytes) {
-                len += 6;                         /* mov reg, [reg+disp32] */
-            } else if (mod == 0x00) {
-                len += 2;                         /* mov reg, [reg]   (no disp) */
-            } else {
-                return 0;
-            }
-        } else if (b == 0x83 && len + 2 < max_bytes) {
-            len += 3;                             /* alu r/m32, imm8 */
-        } else if (b == 0x81 && len + 5 < max_bytes) {
-            len += 6;                             /* alu r/m32, imm32 */
-        } else {
-            return 0;
-        }
-    }
-    return len >= 5 ? len : 0;
-}
-
-/* ── Inline JMP-rel32 hook ────────────────────────────────────────────────────
- * Patches the first 5 bytes of `real_addr` with `JMP rel32 → hook_addr` and
- * allocates an executable trampoline that runs the original N bytes (where
- * N >= 5, sized by the prologue's instruction boundaries) then jumps to
- * real_addr+N. Returns the trampoline on success, NULL on failure.
- *
- * Why: CivBE's HavokScript calls hksi_lua_setfenv INTERNALLY (not through
- * the export table), so our proxy.def intercept never fires for sibling
- * VMs. Inline hooking the function in real-DLL memory is the only way to
- * intercept those internal calls. Confirmed needed by the 2026-06-01
- * proxy_console.log which shows `proxy_luaL_openlibs` firing once at
- * boot and zero `inject_globals_into_env` calls afterwards.
- *
- * Safety: reject prologues containing rel-addressed instructions (CALL/JMP
- * rel32 = 0xE8/0xE9, short JMP = 0xEB, Jcc short = 0x70-0x7F). Copying
- * those to the trampoline without relocation would crash on next call.
- * Returns NULL in that case; calling code keeps the original (no-op) path.
- */
-static void *install_inline_hook(void *real_addr, void *hook_addr) {
-    BYTE *r = (BYTE *)real_addr;
-    BYTE saved[16];
-    DWORD old_prot;
-    BYTE *tramp;
-    INT32 rel;
-    char dbg[200];
-    int i;
-    int saved_len;
-    int tramp_size;
-
-    if (!real_addr || !hook_addr) return NULL;
-
-    /* Snapshot enough bytes to decode 5+ bytes of complete instructions. */
-    for (i = 0; i < 16; ++i) saved[i] = r[i];
-    saved_len = decode_x86_prologue(saved, 16);
-    wsprintfA(dbg,
-        "[proxy] install_inline_hook(%p -> %p): prologue %02X %02X %02X %02X %02X "
-        "%02X %02X %02X savedLen=%d",
-        real_addr, hook_addr, saved[0], saved[1], saved[2], saved[3], saved[4],
-        saved[5], saved[6], saved[7], saved_len);
-    log_write(dbg);
-
-    if (saved_len < 5) {
-        log_write("[proxy] install_inline_hook: prologue undecodable, aborting "
-                  "(no patch installed). Game runs unhooked.");
-        return NULL;
-    }
-
-    /* Reject prologues containing relative-addressed instructions among the
-     * bytes we are about to relocate to the trampoline. JMP/CALL rel32 and
-     * Jcc short would need offset relocation that this minimal decoder does
-     * not implement. */
-    for (i = 0; i < saved_len; ++i) {
-        BYTE b = saved[i];
-        if (b == 0xE8 || b == 0xE9 || b == 0xEB || (b >= 0x70 && b <= 0x7F)) {
-            log_write("[proxy] install_inline_hook: relative-addressed instruction "
-                      "in saved bytes, aborting.");
-            return NULL;
-        }
-    }
-
-    /* Trampoline = saved_len bytes + 5-byte JMP rel32 → real+saved_len. */
-    tramp_size = saved_len + 5;
-    tramp = (BYTE *)VirtualAlloc(NULL, tramp_size + 16, MEM_COMMIT | MEM_RESERVE,
-                                 PAGE_EXECUTE_READWRITE);
-    if (!tramp) {
-        log_write("[proxy] install_inline_hook: VirtualAlloc trampoline failed");
-        return NULL;
-    }
-    for (i = 0; i < saved_len; ++i) tramp[i] = saved[i];
-    tramp[saved_len] = 0xE9;
-    rel = (INT32)((BYTE *)real_addr + saved_len - (tramp + saved_len + 5));
-    tramp[saved_len + 1] = (BYTE)(rel & 0xFF);
-    tramp[saved_len + 2] = (BYTE)((rel >> 8) & 0xFF);
-    tramp[saved_len + 3] = (BYTE)((rel >> 16) & 0xFF);
-    tramp[saved_len + 4] = (BYTE)((rel >> 24) & 0xFF);
-
-    /* Patch real function start: JMP rel32 → hook. Only 5 bytes need to
-     * change. Any saved bytes beyond byte 5 stay in place; they will not be
-     * reached because byte 0 is now a JMP to the hook. */
-    if (!VirtualProtect(real_addr, 5, PAGE_EXECUTE_READWRITE, &old_prot)) {
-        log_write("[proxy] install_inline_hook: VirtualProtect RWX failed");
-        VirtualFree(tramp, 0, MEM_RELEASE);
-        return NULL;
-    }
-    r[0] = 0xE9;
-    rel = (INT32)((BYTE *)hook_addr - ((BYTE *)real_addr + 5));
-    r[1] = (BYTE)(rel & 0xFF);
-    r[2] = (BYTE)((rel >> 8) & 0xFF);
-    r[3] = (BYTE)((rel >> 16) & 0xFF);
-    r[4] = (BYTE)((rel >> 24) & 0xFF);
-    VirtualProtect(real_addr, 5, old_prot, &old_prot);
-    FlushInstructionCache(GetCurrentProcess(), real_addr, 5);
-
-    wsprintfA(dbg, "[proxy] install_inline_hook: hook installed, trampoline %p "
-              "(saved %d bytes)", tramp, saved_len);
-    log_write(dbg);
-    return tramp;
 }
 
 /* Proxy intercept functions — referenced by proxy_stubs.asm */
@@ -1332,44 +1006,6 @@ BOOL WINAPI DllMain(HINSTANCE hDll, DWORD reason, LPVOID reserved) {
         log_write("[proxy] DLL_PROCESS_ATTACH");
         load_real_dll(dir);
         if (g_hReal) proxy_init_stubs();
-        /* Inline-hook hksi_lua_setfenv. CivBE's HavokScript calls it
-         * internally (bypassing the export table), so the .def-level
-         * intercept never fires for sibling Lua VMs. Patching the function
-         * prologue in real-DLL memory catches every call regardless of
-         * how the engine reaches it. The trampoline replaces our
-         * g_real_hksi_lua_setfenv pointer so proxy_hksi_lua_setfenv's
-         * fallthrough still calls the original behavior. */
-        if (g_real_hksi_lua_setfenv) {
-            void *tramp = install_inline_hook(
-                (void *)g_real_hksi_lua_setfenv,
-                (void *)proxy_hksi_lua_setfenv);
-            if (tramp) {
-                g_real_hksi_lua_setfenv = (PFN_lua_setfenv)tramp;
-                log_write("[proxy] hksi_lua_setfenv inline hook active");
-            } else {
-                log_write("[proxy] hksi_lua_setfenv inline hook NOT installed "
-                          "(unsafe prologue or alloc failure) — falling back "
-                          "to export-only intercept");
-            }
-        }
-        /* Inline-hook every state-creation entry point — we don't know which
-         * one CivBE uses to create popup VMs (hksi_hks_newstate fires only
-         * for the bootstrap in practice). Each hook installs independently;
-         * whichever one fires gets us injection into the new VM. */
-        #define HOOK_NEW(real_var, real_t, hook_fn, label) \
-            if (real_var) { \
-                void *tramp = install_inline_hook((void *)(real_var), (void *)(hook_fn)); \
-                if (tramp) { real_var = (real_t)tramp; log_write("[proxy] " label " inline hook active"); } \
-                else { log_write("[proxy] " label " inline hook NOT installed"); } \
-            }
-        HOOK_NEW(g_real_hksi_hks_newstate,  PFN_hks_newstate, proxy_hksi_hks_newstate,  "hksi_hks_newstate")
-        HOOK_NEW(g_real_hks_newstate,       PFN_hks_newstate, proxy_hks_newstate,       "hks_newstate")
-        HOOK_NEW(g_real_luaL_newstate,      PFN_luaL_newstate, proxy_luaL_newstate,     "luaL_newstate")
-        HOOK_NEW(g_real_lua_newstate,       PFN_lua_newstate, proxy_lua_newstate,       "lua_newstate")
-        HOOK_NEW(g_real_hksi_lua_newthread, PFN_lua_newthread, proxy_hksi_lua_newthread, "hksi_lua_newthread")
-        HOOK_NEW(g_real_lua_newthread,      PFN_lua_newthread, proxy_lua_newthread,      "lua_newthread")
-        HOOK_NEW(g_real_hks_obj_setfenv, PFN_hks_obj_setfenv, proxy_hks_obj_setfenv, "hks_obj_setfenv (DIAG)")
-        #undef HOOK_NEW
         load_tolk(dir);
         log_write("[proxy] init complete");
         log_write("[proxy] Lua.log session mirrors reset: lua_ndjson_mirror.ndjson + civbeaccess_keyboard_trace "
