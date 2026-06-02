@@ -399,11 +399,14 @@ local _baselineHandler = {
             return (_origInput and _origInput(KeyEvents.KeyDown, nk, 0)) or false
         end
 
-        -- Escape on the bare map: pass through to the engine so the in-game
-        -- pause/menu opens. KeyIsEsc covers the CivBE-confirmed Escape code
-        -- (103) plus historical 108 / 27 fallbacks. Before adding 103, the
-        -- user's physical Escape was getting swallowed silently here.
+        -- Escape on the bare map: open the in-game pause menu. The vanilla
+        -- engine InputHandler does NOT recognise this keyboard's Escape (103),
+        -- so passing it to _origInput did nothing (the menu never opened).
+        -- Fire the same event vanilla fires (InGame.lua line 86:
+        -- Events.SerialEventShowInGameMenu()) directly.
         if KeyIsEsc(nk) then
+            local ok = pcall(function() Events.SerialEventShowInGameMenu() end)
+            if ok then return true end
             return (_origInput and _origInput(KeyEvents.KeyDown, nk, 0)) or false
         end
 

@@ -266,6 +266,13 @@ local function _moveCursor(dir)
     _state.x, _state.y = nextPlot:GetX(), nextPlot:GetY()
     _enterCursor(nextPlot)
     Speech.speakInterrupt(_describePlot(nextPlot))
+    -- Mirror the world cursor's coordinate auto-announce in target mode.
+    -- _acc_announce_coords is the global toggled by Alt+K in WorldViewAccess
+    -- (same InGame Lua state). Queued so it follows the terrain readout
+    -- instead of cutting it off.
+    if _acc_announce_coords then
+        Speech.speakQueued(tostring(nextPlot:GetX()) .. ", " .. tostring(nextPlot:GetY()))
+    end
     _log("cursor " .. tostring(_state.kind) .. " xy=" .. tostring(_state.x) .. "," .. tostring(_state.y))
     return true
 end
