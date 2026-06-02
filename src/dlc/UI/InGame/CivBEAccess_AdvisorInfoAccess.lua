@@ -188,7 +188,11 @@ local _screen = Screen.new({
     end,
 })
 
--- ── ShowHideHandler wrapper ───────────────────────────────────────────────────
+-- ── Event-driven trigger (replaces ShowHideHandler which never fires) ────────
+-- The trace confirmed ShowHideHandler does NOT fire when the article popup
+-- opens — only Events.SerialEventGameMessagePopup reliably fires for it.
+-- ShowHideHandler is kept to forward to the original (vanilla popup wiring)
+-- and to call _screen:close() on hide.
 function ShowHideHandler(bIsHide, bInitState)
     local ok, err = pcall(_orig_sh, bIsHide, bInitState)
     if not ok then
@@ -196,17 +200,26 @@ function ShowHideHandler(bIsHide, bInitState)
     end
     if not bInitState then HandlerStack.install() end
     if bInitState then return end
-    if not _gameReady then return end
-    if bIsHide then
+    if bIsHide and _screen._pushed then
         _screen:close()
-        TRACE("AdvisorInfo", "HIDE")
-    else
-        if not _screen._pushed then
-            _screen:open()
-            TRACE("AdvisorInfo", "SHOW")
-        end
+        TRACE("AdvisorInfo", "HIDE via SHH")
     end
 end
 ContextPtr:SetShowHideHandler(ShowHideHandler)
 
-print("ACCESSIBILITY: AdvisorInfoAccess loaded (Screen base).")
+-- Open the screen when the popup fires.  g_strConcept is set by vanilla
+-- OnPopup() which runs BEFORE SerialEventGameMessagePopup listeners fire,
+-- so article content is available when we open.
+local _adv_info_type = ButtonPopupTypes and ButtonPopupTypes["BUTTONPOPUP_ADVISOR_INFO"]
+pcall(function()
+    Events.SerialEventGameMessagePopup.Add(function(popupInfo)
+        if not popupInfo or not _adv_info_type then return end
+        if popupInfo.Type ~= _adv_info_type then return end
+        if not _gameReady then return end
+        if _screen._pushed then return end
+        _screen:open()
+        TRACE("AdvisorInfo", "SHOW via SerialEvent")
+    end)
+end)
+
+print("ACCESSIBILITY: AdvisorInfoAccess loaded (Screen base, event-driven).")

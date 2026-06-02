@@ -20,7 +20,7 @@ local function safe(fn, fallback)
 end
 
 local function accSpeak(msg)
-    Speech.speakInterrupt(msg)
+    Speech.speakQueued(msg)
 end
 
 local function hexDirection(x1, y1, x2, y2)

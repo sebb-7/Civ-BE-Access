@@ -4,6 +4,7 @@ if PopupAccessibilityService then return end
 PopupAccessibilityService = {}
 
 include("CivBEAccess_Speech")
+include("CivBEAccess_ScreenBase")
 
 local P = PopupAccessibilityService
 
@@ -56,7 +57,10 @@ function PopupAccessibilityService.registerDefaults()
     suppress("BUTTONPOPUP_GOODY_HUT_REWARD")
     _add(ButtonPopupTypes.BUTTONPOPUP_RENAME_UNIT, "Rename unit.")
     _add(ButtonPopupTypes.BUTTONPOPUP_RENAME_CITY, "Rename city.")
-    _add(ButtonPopupTypes.BUTTONPOPUP_ADVISOR_INFO, "Advisor information.")
+    -- BUTTONPOPUP_ADVISOR_INFO: article narrated in full by
+    -- CivBEAccess_AdvisorInfoAccess (event-driven ShowHideHandler).
+    -- The generic "Advisor information." headline was stomping it — suppress.
+    suppress("BUTTONPOPUP_ADVISOR_INFO")
     _add(ButtonPopupTypes.BUTTONPOPUP_ADVISOR_COUNSEL, "Advisor counsel.")
     -- Tech web: CivBEAccess_TechTreeAccess speaks the full keyboard intro — no generic duplicate here.
     _add(ButtonPopupTypes.BUTTONPOPUP_DIPLOMACY_OVERVIEW, "Diplomacy overview.")
@@ -71,93 +75,110 @@ function PopupAccessibilityService.labelForPopupType(popupType)
     return _typeLabels[popupType]
 end
 
+-- ── Notification log screen ───────────────────────────────────────────────────
+-- Module-level entry list: rebuilt each time the popup fires.
+local _notifEntries = {}
+
+local _notifScreen = Screen.new({
+    name             = "NotificationLog",
+    titleText        = "Notification log",
+    capturesAllInput = true,
+    emptyText        = "No logged notifications. Press Escape to close.",
+    engineClose      = function()
+        -- The notification log is a queued engine popup. Dequeue it via UIManager
+        -- if available; pcall so this is safe when the engine popup is already gone.
+        pcall(function()
+            if UIManager and UIManager.DequeuePopup then
+                UIManager:DequeuePopup(ContextPtr)
+            end
+        end)
+    end,
+    buildItems = function(self)
+        return #_notifEntries
+    end,
+    formatFocused = function(self)
+        local i = self:focus()
+        local n = self:itemCount()
+        local e = _notifEntries[i]
+        if not e then return "" end
+        return tostring(i) .. " of " .. tostring(n) .. ". " .. e
+    end,
+})
+
+local function _buildNotifEntries()
+    _notifEntries = {}
+    local pid = Game and Game.GetActivePlayer and Game.GetActivePlayer()
+    local p = pid ~= nil and Players and Players[pid]
+    if not p or not p.GetNumNotifications then return end
+
+    local n = p:GetNumNotifications()
+    if n == nil or n < 0 then n = 0 end
+
+    -- Collect notification text; API index base varies by build — try 1..n first,
+    -- fall back to 0..n-1 if that yields nothing.
+    local seen = {}
+    local out = {}
+    local function pushLine(raw)
+        if raw == nil or raw == "" then return end
+        local txt = Locale.ConvertTextKey(raw)
+        if txt == nil or txt == "" then return end
+        if seen[txt] then return end
+        seen[txt] = true
+        local clean = AccessibilityTextService
+            and AccessibilityTextService.PrepareForSpeech(txt)
+            or txt
+        table.insert(out, clean)
+    end
+    local function collectIndex(i)
+        if not p.GetNotificationStr then return end
+        local okLine, raw = pcall(function() return p:GetNotificationStr(i) end)
+        if okLine and raw then pushLine(raw); return true end
+        if p.GetNotificationIndex then
+            local okIx, ix = pcall(function() return p:GetNotificationIndex(i) end)
+            if okIx and ix then pushLine("Notification " .. tostring(ix)) end
+        end
+        return false
+    end
+
+    local cap = math.min(n, 50)
+    if cap > 0 then
+        for i = 1, cap do collectIndex(i) end
+        if #out == 0 then
+            for i = 0, math.min(cap - 1, 49) do collectIndex(i) end
+        end
+    end
+
+    if #out ~= n and Speech and Speech.logDev then
+        Speech.logDev(string.format(
+            "NotificationLog: collected %d/%d lines (indices may omit empty rows)",
+            #out, n))
+    end
+    _notifEntries = out
+end
+
 local function handleNotificationLogPopup()
-    local title = Locale.ConvertTextKey("TXT_KEY_POP_NOTIFICATION_LOG") or ""
-
-    local okBuild, summary = pcall(function()
-        local pid = Game.GetActivePlayer()
-        local p = pid ~= nil and Players[pid]
-        if not p or not p.GetNumNotifications then
-            return { count = nil, readable = {} }
-        end
-        local n = p:GetNumNotifications()
-        if n == nil or n < 0 then n = 0 end
-
-        --- Collect notification text; API index base varies by build — try 1..n then fall back to 0..n-1.
-        local seen = {}
-        local out = {}
-        local function pushLine(raw)
-            if raw == nil or raw == "" then return end
-            local txt = Locale.ConvertTextKey(raw)
-            if txt == nil or txt == "" then return end
-            if seen[txt] then return end
-            seen[txt] = true
-            table.insert(out, txt)
-        end
-        local function collectIndex(i)
-            if not p.GetNotificationStr then return end
-            local okLine, raw = pcall(function() return p:GetNotificationStr(i) end)
-            if okLine and raw then pushLine(raw); return true end
-            if p.GetNotificationIndex then
-                local okIx, ix = pcall(function() return p:GetNotificationIndex(i) end)
-                if okIx and ix then pushLine("Notification " .. tostring(ix)) end
-            end
-            return false
-        end
-
-        local cap = math.min(n, 50)
-        if cap > 0 then
-            for i = 1, cap do collectIndex(i) end
-            if #out == 0 then
-                for i = 0, math.min(cap - 1, 49) do collectIndex(i) end
-            end
-        end
-        return { count = n, readable = out }
-    end)
-
-    local spOpts = {
-        interrupt = false,
-        localize = false,
-        dedupe = false,
-    }
-
-    if not okBuild or not summary then
-        SpeakAccessible(title ~= "" and title or "Notification log.", spOpts)
+    local okBuild, err = pcall(_buildNotifEntries)
+    if not okBuild then
+        print("ACCESSIBILITY: ERROR NotificationLog build: " .. tostring(err))
+        Speech.speakQueued("Notification log. Error reading notifications.")
         return
     end
 
-    if summary.count ~= nil then
-        if summary.count <= 0 then
-            SpeakAccessible(title .. ". No logged notifications.", spOpts)
-            return
-        end
-
-        SpeakAccessible(title .. ". " .. tostring(summary.count) .. " entr" .. (
-            summary.count == 1 and "y" or "ies"
-        ) .. ".", spOpts)
-        SpeakAccessible(
-            "To open a highlighted item, activate the game's notification sidebar or diplomacy panel.",
-            spOpts)
-        local maxRows = math.min(#summary.readable, 40)
-        if maxRows <= 0 then
-            SpeakAccessible(title .. ". Text not available via game API.", spOpts)
-            return
-        end
-        if #summary.readable ~= summary.count and Speech and Speech.logDev then
-            Speech.logDev(string.format(
-                "NotificationLog: spoke %d/%d lines (indices may omit empty rows)",
-                #summary.readable, summary.count))
-        end
-        for j = 1, maxRows do
-            local line = AccessibilityTextService
-                and AccessibilityTextService.PrepareForSpeech(summary.readable[j])
-                or summary.readable[j]
-            SpeakAccessible(string.format("%d. %s", j, line), spOpts)
+    if #_notifEntries == 0 then
+        -- Check whether the API reported any notifications at all.
+        local pid = Game and Game.GetActivePlayer and Game.GetActivePlayer()
+        local p = pid ~= nil and Players and Players[pid]
+        local n = p and p.GetNumNotifications and p:GetNumNotifications() or nil
+        if n ~= nil and n > 0 then
+            -- Entries exist but text was unavailable via API.
+            Speech.speakQueued("Notification log. Text not available via game API.")
+        else
+            Speech.speakQueued("Notification log. No logged notifications.")
         end
         return
     end
 
-    SpeakAccessible(title ~= "" and title or "Notification log.", spOpts)
+    _notifScreen:open()
 end
 
 function PopupAccessibilityService.handleSerialPopup(popupInfo)
