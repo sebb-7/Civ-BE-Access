@@ -995,13 +995,42 @@ void *proxy_lua_newthread(lua_State *L) {
  * for each coroutine, the next iteration will inject CivBEAccess into the
  * env table here so sandbox Lua sees it. */
 static LONG g_objsetfenv_diag_n = 0;
+/* Hex-dump `n` bytes at `p` to the log with a label. Read-only; assumes p is
+ * a valid pointer the engine handed us. Used to learn the HksObject layout
+ * empirically: dumping a known table (env) and a known function (closure)
+ * reveals where the type tag sits and how big the struct is, so the eventual
+ * write path can be built from observed bytes rather than ABI guesses. */
+static void hexdump_obj(const char *label, const void *p, int n) {
+    char line[200];
+    char *w = line;
+    const unsigned char *b = (const unsigned char *)p;
+    int i;
+    int wlen;
+    if (!log_write || !p) return;
+    wlen = wsprintfA(w, "[proxy] DUMP %s @%p:", label, p);
+    w += wlen;
+    for (i = 0; i < n && (w - line) < (int)sizeof(line) - 4; ++i) {
+        wlen = wsprintfA(w, " %02X", b[i]);
+        w += wlen;
+    }
+    log_write(line);
+}
+
 int proxy_hks_obj_setfenv(lua_State *L, const void *closure, const void *env) {
     LONG dn = InterlockedIncrement(&g_objsetfenv_diag_n);
-    if (dn <= 24 && log_write) {
+    if (dn <= 6 && log_write) {
         char dbg[160];
-        wsprintfA(dbg, "[proxy] hks_obj_setfenv call#%ld L=%p closure=%p env=%p (diag only)",
+        wsprintfA(dbg, "[proxy] hks_obj_setfenv call#%ld L=%p closure=%p env=%p (DIAG read-only)",
                   dn, L, closure, env);
         log_write(dbg);
+        /* closure is a function (expect type tag for LUA_TFUNCTION=6),
+         * env is a table (expect LUA_TTABLE=5). 24 bytes covers HksObject
+         * sizes of 8/12/16/24 with room to see the next slot's tag. */
+        hexdump_obj("closure", closure, 24);
+        hexdump_obj("env",     env,     24);
+        /* Also dump the head of the lua_State so we can hunt for the `top`
+         * pointer (an address into the stack) and `l_gt`/globals TValue. */
+        hexdump_obj("L_head",  L,       64);
     }
     return g_real_hks_obj_setfenv ? g_real_hks_obj_setfenv(L, closure, env) : 0;
 }
