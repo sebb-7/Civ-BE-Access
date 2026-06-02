@@ -85,12 +85,52 @@ end
 
 --- Register the single dispatch hook with the current ContextPtr.
 --- Call once at boot (idempotent — each call replaces the prior registration).
--- One ContextPtr:SetInputHandler per *C++* context. CivBE pre-creates 3 sibling
--- Lua VMs per FrontEnd popup; all share one C++ ContextPtr. A second/third
--- SetInputHandler on the same C++ object corrupts the UIManager input-preprocessor
--- list → EXCEPTION_ACCESS_VIOLATION. TryClaimInstall (proxy, process-global) lets
--- only the first sibling through. _installed guards repeats within this same VM.
-local _installed = false
+-- ── Cross-VM single-installer guard ─────────────────────────────────────────
+-- Problem: CivBE pre-creates multiple sibling Lua VMs per popup that all share
+-- one C++ ContextPtr. Each VM calling SetInputHandler corrupts the UIManager
+-- input-preprocessor linked list → EXCEPTION_ACCESS_VIOLATION.
+--
+-- Solution: LuaEvents request-response mutex, scoped to the ContextPtr.
+-- LuaEvents fire synchronously across all Lua VMs (proven in production).
+-- tostring(ContextPtr) is unique per C++ object — sibling VMs sharing a C++
+-- ContextPtr produce the SAME string; independent popups produce different ones.
+--
+-- Protocol:
+--   install() fires CivBEAccess_InputQuery(ctx_id) before touching SetInputHandler.
+--   Any already-installed VM with the same ctx_id responds by firing
+--   CivBEAccess_InputClaim(ctx_id) synchronously, setting _sibling_claimed=true.
+--   If _sibling_claimed, we skip SetInputHandler and mark ourselves as done.
+--   If we DO install, we broadcast CivBEAccess_InputClaim so all registered
+--   siblings (loaded before us) also mark themselves as done.
+--
+-- This replaces the TryClaimInstall proxy guard which is always n/a because
+-- CivBEAccess injection never reached the sibling VMs.
+
+local _installed      = false
+local _sibling_claimed = false
+local _ctx_id = (ContextPtr ~= nil) and tostring(ContextPtr) or ("noCtx_" .. math.random(1,999999))
+
+-- ── Register listener: hear when any sibling (same ctx) claims install ───────
+pcall(function()
+    if LuaEvents and LuaEvents.CivBEAccess_InputClaim then
+        LuaEvents.CivBEAccess_InputClaim.Add(function(ctx)
+            if ctx == _ctx_id then _sibling_claimed = true end
+        end)
+    end
+end)
+
+-- ── Register responder: reply to queries from sibling VMs ────────────────────
+pcall(function()
+    if LuaEvents and LuaEvents.CivBEAccess_InputQuery then
+        LuaEvents.CivBEAccess_InputQuery.Add(function(ctx)
+            if ctx == _ctx_id and _installed then
+                -- A sibling is asking; we're installed — tell them to skip.
+                pcall(function() LuaEvents.CivBEAccess_InputClaim(ctx) end)
+            end
+        end)
+    end
+end)
+
 function HandlerStack.install()
     if _installed then return end
     local _cbe = type(CivBEAccess) == "table"
@@ -103,17 +143,42 @@ function HandlerStack.install()
           _cbe and type(CivBEAccess.Screen_Peek) or "n/a",
           type(tolk),
           type(_G) == "table" and type(rawget(_G, "CivBEAccess")) or "noG")
+
+    -- Query: are any sibling VMs already installed for our ContextPtr?
+    -- Fires synchronously; any installed sibling responds before we proceed.
+    pcall(function()
+        if LuaEvents and LuaEvents.CivBEAccess_InputQuery then
+            LuaEvents.CivBEAccess_InputQuery(_ctx_id)
+        end
+    end)
+
+    if _sibling_claimed then
+        _installed = true   -- sibling owns handler for this ContextPtr; we skip
+        TRACE("HandlerStack", "INSTALL", "skip (sibling owns ctx %s via LuaEvent)", _ctx_id)
+        return
+    end
+
+    -- Proxy guard (TryClaimInstall, currently always n/a).
     if CivBEAccess and CivBEAccess.TryClaimInstall then
         local ok, claim = pcall(CivBEAccess.TryClaimInstall)
         if ok and (claim == 0 or claim == false) then
-            _installed = true   -- a sibling VM owns the handler; do not re-register
-            TRACE("HandlerStack", "INSTALL", "skip (claimed by sibling)")
+            _installed = true
+            TRACE("HandlerStack", "INSTALL", "skip (claimed by sibling via proxy)")
             return
         end
     end
+
     ContextPtr:SetInputHandler(_dispatch)
     _installed = true
-    TRACE("HandlerStack", "INSTALL", "ok")
+    TRACE("HandlerStack", "INSTALL", "ok ctx=%s", _ctx_id)
+
+    -- Broadcast: sibling VMs that were already listening (loaded before us)
+    -- now mark themselves as done so they won't call SetInputHandler either.
+    pcall(function()
+        if LuaEvents and LuaEvents.CivBEAccess_InputClaim then
+            LuaEvents.CivBEAccess_InputClaim(_ctx_id)
+        end
+    end)
 end
 
 --- Push a handler onto the stack.

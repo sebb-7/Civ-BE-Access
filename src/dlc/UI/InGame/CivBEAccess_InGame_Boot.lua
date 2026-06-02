@@ -22,6 +22,15 @@ end
 
 safeInclude("CivBEAccess_Shared")
 safeInclude("CivBEAccess_HandlerStack")
+
+-- Create the cross-VM install-mutex LuaEvents so they exist before any popup
+-- VM tries to .Add to them.  Firing an empty event creates it in the engine's
+-- event registry; all subsequent VMs can then register listeners.
+-- CivBEAccess_InputQuery(ctx_id) — VM asks "is anyone installed for this ctx?"
+-- CivBEAccess_InputClaim(ctx_id) — VM says "I'm installed for this ctx, skip it"
+pcall(function() LuaEvents.CivBEAccess_InputQuery("__init__") end)
+pcall(function() LuaEvents.CivBEAccess_InputClaim("__init__") end)
+
 -- HandlerStack.install() registers the single ContextPtr:SetInputHandler dispatch hook.
 -- Must run before WorldViewAccess loads (WorldViewAccess no longer calls SetInputHandler
 -- directly after migration). Install is idempotent — safe to call multiple times.

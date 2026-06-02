@@ -295,9 +295,11 @@ GameEvents = {
 }
 
 LuaEvents = {
-    TechTree_OnDoneLoading    = make_event(),
-    CivBEAccess_GameReady     = make_event(),   -- fired by LoadScreenClose; gates ShowHideHandler
-    CivBEAccess_ModalOpen     = make_event(),   -- fired by overlay open/close; pcall-guarded in prod
+    TechTree_OnDoneLoading        = make_event(),
+    CivBEAccess_GameReady         = make_event(),   -- fired by LoadScreenClose; gates ShowHideHandler
+    CivBEAccess_ModalOpen         = make_event(),   -- fired by overlay open/close; pcall-guarded in prod
+    CivBEAccess_InputQuery        = make_event(),   -- cross-VM SetInputHandler mutex: "is anyone installed?"
+    CivBEAccess_InputClaim        = make_event(),   -- cross-VM SetInputHandler mutex: "I'm installed for ctx X"
 }
 
 ButtonPopupTypes = {
