@@ -930,14 +930,26 @@ void *proxy_hks_newstate(const void *settings) {
     inject_into_new_state(L, "hks_newstate");
     return L;
 }
+/* luaL_newstate and lua_newstate are INNER calls — hksi_hks_newstate calls
+ * them while still constructing the full state. Injecting before the outer
+ * setup completes crashes the game. Log and pass through; the outer
+ * hksi_hks_newstate hook will catch the same state once it is fully ready. */
 void *proxy_luaL_newstate(void) {
     void *L = g_real_luaL_newstate ? g_real_luaL_newstate() : NULL;
-    inject_into_new_state(L, "luaL_newstate");
+    if (L && log_write) {
+        char dbg[120];
+        wsprintfA(dbg, "[proxy] luaL_newstate L=%p (no inject — inner call)", L);
+        log_write(dbg);
+    }
     return L;
 }
 void *proxy_lua_newstate(void *alloc, void *ud) {
     void *L = g_real_lua_newstate ? g_real_lua_newstate(alloc, ud) : NULL;
-    inject_into_new_state(L, "lua_newstate");
+    if (L && log_write) {
+        char dbg[120];
+        wsprintfA(dbg, "[proxy] lua_newstate L=%p (no inject — inner call)", L);
+        log_write(dbg);
+    }
     return L;
 }
 /* lua_newthread / hksi_lua_newthread: coroutine-like — shares globals with
