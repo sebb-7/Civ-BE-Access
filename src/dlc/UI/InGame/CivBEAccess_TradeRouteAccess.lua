@@ -25,6 +25,24 @@ pcall(function()
     LuaEvents.CivBEAccess_GameReady.Add(function() _gameReady = true end)
 end)
 
+-- ── _gameReady fallback (2026-06-03) ─────────────────────────────────────
+-- CivBEAccess_GameReady fires from InGame.lua's ShowHideHandler via our boot
+-- include. When InGame.lua / WorldView.lua fail to load (e.g. under the
+-- QuickStart bypass path, engine InterfaceModeTypes nil at file-load time),
+-- the event never fires and every gated popup stays dead. _isGameReady() flips
+-- the flag once Game.GetGameTurn() returns a non-negative number — proof that
+-- the game is actually running in InGame.
+local function _isGameReady()
+    if _gameReady then return true end
+    local ok, turn = pcall(function()
+        return Game and Game.GetGameTurn and Game.GetGameTurn()
+    end)
+    if ok and type(turn) == "number" and turn >= 0 then
+        _gameReady = true
+        return true
+    end
+    return false
+end
 local _routes  = {}   -- flat list of g_Model entries (populated on show)
 local _pending = nil  -- route selected but awaiting Enter-confirm
 
@@ -104,7 +122,11 @@ local _screen = Screen.new({
         if not ok then
             print("ACCESSIBILITY: ERROR TradeRoute SelectDest: " .. tostring(err))
         end
-        Speech.speakInterrupt("Confirm " .. _routeLabel(r) .. ". Press Enter to confirm.")
+        Speech.announce("overlay_event", {
+            overlayId = "trade_route_access",
+            eventId = "speech_line",
+            payload = { text = "Confirm " .. _routeLabel(r) .. ". Press Enter to confirm." },
+        })
     end,
     -- Confirm sub-dialog: Enter confirms, other keys are swallowed while visible.
     onExtraKey = function(self, nk, ctrl, shift, alt)
@@ -137,7 +159,7 @@ function ShowHideHandler(bIsHide, bInitState)
     end
     if not bInitState then HandlerStack.install() end
     if bInitState then return end
-    if not _gameReady then return end
+    if not _isGameReady() then return end
     if bIsHide then
         _screen:close()
     elseif not _screen._pushed then

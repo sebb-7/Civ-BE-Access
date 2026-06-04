@@ -30,8 +30,8 @@ function CivBEAccess_WorldMapAnnounce.afterOverlayHide(kind)
     _lastTick = now
 
     if kind == "game_menu" then
-        Speech.speakQueued("Menu closed. Main map.")
+        Speech.announce("overlay_event", { overlayId = "world_map_announce", eventId = "menu_closed_main_map" }, { queued = true })
         return
     end
-    Speech.speakQueued("Main map.")
+    Speech.announce("overlay_event", { overlayId = "world_map_announce", eventId = "main_map" }, { queued = true })
 end

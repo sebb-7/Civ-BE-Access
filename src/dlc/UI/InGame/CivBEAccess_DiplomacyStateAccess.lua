@@ -34,6 +34,24 @@ pcall(function()
     LuaEvents.CivBEAccess_GameReady.Add(function() _gameReady = true end)
 end)
 
+-- ── _gameReady fallback (2026-06-03) ─────────────────────────────────────
+-- CivBEAccess_GameReady fires from InGame.lua's ShowHideHandler via our boot
+-- include. When InGame.lua / WorldView.lua fail to load (e.g. under the
+-- QuickStart bypass path, engine InterfaceModeTypes nil at file-load time),
+-- the event never fires and every gated popup stays dead. _isGameReady() flips
+-- the flag once Game.GetGameTurn() returns a non-negative number — proof that
+-- the game is actually running in InGame.
+local function _isGameReady()
+    if _gameReady then return true end
+    local ok, turn = pcall(function()
+        return Game and Game.GetGameTurn and Game.GetGameTurn()
+    end)
+    if ok and type(turn) == "number" and turn >= 0 then
+        _gameReady = true
+        return true
+    end
+    return false
+end
 -- ── State name lookup ──────────────────────────────────────────────────────────
 local STATE_NAMES = {
     [1] = "Actions",
@@ -51,6 +69,7 @@ local STATE_NAMES = {
 local _actions = {}    -- { text = string, state = number, enabled = boolean }
 local _focus   = 1     -- currently focused action index (1-based)
 local _visible = false
+local _modalClaimed = false   -- true while we hold the WorldView modal forward route
 -- Suppression flag: true during onActivate settle time to prevent double announce.
 -- _onStateChanged fires when popup opens AND _announceCurrentState fires via SetUpdate;
 -- this flag prevents the first _onStateChanged from also announcing.
@@ -116,10 +135,10 @@ function _announceCurrentState()
         end
 
         -- Use speakQueued: this is a state-change announcement, not user-triggered navigation.
-        Speech.speakQueued(msg)
+        Speech.announce("overlay_event", { overlayId = "diplomacy_state_access", eventId = "dynamic", payload = { expr = msg } }, { queued = true })
     end)
     if not ok then
-        Speech.speakQueued("Diplomacy.")
+        Speech.announce("overlay_event", { overlayId = "diplomacy_state_access", eventId = "diplomacy" }, { queued = true })
     end
 end
 
@@ -157,7 +176,7 @@ local function _onStateChanged(state, selectedPlayer)
                     end
                 end
             end)
-            Speech.speakQueued(msg)
+            Speech.announce("overlay_event", { overlayId = "diplomacy_state_access", eventId = "dynamic", payload = { expr = msg } }, { queued = true })
         end
     end)
 end
@@ -169,7 +188,7 @@ end)
 -- ── Input helpers ─────────────────────────────────────────────────────────────
 local function _speakFocused()
     if #_actions == 0 then
-        Speech.speakInterrupt("No actions available.")
+        Speech.announce("overlay_event", { overlayId = "diplomacy_state_access", eventId = "no_actions_available" })
         return
     end
     _focus = math.max(1, math.min(_focus, #_actions))
@@ -177,14 +196,14 @@ local function _speakFocused()
     local msg = a.text
     if not a.enabled then msg = msg .. " (unavailable)" end
     msg = msg .. string.format(". %d of %d.", _focus, #_actions)
-    Speech.speakInterrupt(msg)
+    Speech.announce("overlay_event", { overlayId = "diplomacy_state_access", eventId = "dynamic", payload = { expr = msg } })
 end
 
 local function _activateFocused()
     if #_actions == 0 then return end
     local a = _actions[_focus]
     if not a.enabled then
-        Speech.speakInterrupt(a.text .. " not available.")
+        Speech.announce("overlay_event", { overlayId = "diplomacy_state_access", eventId = "dynamic", payload = { expr = a.text .. " not available." } })
         return
     end
     pcall(function()
@@ -194,31 +213,39 @@ local function _activateFocused()
     end)
 end
 
--- ── LuaEvent nav bridge ───────────────────────────────────────────────────────
--- DiplomacyState_Actions.lua has no InputHandler and is not queued as a popup.
--- WorldView (InGame context) receives all key events and forwards navigation keys
--- via LuaEvents.CivBEAccess_NavKey when _visible is true.
-pcall(function()
-    LuaEvents.CivBEAccess_NavKey.Add(function(keyName)
-        if not _visible then return end
-
-        if keyName == "up" then
-            if #_actions > 0 then
-                _focus = _focus > 1 and (_focus - 1) or #_actions
-            end
-            _speakFocused()
-        elseif keyName == "down" then
-            if #_actions > 0 then
-                _focus = _focus < #_actions and (_focus + 1) or 1
-            end
-            _speakFocused()
-        elseif keyName == "enter" then
-            _activateFocused()
-        elseif keyName == "slash" then
-            _announceCurrentState()
+-- ── Key dispatch ─────────────────────────────────────────────────────────────
+-- The keyboard trace (2026-06-03) proved this VM DOES receive key events directly:
+-- `HandlerStack.install()` at the bottom of this file calls ContextPtr:SetInputHandler,
+-- so the engine routes keys here and WorldView never sees them (no NAV_FORWARD lines
+-- ever appear in the trace while this screen is open). _dispatch handles both the
+-- in-VM HandlerStack DISPATCH path (the live one) AND the cross-VM LuaEvent bridge
+-- (kept for defense-in-depth in case some build routes keys via WorldView instead).
+local function _dispatch(keyName)
+    if not _visible then return false end
+    if keyName == "up" then
+        if #_actions > 0 then
+            _focus = _focus > 1 and (_focus - 1) or #_actions
         end
-        -- "escape" is NOT handled here: WorldView passes it through to C++ engine.
-    end)
+        _speakFocused()
+        return true
+    elseif keyName == "down" then
+        if #_actions > 0 then
+            _focus = _focus < #_actions and (_focus + 1) or 1
+        end
+        _speakFocused()
+        return true
+    elseif keyName == "enter" then
+        _activateFocused()
+        return true
+    elseif keyName == "slash" then
+        _announceCurrentState()
+        return true
+    end
+    return false
+end
+
+pcall(function()
+    LuaEvents.CivBEAccess_NavKey.Add(function(keyName) _dispatch(keyName) end)
 end)
 
 -- ── Handler table ─────────────────────────────────────────────────────────────
@@ -229,9 +256,22 @@ local _handler = {
     capturesAllInput = false,
 
     onActivate = function(self)
-        pcall(function() LuaEvents.CivBEAccess_ModalOpen(true) end)
-        -- Signal WorldView to forward nav keys to us via CivBEAccess_NavKey.
-        pcall(function() LuaEvents.CivBEAccess_ModalActive("DiplomacyState") end)
+        -- WorldView forwards nav keys via LuaEvents.CivBEAccess_NavKey only while
+        -- _activeModal is set. Claim it here so arrows/Enter/Slash reach this VM.
+        -- Gated on UI.GetDiplomacyUIStates() non-empty: proves the diplo screen is
+        -- actually visible (defends against any phantom onActivate at game start
+        -- that would otherwise leave _activeModal stuck — the historical bug that
+        -- caused this fire to be removed before being correctly re-homed).
+        local _stackOk, _stack = pcall(UI.GetDiplomacyUIStates)
+        if _stackOk and type(_stack) == "table" and #_stack > 0 then
+            if not _modalClaimed then
+                pcall(function() LuaEvents.CivBEAccess_ModalActive("DiplomacyState") end)
+                _modalClaimed = true
+                TRACE("DiplomacyState", "MODAL_CLAIM", "stack=%d", #_stack)
+            end
+        else
+            TRACE("DiplomacyState", "MODAL_SKIP", "empty state stack at onActivate")
+        end
         _visible = true
         -- NOTE: do NOT reset _actions here. The base ShowHideHandler (_origSHH) runs
         -- before HandlerStack.push (which triggers onActivate), so AddAction calls have
@@ -252,9 +292,15 @@ local _handler = {
     end,
 
     onDeactivate = function(self)
-        pcall(function() LuaEvents.CivBEAccess_ModalOpen(false) end)
-        -- Tell WorldView we're done; stop key forwarding.
-        pcall(function() LuaEvents.CivBEAccess_ModalActive("") end)
+        -- Release the WorldView modal claim symmetric with onActivate. Without
+        -- this, _activeModal would stay "DiplomacyState" after the screen closes
+        -- and every world-map key (cursor, QEADZC, scanner) would route into
+        -- this dead VM.
+        if _modalClaimed then
+            pcall(function() LuaEvents.CivBEAccess_ModalActive("") end)
+            _modalClaimed = false
+            TRACE("DiplomacyState", "MODAL_RELEASE", "ok")
+        end
         _visible = false
         _actions = {}
         _focus   = 1
@@ -264,10 +310,17 @@ local _handler = {
     end,
 
     handleKey = function(self, nk, ctrl, shift, alt)
-        -- Navigation is handled via LuaEvent bridge (CivBEAccess_NavKey) from WorldView.
-        -- This context does not receive key events (no InputHandler + no QueuePopup).
-        -- handleKey is here for completeness but will not fire during normal use.
-        return false
+        -- Keys arrive here via HandlerStack.dispatch (proven by 2026-06-03 trace:
+        -- DISPATCH vk=86 top=DiplomacyState while Down arrow was pressed). Translate
+        -- the empirically-probed CivBE code to a logical name and dispatch.
+        local keyName = nil
+        if     KeyIsUp(nk)    then keyName = "up"
+        elseif KeyIsDown(nk)  then keyName = "down"
+        elseif KeyIsEnter(nk) then keyName = "enter"
+        elseif KeyIsSlash(nk) then keyName = "slash"
+        end
+        if not keyName then return false end   -- Escape and others fall through
+        return _dispatch(keyName)
     end,
 }
 
@@ -289,7 +342,7 @@ function ShowHideHandler(isHide, isInit)
     end
     if not isInit then HandlerStack.install() end
     if isInit then return end
-    if not _gameReady then return end
+    if not _isGameReady() then return end
     -- Ignore fires during game initialization (before GameReady signal).
     if not isHide then
         if not _pushed then

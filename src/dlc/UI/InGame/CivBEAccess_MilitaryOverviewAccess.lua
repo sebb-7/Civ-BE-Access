@@ -23,6 +23,24 @@ TRACE_LOAD("MilOverview")
 local _gameReady = false
 pcall(function() LuaEvents.CivBEAccess_GameReady.Add(function() _gameReady = true end) end)
 
+-- ── _gameReady fallback (2026-06-03) ─────────────────────────────────────
+-- CivBEAccess_GameReady fires from InGame.lua's ShowHideHandler via our boot
+-- include. When InGame.lua / WorldView.lua fail to load (e.g. under the
+-- QuickStart bypass path, engine InterfaceModeTypes nil at file-load time),
+-- the event never fires and every gated popup stays dead. _isGameReady() flips
+-- the flag once Game.GetGameTurn() returns a non-negative number — proof that
+-- the game is actually running in InGame.
+local function _isGameReady()
+    if _gameReady then return true end
+    local ok, turn = pcall(function()
+        return Game and Game.GetGameTurn and Game.GetGameTurn()
+    end)
+    if ok and type(turn) == "number" and turn >= 0 then
+        _gameReady = true
+        return true
+    end
+    return false
+end
 local g_units = {}   -- list of cached unit snapshots; rebuilt on show
 
 -- ── build unit list ───────────────────────────────────────────────────────────
@@ -164,7 +182,7 @@ local _screen = Screen.new({
             Events.SerialEventUnitFlagSelected(u.owner, u.id)
         end)
         if not ok then print("ACCESSIBILITY: ERROR MilOverview jump: " .. tostring(err)) end
-        Speech.speakInterrupt("Jumped to " .. u.name .. ".")
+        Speech.announce("overlay_event", { overlayId = "military_overview_access", eventId = "jumped_to_u_name" })
     end,
     onTeardown = function(self) g_units = {} end,
 })
@@ -178,7 +196,7 @@ function ShowHideHandler(bIsHide, bInitState)
         if not ok then print("ACCESSIBILITY: ERROR MilOverview ShowHideHandler: " .. tostring(err)) end
     end
     if not bInitState then HandlerStack.install() end
-    if bInitState or not _gameReady then return end
+    if bInitState or not _isGameReady() then return end
     if not bIsHide then _screen:open() else _screen:close() end
 end
 ContextPtr:SetShowHideHandler(ShowHideHandler)

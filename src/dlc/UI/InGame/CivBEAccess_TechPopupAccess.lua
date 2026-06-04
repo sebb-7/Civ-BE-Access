@@ -123,7 +123,7 @@ local function _onSerialEvent(popupInfo)
         _pushed = true
         -- Speak mode prefix after the base intro.
         if isStealTech then
-            Speech.speakQueued("Steal technology mode.")
+            Speech.announce("overlay_event", { overlayId = "tech_popup_access", eventId = "steal_technology_mode" }, { queued = true })
         end
     end)
     if not ok then

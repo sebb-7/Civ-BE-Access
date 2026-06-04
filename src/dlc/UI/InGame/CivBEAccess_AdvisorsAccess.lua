@@ -18,7 +18,7 @@ local _nav_idx = 1
 local _slots = {}
 
 local function _sq(text)
-    Speech.speakQueued(text, SCREEN_ID)
+    Speech.announce("overlay_event", { overlayId = "advisors_access", eventId = "speech_line", payload = { text = text } }, { queued = true, screenId = SCREEN_ID })
 end
 
 local function _ev_header_body(ev)
@@ -200,6 +200,42 @@ local function _activate()
     s.act()
 end
 
+ACCBE_AdvisorPanelConsumed = false
+
+local function _route_panel_key(nk, ctrl, shift, alt)
+    ACCBE_AdvisorPanelConsumed = false
+    if not IsAdvisorDisplayOpen() then return end
+    if KeyIsEsc(nk) then
+        Events.AdvisorDisplayHide()
+        ACCBE_AdvisorPanelConsumed = true
+        return
+    end
+    if KeyIsUp(nk) or KeyIsLeft(nk) then
+        _move(-1)
+        ACCBE_AdvisorPanelConsumed = true
+        return
+    end
+    if KeyIsDown(nk) or KeyIsRight(nk) then
+        _move(1)
+        ACCBE_AdvisorPanelConsumed = true
+        return
+    end
+    if KeyIsEnter(nk) then
+        _activate()
+        ACCBE_AdvisorPanelConsumed = true
+    end
+end
+
+function AccRouteAdvisorPanelKey(nk, ctrl, shift, alt)
+    _route_panel_key(nk, ctrl, shift, alt)
+end
+
+pcall(function()
+    LuaEvents.AccAdvisorPanelKey.Add(function(nk, ctrl, shift, alt)
+        AccRouteAdvisorPanelKey(nk, ctrl, shift, alt)
+    end)
+end)
+
 local _handler = {
     name = SCREEN_ID,
     capturesAllInput = true,
@@ -223,29 +259,8 @@ local _handler = {
     end,
 
     handleKey = function(self, nk, ctrl, shift, alt)
-        if not IsAdvisorDisplayOpen() then return false end
-
-        if KeyIsEsc(nk) then
-            Events.AdvisorDisplayHide()
-            return true
-        end
-
-        if KeyIsUp(nk) or KeyIsLeft(nk) then
-            _move(-1)
-            return true
-        end
-
-        if KeyIsDown(nk) or KeyIsRight(nk) then
-            _move(1)
-            return true
-        end
-
-        if KeyIsEnter(nk) then
-            _activate()
-            return true
-        end
-
-        return false
+        _route_panel_key(nk, ctrl, shift, alt)
+        return ACCBE_AdvisorPanelConsumed == true
     end,
 }
 
@@ -253,6 +268,7 @@ local _acc_open = AdvisorOpen
 function AdvisorOpen()
     _acc_open()
     _nav_idx = 1
+    pcall(function() LuaEvents.CivBEAccess_ModalActive("Advisors") end)
     HandlerStack.install()
     if HandlerStack.active_name() ~= SCREEN_ID then
         HandlerStack.push(_handler)
@@ -264,7 +280,21 @@ function AdvisorOpen()
 end
 
 Events.AdvisorDisplayHide.Add(function()
+    pcall(function() LuaEvents.CivBEAccess_ModalActive("") end)
+    pcall(function()
+        if LuaEvents and LuaEvents.AccAdvisorInfoForceClose then
+            LuaEvents.AccAdvisorInfoForceClose()
+        end
+    end)
+    HandlerStack.pop("AdvisorInfo")
     HandlerStack.pop(SCREEN_ID)
+    pcall(function()
+        if InterfaceModeTypes and UI and UI.GetInterfaceMode
+            and UI.GetInterfaceMode() == InterfaceModeTypes.INTERFACEMODE_PLANETFALL
+            and AccPlanetfallRefreshPlots then
+            AccPlanetfallRefreshPlots("advisor_dismiss")
+        end
+    end)
 end)
 
 pcall(function()
@@ -278,4 +308,4 @@ pcall(function()
     end)
 end)
 
-print("ACCESSIBILITY: AdvisorsAccess loaded (v=2 HandlerStack+speech).")
+print("ACCESSIBILITY: AdvisorsAccess loaded (v=4 worldview-key-bridge).")

@@ -79,7 +79,7 @@ local function _speakReadout()
     if not r then return end
     local ok, val = pcall(r.read)
     local valStr = (ok and val) and val or "Unknown"
-    Speech.speakInterrupt(r.label .. ": " .. valStr .. ".")
+    Speech.announce("overlay_event", { overlayId = "advanced_setup_access", eventId = "dynamic", payload = { expr = r.label .. ": " .. valStr .. "." } })
 end
 
 local function _moveReadout(delta)
@@ -99,7 +99,7 @@ local function _announceScreen()
         end
     end
     local summary = table.concat(parts, ". ")
-    Speech.speakQueued("Advanced Setup. " .. summary .. ". Enter to start, Escape to go back, Up and Down to review settings.")
+    Speech.announce("overlay_event", { overlayId = "advanced_setup_access", eventId = "advanced_setup_summary_enter_to_start_escape_to_go_back_up_a" }, { queued = true })
 end
 
 -- ── Key handler ───────────────────────────────────────────────────────────────
@@ -131,7 +131,23 @@ end
 
 -- ── ShowHideHandler wrapper ───────────────────────────────────────────────────
 
+local _origInput    = InputHandler   -- base handler, restored on hide so our dispatch isn't left dangling
 local _origShowHide = ShowHideHandler
+local _shown = false
+local function _deferFrames(fn, frameCount)
+    local frames = frameCount or 1
+    if ContextPtr and ContextPtr.SetUpdate and ContextPtr.ClearUpdate then
+        local left = frames
+        ContextPtr:SetUpdate(function()
+            left = left - 1
+            if left > 0 then return end
+            ContextPtr:ClearUpdate()
+            fn()
+        end)
+    else
+        fn()
+    end
+end
 function ShowHideHandler(bIsHide, bIsInit)
     if _origShowHide then
         local ok, err = pcall(_origShowHide, bIsHide, bIsInit)
@@ -141,8 +157,16 @@ function ShowHideHandler(bIsHide, bIsInit)
     end
     if not bIsHide then
         g_readout_focus = 1
-        Input.install()
-        Input.push(_onKey, "AdvancedSetup")
+        _shown = true
+        -- Defer SetInputHandler a few frames so the FrontEnd setup tree finishes
+        -- building first. A synchronous install corrupts the process-wide UIManager
+        -- input-preprocessor list (-> AddInputPreProcessor crash when the engine
+        -- builds the InGame UI). Matches SinglePlayer/MainMenu.
+        _deferFrames(function()
+            if not _shown then return end
+            Input.install("FrontEnd.AdvancedSetup")
+            Input.push(_onKey, "AdvancedSetup")
+        end, 3)
         if SetupFlowDiag and SetupFlowDiag.isEnabled and SetupFlowDiag.isEnabled() then
             if CivBEAccess_SpeechDiag and CivBEAccess_SpeechDiag.install then pcall(CivBEAccess_SpeechDiag.install) end
             if CivBEAccess_SpeechDiag then CivBEAccess_SpeechDiag.setContext("AdvancedSetup", "AdvancedSetupAccess", nil) end
@@ -150,7 +174,12 @@ function ShowHideHandler(bIsHide, bIsInit)
         end
         _announceScreen()
     else
+        _shown = false
+        if ContextPtr and ContextPtr.ClearUpdate then
+            pcall(function() ContextPtr:ClearUpdate() end)
+        end
         Input.pop("AdvancedSetup")
+        Input.uninstall(_origInput)
     end
 end
 ContextPtr:SetShowHideHandler(ShowHideHandler)

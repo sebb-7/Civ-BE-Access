@@ -13,7 +13,7 @@
 if CivBEAccess_PreGameAccess then return end
 CivBEAccess_PreGameAccess = true
 
-print("CIVBEACCESS_TRACE: [PreGame] LOAD v=20 planet-teardown-after-serial")
+print("CIVBEACCESS_TRACE: [PreGame] LOAD v=34 minimal-hide-uninstall-while-alive")
 include("CivBEAccess_Speech")
 include("CivBEAccess_DbgNdjson")
 include("CivBEAccess_PlanetKeyBridge")
@@ -26,19 +26,15 @@ local SPEECH_OWNER = "PreGameAccess"
 local g_liveSection = nil
 
 local function _sq(text)
-    Speech.speakQueued(text, SPEECH_OWNER)
+    Speech.announce("overlay_event", { overlayId = "pre_game_access", eventId = "speech_line", payload = { text = text } }, { queued = true, screenId = SPEECH_OWNER })
 end
 
 local function _si(text)
-    Speech.speakInterrupt(text, SPEECH_OWNER)
+    Speech.announce("overlay_event", { overlayId = "pre_game_access", eventId = "speech_line", payload = { text = text } }, { screenId = SPEECH_OWNER })
 end
 
 local function _snav(text)
-    if Speech.speakNavigation then
-        Speech.speakNavigation(text, SPEECH_OWNER)
-    else
-        Speech.speakQueued(text, SPEECH_OWNER)
-    end
+    Speech.announce("overlay_event", { overlayId = "pre_game_access", eventId = "speech_line", payload = { text = text } }, { navigation = true, screenId = SPEECH_OWNER })
 end
 
 -- Pre-register planet nav LuaEvents in the PreGame Lua context (see _registerPreGamePlanetEvents).
@@ -103,6 +99,31 @@ local function _planetConfirmedFlag()
     return false
 end
 
+--- Drop planet "locked in confirmed" so the user can change loadout sections or re-pick a map.
+local function _clearPlanetConfirmed(reason)
+    if not _planetConfirmedFlag()
+        and ACCBE_PlanetConfirmHandled ~= true
+        and not ACCBE_PlanetLastKeyHandled then
+        return
+    end
+    ACCBE_PlanetConfirmed = false
+    ACCBE_PlanetConfirmHandled = false
+    ACCBE_PlanetLastKeyHandled = false
+    ACCBE_PlanetReleaseEnter = false
+    g_planet_nav_warned = false
+    if CivBEAccess_PlanetKeyBridge and CivBEAccess_PlanetKeyBridge.clearSessionState then
+        pcall(CivBEAccess_PlanetKeyBridge.clearSessionState)
+    elseif CivBEAccess_PlanetKeyBridge and CivBEAccess_PlanetKeyBridge.setPlanetConfirmed then
+        pcall(CivBEAccess_PlanetKeyBridge.setPlanetConfirmed, false)
+    end
+    pcall(function()
+        if LuaEvents and LuaEvents.AccPlanetResetConfirm then
+            LuaEvents.AccPlanetResetConfirm()
+        end
+    end)
+    _kbTrace("PLANET_CONFIRM_CLEARED reason=" .. tostring(reason))
+end
+
 local function _registerPreGamePlanetEvents()
     pcall(function()
         local _noop = function() end
@@ -112,6 +133,7 @@ local function _registerPreGamePlanetEvents()
         LuaEvents.AccPlanetNavSpace.Add(_noop)
         LuaEvents.AccPlanetPrepareGameStart.Add(_noop)
         LuaEvents.AccPlanetTeardownAfterStart.Add(_noop)
+        LuaEvents.AccPlanetResetConfirm.Add(_noop)
         local _lastPlanetConfirmSerial = nil
         LuaEvents.AccPlanetConfirmed.Add(function(serial)
             if serial ~= nil then
@@ -121,9 +143,10 @@ local function _registerPreGamePlanetEvents()
             if ACCBE_PlanetConfirmHandled == true then return end
             ACCBE_PlanetConfirmHandled = true
             ACCBE_PlanetConfirmed = true
+            ACCBE_PlanetReleaseEnter = true
             g_planet_nav_warned = false
             _kbTrace(string.format(
-                "PLANET_CONFIRMED cross_vm LuaEvent serial=%s",
+                "PLANET_CONFIRMED cross_vm LuaEvent serial=%s release_enter=1",
                 tostring(serial)))
         end)
     end)
@@ -330,7 +353,10 @@ local g_focus = { 1, 1, 1, 1, 1 }
 local function _buildSponsors()
     local items = { { label = "Random", id = ID_EXPLICITLY_RANDOM } }
     local sql = [[
-        SELECT Civilizations.ID, Civilizations.ShortDescription,
+        SELECT Civilizations.ID,
+               Civilizations.Type,
+               Civilizations.Personality,
+               Civilizations.ShortDescription,
                Leaders.Description AS LeaderDescription
         FROM   Civilizations, Leaders, Civilization_Leaders
         WHERE  Civilizations.Type = Civilization_Leaders.CivilizationType
@@ -340,14 +366,23 @@ local function _buildSponsors()
     local rows = {}
     for row in DB.Query(sql) do
         table.insert(rows, {
-            label = Locale.Lookup(row.ShortDescription),
-            sort  = Locale.Lookup(row.LeaderDescription),
-            id    = row.ID,
+            label       = Locale.Lookup(row.ShortDescription),
+            leader      = Locale.Lookup(row.LeaderDescription),
+            sort        = Locale.Lookup(row.LeaderDescription),
+            id          = row.ID,
+            personality = row.Personality,
+            civType     = row.Type,
         })
     end
     table.sort(rows, function(a, b) return Locale.Compare(a.sort, b.sort) == -1 end)
     for _, r in ipairs(rows) do
-        table.insert(items, { label = r.label, id = r.id })
+        table.insert(items, {
+            label       = r.label,
+            id          = r.id,
+            leader      = r.leader,
+            personality = r.personality,
+            civType     = r.civType,
+        })
     end
     return items
 end
@@ -405,6 +440,89 @@ end
 
 -- ── Announce helpers ──────────────────────────────────────────────────────────
 
+local g_pregameTraitsQueryStmt = nil
+
+--- Sponsor trait/bonus text (PreGame VM; cannot rely on SelectSponsor's _acc_traits_query).
+local function _getPregameTraitsQuery()
+    if g_pregameTraitsQueryStmt ~= nil then return g_pregameTraitsQueryStmt end
+    if not DB or not DB.CreateQuery then return nil end
+    local ok, q = pcall(DB.CreateQuery, [[SELECT Description, Help FROM PersonalityTraits inner join
+ Personalities ON PersonalityTraits.Type = Personalities.UniquePersonalityTrait
+ WHERE Personalities.Type = ? LIMIT 1]])
+    if ok and q then g_pregameTraitsQueryStmt = q end
+    return g_pregameTraitsQueryStmt
+end
+
+local function _sponsorTraitText(item)
+    if not item or not item.personality or item.personality == "" then
+        _kbTrace("SPONSOR_TRAIT_SKIP no_personality id=" .. tostring(item and item.id))
+        return ""
+    end
+    local q = (_acc_traits_query and _acc_traits_query()) or _getPregameTraitsQuery()
+    if not q then
+        _kbTrace("SPONSOR_TRAIT_SKIP traits_query_unavailable id=" .. tostring(item.id))
+        return ""
+    end
+    local okT, traitTextOrErr = pcall(function()
+        local traitHelp = nil
+        for row in q(item.personality) do
+            traitHelp = row.Help
+        end
+        if traitHelp ~= nil then return Locale.Lookup(traitHelp) end
+        return ""
+    end)
+    if okT and traitTextOrErr ~= nil and traitTextOrErr ~= "" then
+        return traitTextOrErr
+    end
+    _kbTrace(string.format(
+        "SPONSOR_TRAIT_EMPTY id=%s personality=%s ok=%s err=%s",
+        tostring(item.id),
+        tostring(item.personality),
+        tostring(okT),
+        tostring(traitTextOrErr)))
+    return ""
+end
+
+--- Full sponsor utterance (leader + civ + trait help); mirrors SelectSponsorAccess._speakFocus.
+local function _sponsorSpeechForItem(item)
+    if not item then return "" end
+    if item.id == ID_EXPLICITLY_RANDOM then
+        return "Random civilization."
+    end
+    local parts = {}
+    if item.leader and item.leader ~= "" then
+        parts[#parts + 1] = item.leader
+    end
+    if item.label and item.label ~= "" then
+        parts[#parts + 1] = item.label
+    end
+    local traits = _sponsorTraitText(item)
+    if traits ~= "" then
+        parts[#parts + 1] = traits
+    end
+    if item.civType then
+        pcall(function()
+            for row in GameInfo.Civilization_Start_In_Water() do
+                if row.CivilizationType == item.civType then
+                    local extra = Locale.Lookup("TXT_KEY_SPONSOR_MENU_WATER_START") or ""
+                    if extra ~= "" then
+                        parts[#parts + 1] = extra
+                    end
+                    break
+                end
+            end
+        end)
+    end
+    local text = table.concat(parts, ". ")
+    if text == "" then
+        text = item.label or "Unknown."
+    end
+    if #text > 480 then
+        text = text:sub(1, 480)
+    end
+    return text
+end
+
 local function _loadoutDescription(iterFn, id)
     if id == ID_EXPLICITLY_RANDOM or iterFn == nil then return "" end
     local ok, text = pcall(function()
@@ -430,8 +548,13 @@ local function _speakFocus(section, items, includeDetail)
         end
     end
 
-    if section == SPONSOR or item.id == ID_EXPLICITLY_RANDOM or not includeDetail then
+    if item.id == ID_EXPLICITLY_RANDOM or not includeDetail then
         _emitLabel(item.label)
+        return
+    end
+
+    if section == SPONSOR then
+        _emitLabel(_sponsorSpeechForItem(item))
         return
     end
 
@@ -498,35 +621,89 @@ function ACCBE_PreGameDeferFrames(fn, frameCount)
     _deferFrames(fn, frameCount)
 end
 
+--- Called at the top of vanilla OnStart (mouse Start) and before keyboard start.
+--- Ensures PreGame hide uses the minimal teardown path (no SetInputHandler on hide).
+function ACCBE_PreGameMarkSyncStart()
+    if ACCBE_PreGameSyncStart == true then return end
+    ACCBE_PreGameSyncStart = true
+    ACCBE_GameStartSerial = (ACCBE_GameStartSerial or 0) + 1
+    local startSerial = ACCBE_GameStartSerial
+    HandlerStack.blockNextFrame()
+    pcall(function()
+        if LuaEvents and LuaEvents.AccPlanetPrepareGameStart then
+            LuaEvents.AccPlanetPrepareGameStart(startSerial)
+        end
+    end)
+    _kbTrace(string.format(
+        "GAME_START mark_sync serial=%s (vanilla OnStart or keyboard)",
+        tostring(startSerial)))
+end
+
+-- Drop every cross-VM LuaEvents listener our setup screens registered, BEFORE
+-- the InGame transition tears down the FrontEnd lua_States.
+--
+-- ROOT CAUSE (confirmed via crash dump 2026-06-02 + re-analysis): during the
+-- FrontEnd→InGame transition the engine destroys a ScrollPanel whose child
+-- button destructors luaL_unref against an already-freed FrontEnd lua_State →
+-- EXCEPTION_ACCESS_VIOLATION. Our AccPlanet* cross-VM events register listener
+-- closures owned by the PreGameScreen / SelectPlanet sibling VMs into the
+-- SHARED engine event registry; those cross-state links perturb the engine's
+-- teardown ordering (states freed before their controls finish destructing).
+-- Vanilla code removes its LuaEvents listeners on teardown (LoadScreen.lua,
+-- TechMiniMap.lua) — we never did. RemoveAll() while the states are still alive
+-- unrefs every closure cleanly, so no dangling cross-state ref remains when the
+-- engine tears the contexts down.
+local _ACCBE_CROSSVM_EVENTS = {
+    "AccPlanetNavUp", "AccPlanetNavDown", "AccPlanetNavConfirm", "AccPlanetNavSpace",
+    "AccPlanetPrepareGameStart", "AccPlanetTeardownAfterStart",
+    "AccPlanetResetConfirm", "AccPlanetConfirmed",
+}
+local function _dropCrossVMRefs(reason)
+    if not LuaEvents then return end
+    for _, name in ipairs(_ACCBE_CROSSVM_EVENTS) do
+        local ev = LuaEvents[name]
+        if ev and ev.RemoveAll then
+            pcall(function() ev.RemoveAll() end)
+        end
+    end
+    _kbTrace("CROSSVM_REFS_DROPPED reason=" .. tostring(reason))
+end
+
 local function _scheduleGameStart()
     if ACCBE_GameStartScheduled then
         _kbTrace("GAME_START already scheduled")
         return
     end
     ACCBE_GameStartScheduled = true
-    ACCBE_GameStartSerial = (ACCBE_GameStartSerial or 0) + 1
+    ACCBE_PreGameMarkSyncStart()
+    -- ISOLATION (2026-06-03): mimic vanilla's mouse Start path exactly. Vanilla calls
+    -- OnStart() from the Start button click and does NO mod teardown around it. We had
+    -- been calling _dropCrossVMRefs() here and HandlerStack.uninstall()/silence on the
+    -- subsequent hide — extra native + Lua-ref churn during the FrontEnd→InGame teardown,
+    -- which is exactly where the confirmed use-after-free fires (ScrollPanel button
+    -- destructors luaL_unref against a freed setup-screen lua_State, ref 383). Set a flag
+    -- so our ShowHideHandler hide becomes a pure pass-through to vanilla; do not drop
+    -- cross-VM refs here. If the crash persists with this clean path, the fault is the
+    -- setup screens' own teardown (base game), not our interference.
+    ACCBE_VanillaStartInProgress = true
     local startSerial = ACCBE_GameStartSerial
-    HandlerStack.blockNextFrame()
     _kbTrace(string.format(
-        "GAME_START scheduled deferred serial only startSerial=%s",
-        tostring(startSerial)))
+        "GAME_START sync_immediate serial=%s onStart_ty=%s",
+        tostring(startSerial),
+        tostring(type(OnStart))))
 
-    -- Swallow planet keys only — never pop HandlerStack here (ScrollPanel AV on pop).
-    _deferFrames(function()
-        pcall(function()
-            if LuaEvents and LuaEvents.AccPlanetPrepareGameStart then
-                LuaEvents.AccPlanetPrepareGameStart(startSerial)
-            end
-        end)
-    end, 2)
+    -- Swallow only — do NOT fire AccPlanetTeardownAfterStart before OnStart.
+    -- That ran HandlerStack.uninstall in three SelectPlanet sibling VMs (SetInputHandler
+    -- during transition), which matches the ScrollPanel luaL_unref crash after HIDE_DONE.
+    _si("Loading game.")
 
-    _deferFrames(function()
-        _si("Loading game.")
-    end, 6)
-
-    _deferFrames(function()
-        _kbTrace("GAME_START invoking SerialEventStartGame (deferred safe)")
-        local ok, err = pcall(function()
+    local ok, err
+    if type(OnStart) == "function" then
+        _kbTrace("GAME_START sync vanilla OnStart()")
+        ok, err = pcall(OnStart)
+    else
+        _kbTrace("GAME_START OnStart global missing -> fallback to inline start")
+        ok, err = pcall(function()
             if type(PreGame) == "table" and PreGame.SetPersistSettings and type(bIsModding) == "boolean" then
                 PreGame.SetPersistSettings(not bIsModding)
             end
@@ -550,30 +727,14 @@ local function _scheduleGameStart()
                 UIManager:SetUICursor(1)
             end
         end)
-        ACCBE_GameStartScheduled = false
-        if not ok then
-            _kbTrace("GAME_START error: " .. tostring(err))
-            print("ACCESSIBILITY: ERROR PreGame game start: " .. tostring(err))
-        end
-    end, 18)
-
-    -- After SerialEventStartGame begins UI teardown — silence only, no HandlerStack.pop.
-    _deferFrames(function()
-        Speech.silenceAll()
-        _kbTrace("GAME_START post_serial silence ok")
-    end, 22)
-
-    -- Release SelectPlanet input swallow in every SelectPlanet Lua context (deduped by serial).
-    _deferFrames(function()
-        pcall(function()
-            if LuaEvents and LuaEvents.AccPlanetTeardownAfterStart then
-                LuaEvents.AccPlanetTeardownAfterStart(startSerial)
-            end
-        end)
-        _kbTrace(string.format(
-            "GAME_START post_serial teardown fired startSerial=%s",
-            tostring(startSerial)))
-    end, 24)
+    end
+    _kbTrace(string.format("GAME_START start_returned ok=%s", tostring(ok)))
+    ACCBE_GameStartScheduled = false
+    if not ok then
+        ACCBE_PreGameSyncStart = false
+        _kbTrace("GAME_START error: " .. tostring(err))
+        print("ACCESSIBILITY: ERROR PreGame game start: " .. tostring(err))
+    end
 end
 
 --- Start-button state mirrored by patched PreGameScreen.lua `UpdateDisplay` into globals so we
@@ -633,36 +794,38 @@ local function _announceSectionImpl()
         tostring(dis)))
     local name    = SectionNames[section] or "Unknown"
 
-    -- When all sections are assigned the Start button becomes visible.
-    if vis == true then
-        if section == PLANET and not _planetConfirmedFlag() then
+    -- Start button visible: only gate speech on the planet step itself.
+    -- If the user Escape-backs to Cargo/Sponsor, announce that section normally —
+    -- not "All selections made" (start stays visible in the engine).
+    if vis == true and section == PLANET then
+        if not _planetConfirmedFlag() then
             _lastAnnouncedSection = section
             return
         end
         -- SelectPlanet confirm speech already says "Press Enter to start the game."
-        if section == PLANET and _planetConfirmedFlag() then
-            _kbTrace("ANNOUNCE skip start_gate planet_confirm_spoke")
-            _lastAnnouncedSection = section
-            return
-        end
-        if dis then
-            _sq(
-                "All selections made. Cannot start: team configuration invalid. "
-                    .. "Open Advanced Setup and assign at least one AI to a different team, then Enter to start.")
-        else
-            _sq("All selections made. Press Enter to start the game.")
+        _kbTrace("ANNOUNCE skip start_gate planet_confirm_spoke")
+        _lastAnnouncedSection = section
+        return
+    end
+
+    if section == PLANET then
+        g_planet_nav_warned = false
+        if AccSelectPlanetRebuildNav then
+            pcall(AccSelectPlanetRebuildNav)
         end
         _lastAnnouncedSection = section
         return
     end
 
-    -- SelectSponsor / SelectPlanet popups own intro speech for these sections.
-    if section == SPONSOR or section == PLANET then
-        if section == PLANET then
-            g_planet_nav_warned = false
-            if AccSelectPlanetRebuildNav then
-                pcall(AccSelectPlanetRebuildNav)
-            end
+    if section == SPONSOR then
+        local items = _getItems(SPONSOR)
+        local item = items[g_focus[SPONSOR]]
+        local header = "Sponsor. " .. tostring(#items) .. " options. Up and Down to browse, Enter to select."
+        if item then
+            local speech = _sponsorSpeechForItem(item)
+            _si(header .. " " .. speech)
+        else
+            _si(header)
         end
         _lastAnnouncedSection = section
         return
@@ -732,6 +895,10 @@ pcall(function()
     LuaEvents.SectionChanged.Add(function(section)
         CIVBE_TRACE("SCREEN", "SectionChanged", tostring(section))
         if type(section) ~= "number" or section < 1 or section > 5 then return end
+        local prev = g_liveSection
+        if prev == PLANET and section ~= PLANET then
+            _clearPlanetConfirmed("left_planet_section")
+        end
         g_liveSection = section
         g_focus[section] = 1
         if section == PLANET then
@@ -747,10 +914,8 @@ end)
 local function _moveFocus(delta)
     local section = _currentSection()
     if section == PLANET then
-        local vis, dis = _queryStartButton()
-        if vis == true and _planetConfirmedFlag() then
-            _kbTrace("PLANET_NAV_BLOCKED post_confirm start_gate_visible")
-            return true
+        if _planetConfirmedFlag() then
+            _clearPlanetConfirmed("planet_arrow_repick")
         end
         local key = (delta < 0)
             and (VK_UP or 84)
@@ -780,7 +945,8 @@ local function _moveFocus(delta)
         tostring(g_focus[section]),
         tostring(n),
         it and tostring(it.label) or "?"))
-    _speakFocus(section, items, section == COLONISTS or section == SPACECRAFT or section == CARGO)
+    _speakFocus(section, items,
+        section == SPONSOR or section == COLONISTS or section == SPACECRAFT or section == CARGO)
     return true
 end
 
@@ -804,8 +970,10 @@ local function _selectFocus()
         _kbTrace("GAME_START StartButton query failed: " .. qerr)
         return
     end
-    -- When all sections are done the Start button appears; Enter starts the game.
-    if vis == true then
+    local section = _currentSection()
+
+    -- Start is only triggered from the planet section; other sections still apply loadout.
+    if vis == true and section == PLANET then
         if not dis then
             if not _planetConfirmedFlag() then
                 _si("Press Enter again to confirm the selected planet.")
@@ -819,8 +987,6 @@ local function _selectFocus()
         end
         return
     end
-
-    local section = _currentSection()
 
     local items = _getItems(section)
     local item  = items[g_focus[section]]
@@ -890,6 +1056,9 @@ local _origInput = InputHandler
 local function _goBackOneSection()
     local sec = _currentSection()
     if sec <= SPONSOR then return false end
+    if sec == PLANET then
+        _clearPlanetConfirmed("escape_back_from_planet")
+    end
     if type(RealizeSection) ~= "function" then return false end
     _lastAnnouncedSection = nil
     HandlerStack.blockNextFrame()
@@ -952,18 +1121,13 @@ local function _accessKeyDown(wParam)
             tostring(tonumber(wParam))))
         if sec == PLANET then
             local vis, dis, qerr = _queryStartButton()
-            -- Vanilla shows Start after map pick; keyboard flow requires confirm first.
-            if vis == true and _planetConfirmedFlag() then
-                if not dis then
-                    _selectFocus()
-                else
-                    _si("Cannot start: team configuration invalid.")
-                end
-                return true
-            end
             ACCBE_PlanetLastKeyHandled = false
+            -- Route Enter to the planet list first (folders, select, confirm). Only
+            -- start the game when the planet UI did not consume the key AND we are
+            -- already confirmed with Start visible (keyboard double-enter flow).
             if _planetTryKey(wParam) then
-                if _planetConfirmedFlag() then
+                if ACCBE_PlanetReleaseEnter == true and _planetConfirmedFlag() and vis == true then
+                    ACCBE_PlanetReleaseEnter = false
                     if not dis then
                         _selectFocus()
                     else
@@ -973,6 +1137,17 @@ local function _accessKeyDown(wParam)
                 end
                 if ACCBE_PlanetLastKeyHandled == true then
                     return true
+                end
+                return true
+            end
+            -- Start only via ACCBE_PlanetReleaseEnter above; never _selectFocus here —
+            -- planet section has nItems=0 in PreGame and would log SELECT_BLOCKED.
+            if vis == true and _planetConfirmedFlag() and ACCBE_PlanetReleaseEnter then
+                ACCBE_PlanetReleaseEnter = false
+                if not dis then
+                    _selectFocus()
+                else
+                    _si("Cannot start: team configuration invalid.")
                 end
                 return true
             end
@@ -1045,6 +1220,7 @@ local _pregameHandler = {
 -- ── ShowHideHandler wrapper ───────────────────────────────────────────────────
 
 local _origShowHide = ShowHideHandler
+local _pgShown = false
 function ShowHideHandler(isHide, isInit)
     if _origShowHide then
         local ok, err = pcall(_origShowHide, isHide, isInit)
@@ -1059,15 +1235,30 @@ function ShowHideHandler(isHide, isInit)
         _lastAnnouncedSection = nil
         ACCBE_PlanetConfirmed = false
         ACCBE_PlanetConfirmHandled = false
-        if CivBEAccess_PlanetKeyBridge and CivBEAccess_PlanetKeyBridge.setPlanetConfirmed then
+        ACCBE_GameStartScheduled = false
+        ACCBE_PreGameSyncStart = false
+        ACCBE_VanillaStartInProgress = false
+        if CivBEAccess_PlanetKeyBridge and CivBEAccess_PlanetKeyBridge.clearSessionState then
+            pcall(CivBEAccess_PlanetKeyBridge.clearSessionState)
+        elseif CivBEAccess_PlanetKeyBridge and CivBEAccess_PlanetKeyBridge.setPlanetConfirmed then
             pcall(CivBEAccess_PlanetKeyBridge.setPlanetConfirmed, false)
         end
         Speech.silenceAll()
         Speech.setActiveScreen(SPEECH_OWNER)
-        HandlerStack.install()
-        if HandlerStack.active_name() ~= SPEECH_OWNER then
-            HandlerStack.push(_pregameHandler)
-        end
+        _pgShown = true
+        -- Defer the SetInputHandler registration a few frames so the FrontEnd
+        -- control tree has finished building first. Installing synchronously here
+        -- (while the setup screen is still constructing) corrupts the process-wide
+        -- UIManager input-preprocessor list, which the engine later walks during
+        -- InGame UI construction -> AddInputPreProcessor access-violation crash.
+        -- Matches the deferred-install pattern already used by SinglePlayer/MainMenu.
+        _deferFrames(function()
+            if not _pgShown then return end
+            HandlerStack.install("FrontEnd.PreGameScreen")
+            if HandlerStack.active_name() ~= SPEECH_OWNER then
+                HandlerStack.push(_pregameHandler)
+            end
+        end, 3)
         if type(_acc_current_section) == "function" then
             local okSec, secVal = pcall(_acc_current_section)
             if okSec and type(secVal) == "number" then
@@ -1083,16 +1274,77 @@ function ShowHideHandler(isHide, isInit)
         end
         _announceSection()
     elseif not isInit and isHide then
+        _kbTrace(string.format(
+            "HIDE_BEGIN pgShown=%s deferPumpActive=%s jobsRemaining=%s gameStartScheduled=%s",
+            tostring(_pgShown),
+            tostring(_deferPumpActive),
+            tostring(#_deferJobs),
+            tostring(ACCBE_GameStartScheduled)))
+        _pgShown = false
+        -- ISOLATION (2026-06-03): when we triggered the game start ourselves, mimic the
+        -- vanilla mouse-Start teardown exactly — run ONLY the original ShowHideHandler and
+        -- return. No HandlerStack.pop/uninstall (= a second ContextPtr:SetInputHandler),
+        -- no _dropCrossVMRefs, no silence. Those all mutate native input lists / release
+        -- Lua refs during the same FrontEnd→InGame teardown where the use-after-free fires.
+        -- If the crash persists despite this clean path, the fault is the setup screens'
+        -- own teardown (base game), not our hide work. The engine frees this context's VM
+        -- and handlers as part of normal teardown, exactly as it does for vanilla.
+        if ACCBE_VanillaStartInProgress == true then
+            _deferJobs = {}
+            if _deferPumpActive and ContextPtr and ContextPtr.ClearUpdate then
+                pcall(function() ContextPtr:ClearUpdate() end)
+            end
+            _deferPumpActive = false
+            _kbTrace("HIDE_DONE vanilla_passthrough (no pop/uninstall/droprefs/silence)")
+            return
+        end
+        -- Drop our deferred-frame pump BEFORE the engine tears this context down.
+        -- Crash dumps show native teardown faulting in luaL_unref on the freed
+        -- PreGameScreen lua_State immediately after this hide returns. Leaving a live
+        -- ContextPtr:SetUpdate(_deferPumpTick) callback plus queued job closures bound
+        -- to PreGameScreen means our Lua references are still attached to the context
+        -- while its state is being freed. Detach everything of ours up front so the
+        -- engine destroys a clean context. (The remaining queued jobs were only a
+        -- cosmetic "silence" and a SelectPlanet teardown LuaEvent that is moot once the
+        -- game is already starting.)
+        _deferJobs = {}
+        if _deferPumpActive and ContextPtr and ContextPtr.ClearUpdate then
+            pcall(function() ContextPtr:ClearUpdate() end)
+        end
+        _deferPumpActive = false
+        -- Belt-and-suspenders: drop cross-VM LuaEvents listeners on hide too,
+        -- in case we reach teardown via a path other than _scheduleGameStart.
+        _dropCrossVMRefs("hide")
+        _kbTrace("HIDE_CLEARED_PUMP setupdate+jobs dropped before native teardown")
         Speech.clearActiveScreen(SPEECH_OWNER)
         Speech.silenceAll()
+        if ACCBE_PreGameSyncStart == true then
+            ACCBE_PreGameSyncStart = false
+            HandlerStack.removeByName(SPEECH_OWNER)
+            -- Context is still alive during hide: uninstall removes our _dispatch
+            -- before the VM is freed (HandlerStack doc). Skip SetShowHideHandler restore
+            -- only — that second native touch correlated with ScrollPanel teardown AVs.
+            HandlerStack.uninstall(_origInput)
+            _kbTrace("HIDE_DONE game_start_minimal (uninstall ok, no setshowhide restore)")
+            return
+        end
+        _kbTrace("HIDE_BEFORE_POP (next op = HandlerStack.pop -> ContextPtr:SetInputHandler)")
         HandlerStack.pop(SPEECH_OWNER)
+        _kbTrace("HIDE_AFTER_POP ok")
+        -- Restore vanilla SetInputHandler and release install scope so a second
+        -- new-game in the same process can reinstall cleanly. Pop alone leaves
+        -- _dispatch registered on this VM until destruction (second setup -> crash).
+        HandlerStack.uninstall(_origInput)
+        _kbTrace("HIDE_UNINSTALL ok")
         if _diagEnabled() then
             pcall(SetupFlowDiag.snapshotHandlerStack, "PreGame_hide")
         end
         -- Restore the original ShowHideHandler to prevent stale references persisting into next context
+        _kbTrace("HIDE_BEFORE_SETSHOWHIDE_RESTORE (next op = ContextPtr:SetShowHideHandler)")
         if _origShowHide then
             pcall(function() ContextPtr:SetShowHideHandler(_origShowHide) end)
         end
+        _kbTrace("HIDE_DONE (both pop + setshowhide restore returned; any crash after this is native teardown)")
     end
 end
 ContextPtr:SetShowHideHandler(ShowHideHandler)

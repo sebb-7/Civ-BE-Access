@@ -52,12 +52,7 @@ local function _announceSettings()
     -- Reset deduplication when screen shows, so announcement always plays on first show
     pcall(function() AccessibilityTextService.resetDedupe() end)
 
-    Speech.speakInterrupt(
-        "Setup game options. Difficulty " .. diff ..
-        ". Speed " .. speed ..
-        ". Map size " .. size ..
-        ". Enter to accept, Escape to go back."
-    )
+    Speech.announce("overlay_event", { overlayId = "game_setup_access", eventId = "setup_game_options_difficulty_diff_speed_speed_map_size_size" })
     if SetupFlowDiag and SetupFlowDiag.isEnabled and SetupFlowDiag.isEnabled() then
         if CivBEAccess_SpeechDiag then CivBEAccess_SpeechDiag.setContext("GameSetup", "GameSetupAccess", nil) end
         pcall(SetupFlowDiag.stageReached, "GameSetup")

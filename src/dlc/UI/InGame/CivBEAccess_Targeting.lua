@@ -6,6 +6,8 @@ CivBEAccess_Targeting = {}
 include("CivBEAccess_Speech")
 include("CivBEAccess_MapCursor")
 include("CivBEAccess_Keys")
+pcall(include, "CivBEMap_Scanner")
+pcall(include, "WorldVisibility")
 
 local Targeting = CivBEAccess_Targeting
 
@@ -65,15 +67,18 @@ local function _targetPlot()
     return Map.GetPlot(_state.x, _state.y)
 end
 
-local function _describePlot(plot)
-    if MapCursor and MapCursor.describePlot then
-        local ok, msg = pcall(MapCursor.describePlot, plot)
-        if ok and msg and msg ~= "" then return msg end
+local function _plotData(plot)
+    if not plot then return nil end
+    local playerId = Game and Game.GetActivePlayer and Game.GetActivePlayer()
+    if WorldVisibility and WorldVisibility.filterPlot and playerId ~= nil then
+        local snap = WorldVisibility.filterPlot(playerId, plot)
+        if snap and snap.hidden then return { hidden = true, x = snap.x, y = snap.y, entities = {} } end
+        return snap
     end
-    if plot then
-        return "Target " .. tostring(plot:GetX()) .. ", " .. tostring(plot:GetY()) .. "."
+    if CivBEMap_Scanner and CivBEMap_Scanner.plotIndex then
+        return CivBEMap_Scanner.plotIndex(plot)
     end
-    return "Target unavailable."
+    return nil
 end
 
 local function _enterCursor(plot)
@@ -92,21 +97,27 @@ local function _preview()
     if not _state then return false end
     local plot = _targetPlot()
     if not plot then
-        Speech.speakInterrupt("Target unavailable.")
+        Speech.announce("target_unavailable")
         return true
     end
     local unit = _resolveUnit(_state.unit)
-    local ok, msg = pcall(function()
+    local ok, previewData = pcall(function()
         if _state.preview then
             return _state.preview(unit, plot, _state)
         end
-        return _describePlot(plot)
+        return { plot = _plotData(plot) }
     end)
     if not ok then
-        _log("ERROR preview " .. tostring(msg))
-        Speech.speakInterrupt("Preview unavailable.")
+        _log("ERROR preview " .. tostring(previewData))
+        Speech.announce("target_preview_fail")
     else
-        Speech.speakInterrupt((msg and msg ~= "") and msg or _describePlot(plot))
+        if type(previewData) == "string" then
+            Speech.announce("target_preview", { line = previewData, plot = _plotData(plot) })
+        else
+            previewData = previewData or {}
+            if not previewData.plot then previewData.plot = _plotData(plot) end
+            Speech.announce("target_preview", previewData)
+        end
     end
     _log("preview " .. tostring(_state.kind) .. " xy=" .. tostring(_state.x) .. "," .. tostring(_state.y))
     return true
@@ -119,12 +130,12 @@ local function _commit(queue)
     local plot = _targetPlot()
     _state = nil
     if not unit then
-        Speech.speakInterrupt("Source unit unavailable.")
+        Speech.announce("target_source_unavailable")
         _log("commit refused no-source")
         return true
     end
     if not plot then
-        Speech.speakInterrupt("Target unavailable.")
+        Speech.announce("target_unavailable")
         _log("commit refused no-target")
         return true
     end
@@ -170,16 +181,20 @@ local function _commit(queue)
     end)
     if not ok then
         _log("ERROR commit " .. tostring(err))
-        Speech.speakInterrupt("Could not commit target.")
+        Speech.announce("target_commit_fail")
         return true
     end
-    local line = state.commitSpeech or state.label or "Ordered"
-    if state.kind == "move" and (not state.commitSpeech or state.commitSpeech == "") then
-        line = "Move ordered"
-    elseif state.kind == "ranged" and (not state.commitSpeech or state.commitSpeech == "") then
-        line = "Attack ordered"
+    local commitKind = state.commitKind
+    if not commitKind then
+        if state.kind == "move" then commitKind = "move_ordered"
+        elseif state.kind == "ranged" then commitKind = "attack_ordered"
+        end
     end
-    Speech.speakInterrupt(line .. ".")
+    Speech.announce("target_commit", {
+        commitKind = commitKind,
+        line = state.commitSpeech,
+        rawLabelKey = state.rawLabelKey,
+    })
     _log("commit " .. tostring(state.kind) .. " queue=" .. tostring(queue == true))
     return true
 end
@@ -191,38 +206,40 @@ function Targeting.enter(config)
     end
     local unit = config.unit or _selectedUnit()
     if not unit then
-        Speech.speakInterrupt("No unit selected.")
+        Speech.announce("no_unit")
         return true
     end
     local identity = _unitIdentity(unit)
     if not identity then
-        Speech.speakInterrupt("Selected unit cannot be targeted.")
+        Speech.announce("target_unavailable")
         return true
     end
     local plot = config.plot or _unitPlot(unit)
     if not plot then
-        Speech.speakInterrupt("Source tile unavailable.")
+        Speech.announce("target_unavailable")
         return true
     end
     _state = {
         kind = config.kind or "target",
-        label = config.label or "Targeting",
+        labelKind = config.labelKind or "targeting",
+        rawLabelKey = config.rawLabelKey,
         unit = identity,
         x = plot:GetX(),
         y = plot:GetY(),
         actionIndex = config.actionIndex,
         preview = config.preview,
         commit = config.commit,
+        commitKind = config.commitKind,
         commitSpeech = config.commitSpeech,
     }
-    if config.actionIndex and (config.kind == "move" or config.kind == "ranged") then
+    if config.actionIndex and (config.kind == "move" or config.kind == "ranged" or config.kind == "interface") then
         pcall(function() Game.HandleAction(config.actionIndex) end)
     end
     _enterCursor(plot)
     if CivBEAccess_BaseMenu and CivBEAccess_BaseMenu.playSound then
         CivBEAccess_BaseMenu.playSound("target")
     end
-    Speech.speakInterrupt((_state.label or "Targeting") .. ".")
+    Speech.announce("target_enter", { labelKind = _state.labelKind, rawLabelKey = _state.rawLabelKey })
     _log("enter " .. tostring(_state.kind)
         .. " source=" .. tostring(identity.owner) .. ":" .. tostring(identity.id))
     return true
@@ -234,11 +251,11 @@ function Targeting.cancel()
     _log("cancel " .. tostring(kind))
     _state = nil
     if kind == "move" then
-        Speech.speakInterrupt("Move cancelled.")
+        Speech.announce("target_cancel_move")
     elseif kind == "ranged" then
-        Speech.speakInterrupt("Attack cancelled.")
+        Speech.announce("target_cancel_ranged")
     else
-        Speech.speakInterrupt("Targeting cancelled.")
+        Speech.announce("target_cancel")
     end
     return true
 end
@@ -255,24 +272,20 @@ local function _moveCursor(dir)
     if not _state then return false end
     local plot = _targetPlot()
     if not plot then
-        Speech.speakInterrupt("Target unavailable.")
+        Speech.announce("target_unavailable")
         return true
     end
     local nextPlot = Map.PlotDirection(plot:GetX(), plot:GetY(), dir)
     if not nextPlot then
-        Speech.speakInterrupt("Edge of map.")
+        Speech.announce("edge_of_map")
         return true
     end
     _state.x, _state.y = nextPlot:GetX(), nextPlot:GetY()
     _enterCursor(nextPlot)
-    Speech.speakInterrupt(_describePlot(nextPlot))
-    -- Mirror the world cursor's coordinate auto-announce in target mode.
-    -- _acc_announce_coords is the global toggled by Alt+K in WorldViewAccess
-    -- (same InGame Lua state). Queued so it follows the terrain readout
-    -- instead of cutting it off.
-    if _acc_announce_coords then
-        Speech.speakQueued(tostring(nextPlot:GetX()) .. ", " .. tostring(nextPlot:GetY()))
-    end
+    Speech.announce("target_plot", {
+        plot = _plotData(nextPlot),
+        coords = _acc_announce_coords == true,
+    })
     _log("cursor " .. tostring(_state.kind) .. " xy=" .. tostring(_state.x) .. "," .. tostring(_state.y))
     return true
 end
@@ -290,6 +303,8 @@ function Targeting.handleKey(wParam, mods)
     if KeyIsEnter(nk) then return _commit(mods.shift == true) end
 
     local shift = mods.shift == true
+    local ctrl  = mods.ctrl  == true
+    local alt   = mods.alt   == true
     local dir = nil
     if     KeyIsHexNW(nk, shift) then dir = DirectionTypes.DIRECTION_NORTHWEST
     elseif KeyIsHexNE(nk, shift) then dir = DirectionTypes.DIRECTION_NORTHEAST
@@ -299,6 +314,18 @@ function Targeting.handleKey(wParam, mods)
     elseif KeyIsHexSE(nk, shift) then dir = DirectionTypes.DIRECTION_SOUTHEAST
     end
     if dir then return _moveCursor(dir) end
+
+    -- ── Map scanner passthrough (PgUp/PgDn ± Ctrl/Shift/Alt, Home/End, Backspace, Ctrl+F)
+    -- Scanner browses categories/subcategories/items/instances and can jump the cursor
+    -- to a scanner target. Available on the bare world map but was unreachable in move
+    -- (target) mode, because Targeting.handleKey consumed everything that wasn't hex
+    -- movement / Enter / Escape / Space. Now we let scanner have a turn before giving
+    -- up — its handler returns true only when it actually absorbed the key.
+    if CivBEMap_ScannerHandleKey
+       and CivBEMap_ScannerHandleKey(ctrl, shift, alt, nk) then
+        return true
+    end
+
     return false
 end
 

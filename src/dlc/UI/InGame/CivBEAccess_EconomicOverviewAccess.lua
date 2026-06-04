@@ -38,6 +38,24 @@ pcall(function()
     LuaEvents.CivBEAccess_GameReady.Add(function() _gameReady = true end)
 end)
 
+-- ── _gameReady fallback (2026-06-03) ─────────────────────────────────────
+-- CivBEAccess_GameReady fires from InGame.lua's ShowHideHandler via our boot
+-- include. When InGame.lua / WorldView.lua fail to load (e.g. under the
+-- QuickStart bypass path, engine InterfaceModeTypes nil at file-load time),
+-- the event never fires and every gated popup stays dead. _isGameReady() flips
+-- the flag once Game.GetGameTurn() returns a non-negative number — proof that
+-- the game is actually running in InGame.
+local function _isGameReady()
+    if _gameReady then return true end
+    local ok, turn = pcall(function()
+        return Game and Game.GetGameTurn and Game.GetGameTurn()
+    end)
+    if ok and type(turn) == "number" and turn >= 0 then
+        _gameReady = true
+        return true
+    end
+    return false
+end
 -- City userdata must not be cached: raze/found/turn updates can invalidate handles
 -- and cause native EXCEPTION_ACCESS_VIOLATION (pcall does not catch). Keep IDs only.
 local g_cityIds = {}

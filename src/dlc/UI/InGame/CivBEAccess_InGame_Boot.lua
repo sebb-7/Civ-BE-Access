@@ -1,8 +1,8 @@
 -- CivBEAccess_InGame_Boot.lua
 -- InGame Lua state entry point. Injected at the bottom of InGame.lua via
 -- be_injector.py, after all InGame functions and handlers are defined.
--- Does NOT touch ContextPtr:SetInputHandler — InGame.lua owns that handler
--- and replacing it breaks Escape→game-menu and all interface-mode routing.
+-- Does NOT touch ContextPtr:SetInputHandler: InGame.lua owns that handler
+-- during load, and WorldViewAccess installs its HandlerStack after GameReady.
 if CivBEAccess_InGame_Boot then return end
 CivBEAccess_InGame_Boot = true
 
@@ -30,24 +30,34 @@ safeInclude("CivBEAccess_HandlerStack")
 -- CivBEAccess_InputClaim(ctx_id) — VM says "I'm installed for this ctx, skip it"
 pcall(function() LuaEvents.CivBEAccess_InputQuery("__init__") end)
 pcall(function() LuaEvents.CivBEAccess_InputClaim("__init__") end)
+pcall(function() LuaEvents.AccAdvisorPanelKey("__init__") end)
+pcall(function() LuaEvents.AccAdvisorInfoKey("__init__") end)
+pcall(function() LuaEvents.AccAdvisorInfoForceClose("__init__") end)
 
--- HandlerStack.install() registers the single ContextPtr:SetInputHandler dispatch hook.
--- Must run before WorldViewAccess loads (WorldViewAccess no longer calls SetInputHandler
--- directly after migration). Install is idempotent — safe to call multiple times.
-if HandlerStack and HandlerStack.install then
-    HandlerStack.install()
-    print("CIVBEACCESS_TRACE: [Boot] HandlerStack installed")
-end
+-- Do not call HandlerStack.install() here. InGame.lua has just registered its
+-- own InputHandler during UI construction; calling SetInputHandler again from
+-- this boot include can recurse through AddInputPreProcessor while controls are
+-- still being built. WorldViewAccess installs on CivBEAccess_GameReady instead.
+print("CIVBEACCESS_TRACE: [Boot] HandlerStack loaded; install deferred")
 safeInclude("CivBEAccess_Speech")
 safeInclude("CivBEAccess_PopupAccessibilityService")
 safeInclude("CivBEAccess_EventPopupService")
 safeInclude("CivBEAccess_PlanetfallNav")
-safeInclude("CivBEAccess_GameEvents")
-safeInclude("CivBEAccess_InterfaceModeSpeech")
 
 -- ── WorldView + dependencies (NOT including WorldViewAccess - it's injected via be_injector.py) ──
+safeInclude("WorldVisibility")
 safeInclude("CivBEAccess_MapCursor")     -- cursor movement
 safeInclude("CivBEAccess_Targeting")      -- unit targeting overlay
+safeInclude("CivBEMap_Scanner")
+safeInclude("CivBEAccess_ScannerNav")
+safeInclude("CivBEAccess_ScannerHandler")
+safeInclude("CivBEAccess_Unit")
+safeInclude("CivBEAccess_UnitTruth")
+safeInclude("CivBEAccess_SystemConsistency")
+safeInclude("CivBEAccess_ActionCollector")
+safeInclude("CivBEAccess_EventStream")
+safeInclude("CivBEAccess_EventSpeech")
+safeInclude("CivBEAccess_GameEvents")
 
 -- ── Core handler + standalone overlays (no base-file injection) ────────────────
 safeInclude("CivBEAccess_UnitActions")
@@ -79,22 +89,7 @@ safeInclude("CivBEAccess_LeaderHeadRootAccess")
 
 local _announced = false
 
--- ── Turn-start announcement ───────────────────────────────────────────────────
-local function _onTurnStart()
-    local turn = 0
-    local ok, t = pcall(function() return Game.GetGameTurn() end)
-    if ok and t then turn = t end
-    Speech.speakQueued("Turn " .. tostring(turn) .. ".")
-end
-
-local _hookOk, _hookErr = pcall(function()
-    Events.ActivePlayerTurnStart.Add(_onTurnStart)
-end)
-if not _hookOk then
-    if Speech and Speech.logDev then
-        Speech.logDev("hook ActivePlayerTurnStart failed: " .. tostring(_hookErr))
-    end
-end
+-- Turn-start/end speech and scanner invalidation: CivBEAccess_GameEvents.lua
 
 -- ── Wrap ShowHideHandler ──────────────────────────────────────────────────────
 -- ShowHideHandler is a global in InGame.lua; capture it before wrapping.
@@ -115,7 +110,7 @@ function ShowHideHandler(bIsHide)
         -- Signal all overlay contexts that the game is ready.
         -- Each overlay's ShowHideHandler guards against firing during load using this event.
         pcall(function() LuaEvents.CivBEAccess_GameReady() end)
-        Speech.speakQueued("Game loaded. World view active.")
+        Speech.announce("overlay_event", { overlayId = "in_game_boot", eventId = "game_loaded_world_view_active" }, { queued = true })
     end
 end
 ContextPtr:SetShowHideHandler(ShowHideHandler)
@@ -131,9 +126,11 @@ pcall(function()
                 return
             end
             if nowTick > 0 then _lastMenuTick = nowTick end
-            Speech.speakQueued(
-                "Game menu. Navigate with arrow keys or the mouse; Enter activates; Escape closes."
-            )
+            Speech.announce("overlay_event", {
+                overlayId = "in_game_boot",
+                eventId = "speech_line",
+                payload = { text = "Game menu. Arrow keys to move, Enter to activate, Escape to close." },
+            }, { queued = true })
         end)
     end
 end)

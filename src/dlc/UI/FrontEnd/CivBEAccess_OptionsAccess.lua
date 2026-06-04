@@ -13,19 +13,15 @@ local SCREEN_ID = "Options"
 print("CIVBEACCESS_TRACE: [Options] LOAD v=3 speech-tags-coalesce")
 
 local function _si(text)
-    Speech.speakInterrupt(text, SCREEN_ID)
+    Speech.announce("overlay_event", { overlayId = "options_access", eventId = "speech_line", payload = { text = text } }, { screenId = SCREEN_ID })
 end
 
 local function _sq(text)
-    Speech.speakQueued(text, SCREEN_ID)
+    Speech.announce("overlay_event", { overlayId = "options_access", eventId = "speech_line", payload = { text = text } }, { queued = true, screenId = SCREEN_ID })
 end
 
 local function _snav(text)
-    if Speech.speakNavigation then
-        Speech.speakNavigation(text, SCREEN_ID)
-    else
-        Speech.speakQueued(text, SCREEN_ID)
-    end
+    Speech.announce("overlay_event", { overlayId = "options_access", eventId = "speech_line", payload = { text = text } }, { navigation = true, screenId = SCREEN_ID })
 end
 
 local _AUDIO_STEP = 0.05
@@ -435,7 +431,7 @@ function ShowHideHandler(bIsHide, bIsInit)
     if not bIsInit and not bIsHide then
         Speech.silenceAll()
         Speech.setActiveScreen(SCREEN_ID)
-        HandlerStack.install()
+        HandlerStack.install("FrontEnd.Options")
         if HandlerStack.active_name() ~= SCREEN_ID then
             HandlerStack.push(_optionsHandler)
         end

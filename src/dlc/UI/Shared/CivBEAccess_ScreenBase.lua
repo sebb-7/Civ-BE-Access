@@ -140,14 +140,14 @@ function Screen:speakFocused()
         print("ACCESSIBILITY: ERROR Screen[" .. self._spec.name .. "] formatFocused: " .. tostring(text))
         return
     end
-    Speech.speakInterrupt(_ensurePeriod(text))
+    Speech.announce("overlay_event", { overlayId = "screen_base", eventId = "dynamic", payload = { expr = _ensurePeriod(text) } })
 end
 
 -- ── internal ──────────────────────────────────────────────────────────────────
 
 function Screen:_speakIntro()
     local first = nil
-    if self._count > 0 then
+    if self._count > 0 and not self._spec.introSkipFirstItem then
         local ok, t = pcall(self._spec.formatFocused, self)
         if ok then first = _ensurePeriod(t) end
     end
@@ -157,7 +157,7 @@ function Screen:_speakIntro()
         firstItem = first,
         emptyText = self._spec.emptyText,
     })
-    Speech.speakInterrupt(text)
+    Speech.announce("overlay_event", { overlayId = "screen_base", eventId = "speech_line", payload = { text = text } })
 end
 
 local function _callOrDefault(spec, key, default, self)
@@ -169,6 +169,7 @@ function Screen:_dispatchKey(nk, ctrl, shift, alt)
     -- Escape is owned by the base. Always: engineClose → consume.
     if KeyIsEsc(nk) then
         pcall(self._spec.engineClose)
+        self:close()
         return true
     end
 

@@ -277,6 +277,12 @@ local function make_event()
     return {
         Add  = function(fn) handlers[#handlers + 1] = fn end,
         Fire = function(...) for _, fn in ipairs(handlers) do fn(...) end end,
+        Remove = function(fn)
+            for i = #handlers, 1, -1 do
+                if handlers[i] == fn then table.remove(handlers, i) end
+            end
+        end,
+        RemoveAll = function() for i = #handlers, 1, -1 do handlers[i] = nil end end,
         _handlers = handlers,
     }
 end
@@ -285,6 +291,11 @@ Events = {
     UnitSelectionChanged       = make_event(),
     GameplayAlertMessage       = make_event(),
     ActivePlayerTurnStart      = make_event(),
+    ActivePlayerTurnEnd        = make_event(),
+    NotificationAdded          = make_event(),
+    SerialEventCityCreated     = make_event(),
+    SerialEventUnitCreated     = make_event(),
+    SerialEventUnitDestroyed   = make_event(),
     SerialEventGameMessagePopup = make_event(),
     SerialEventResearchDirty    = make_event(),  -- for CivBEAccess_TechTreeAccess
 }
@@ -292,6 +303,7 @@ Events = {
 GameEvents = {
     BuildFinished              = make_event(),
     CityCaptureComplete        = make_event(),
+    TeamTechResearched         = make_event(),
 }
 
 LuaEvents = {
@@ -532,6 +544,44 @@ CivBEAccess_BaseMenu.handleKey(Keys.VK_RIGHT, {})
 expect("menu right enters submenu", _spoken[#_spoken] and _spoken[#_spoken].text == "Child")
 CivBEAccess_BaseMenu.close()
 
+section("ActionCollector")
+include("CivBEAccess_Unit")
+include("CivBEAccess_UnitTruth")
+include("CivBEAccess_ActionCollector")
+_selectedUnit = make_unit(42, 2, 2, 90, 100)
+GameInfoActions = {
+    [0] = { Visible = true, Type = "MISSION_SLEEP", TextKey = "TXT_KEY_SLEEP" },
+    [1] = { Visible = true, Type = "INTERFACEMODE_MOVE_TO", TextKey = "TXT_KEY_MOVE_TO" },
+    [2] = { Visible = true, Type = "MISSION_BUILD", TextKey = "TXT_KEY_BUILD" },
+}
+Game.CanHandleAction = function(iAction, plotIndex, visibleOnly)
+    if visibleOnly then return GameInfoActions[iAction] ~= nil end
+    return iAction ~= 2
+end
+local recs = CivBEAccess_ActionCollector.collect(_selectedUnit)
+expect("action collector returns records", #recs >= 2)
+local hasBuildAction = false
+for _, rec in ipairs(recs) do
+    if rec.type == "MISSION_BUILD" then hasBuildAction = true break end
+end
+expect("action collector includes build action", hasBuildAction == true)
+
+section("Unit")
+include("CivBEMap_Scanner")
+GameInfo = GameInfo or {}
+GameInfo.Units = GameInfo.Units or {}
+GameInfo.Units[42] = { Description = "Unit 42" }
+include("CivBEAccess_Unit")
+include("CivBEAccess_UnitTruth")
+_selectedUnit = make_unit(42, 2, 2, 90, 100)
+local snap = CivBEAccess_Unit.snapshot(_selectedUnit)
+expect("unit snapshot has nameKey", snap and type(snap.nameKey) == "string" and #snap.nameKey > 0)
+expect("unit snapshot has hp", snap and snap.hp == 90 and snap.maxHp == 100)
+_spoken = {}
+Speech.announce("unit_brief", snap)
+do local s = _firstSpeak()
+expect("unit brief speaks name", s and s.text:find("Unit 42")) end
+
 section("UnitActions")
 include("CivBEAccess_UnitActions")
 _selectedUnit = make_unit(42, 2, 2, 90, 100)
@@ -578,12 +628,10 @@ ContextPtr.ClearUpdate = function() _update_fn = nil end
 include("CivBEAccess_MainMenu")
 
 -- Pump deferred frame callbacks until none remain.
--- MainMenu chains _deferFrames calls (4 + 3 + 3 = 10 frames total across three
--- nested defers), each call replacing _update_fn.  A single pump would only
--- decrement the first counter and return before anything fires.
+-- MainMenu chains nested _deferFrames (show + announce + deferred focus + input).
 local function pump_updates(limit)
     local n = 0
-    while _update_fn and n < (limit or 30) do
+    while _update_fn and n < (limit or 40) do
         local fn = _update_fn
         fn(0)
         n = n + 1
@@ -594,19 +642,19 @@ _spoken = {}
 ShowHideHandler(false, false)
 pump_updates()
 expect("show announces accessibility",  (_firstSpeak() or {}).text and (_firstSpeak() or {}).text:find("Accessibility ready"))
-expect("show speaks first button",      _spoken[2] ~= nil and _spoken[2].text == "Single Player")
+expect("show speaks first button",      _spoken[2] ~= nil and _spoken[2].text == "Accessible Quick Start.")
 
 _spoken = {}
 _input_handler(KeyEvents.KeyDown, Keys.VK_DOWN)
-expect("DOWN moves to Multiplayer",     _spoken[1] ~= nil and _spoken[1].text == "Multiplayer")
+expect("DOWN moves to Single Player",   _spoken[1] ~= nil and _spoken[1].text == "Single Player.")
 
 _spoken = {}
 _input_handler(KeyEvents.KeyDown, Keys.VK_UP)
-expect("UP moves back to Single Player", _spoken[1] ~= nil and _spoken[1].text == "Single Player")
+expect("UP moves back to Quick Start",  _spoken[1] ~= nil and _spoken[1].text == "Accessible Quick Start.")
 
 _spoken = {}
 _input_handler(KeyEvents.KeyDown, Keys.VK_UP)
-expect("UP wraps to Exit", _spoken[1] ~= nil and _spoken[1].text == "Exit")
+expect("UP wraps to Exit", _spoken[1] ~= nil and _spoken[1].text == "Exit.")
 
 _input_handler(KeyEvents.KeyDown, Keys.VK_RETURN)
 expect("RETURN activates focused button", _exit_activated == true)
@@ -617,11 +665,14 @@ expect("hide pops input handler", Input.active_name() == nil)
 -- ── Tests: GameEvents ─────────────────────────────────────────────────────────
 section("GameEvents")
 
--- Reset the guard flag so include() runs the module fresh
+-- Reset guard flags so include() runs modules fresh
 CivBEAccess_GameEvents = nil
--- Reset tick counter so debounce doesn't interfere with first event
+CivBEAccess_EventStream = nil
+CivBEAccess_EventSpeech = nil
 CivBEAccess._tick = 0
 
+include("CivBEAccess_EventStream")
+include("CivBEAccess_EventSpeech")
 include("CivBEAccess_GameEvents")
 
 -- Set up a unit at player 0; city 99 for BuildFinished / CityCapture tests
@@ -692,6 +743,32 @@ _spoken = {}
 Events.UnitSelectionChanged.Fire(1, 5, 0, 0, true, false)  -- player 1, active is 0
 expect("UnitSelectionChanged ignores non-active player", #_spoken == 0)
 
+-- Turn transition via EventStream batch
+if EventStream and EventStream.resetDedupe then EventStream.resetDedupe() end
+_spoken = {}
+Events.ActivePlayerTurnStart.Fire()
+expect("ActivePlayerTurnStart announces turn",
+    (_firstSpeak() or {}).text and (_firstSpeak() or {}).text:find("Turn"))
+expect("EventStream caches turn batch",
+    EventStream and EventStream.getLastTurnBatch and #EventStream.getLastTurnBatch() >= 1)
+
+-- Research via EventStream
+if EventStream and EventStream.resetDedupe then EventStream.resetDedupe() end
+pcall(function()
+    if AccessibilityTextService and AccessibilityTextService.resetDedupeHistory then
+        AccessibilityTextService.resetDedupeHistory()
+    end
+end)
+-- Replace the _empty_iter function (line 271) with an indexable table for this test.
+GameInfo.Technologies = {}
+GameInfo.Technologies[3] = { Description = "Quantum Computing" }
+_spoken = {}
+GameEvents.TeamTechResearched.Fire(1, 3, 1)
+do local s = _firstSpeak()
+expect("TeamTechResearched announces research",
+    s and (s.text:find("research", 1, true) or s.text:find("Quantum", 1, true)))
+end
+
 -- ── Scanner compass / wrap (parity with CivBEMap_Scanner.hexDirection) ─────────
 section("Scanner helpers")
 
@@ -718,17 +795,17 @@ expect("hexDirection here", scan_hexDirection(0, 0, 0, 0) == "here")
 
 do
     local sub_items = {
-        { name = "Ranger", instances = {} },
-        { name = "Soldier", instances = {} },
+        { filterKey = "Ranger", instances = {} },
+        { filterKey = "Soldier", instances = {} },
     }
     local filt = "ranger"
     local out = {}
     for _, item in ipairs(sub_items) do
-        if item.name:lower():find(filt, 1, true) then
+        if (item.filterKey or ""):lower():find(filt, 1, true) then
             out[#out + 1] = item
         end
     end
-    expect("scanner-style filter matches one label", #out == 1 and out[1].name == "Ranger")
+    expect("scanner-style filter matches one label", #out == 1 and out[1].filterKey == "Ranger")
 
     local ncat = 6
     local catIdx = ncat
@@ -752,6 +829,14 @@ local _subfiles = {
     "tests/test_overview_format.lua",
     "tests/test_handlerstack.lua",
     "tests/test_target_movement.lua",
+    "tests/test_world_visibility.lua",
+    "tests/test_scanner_handler.lua",
+    "tests/test_scanner_intent.lua",
+    "tests/test_scanner_context.lua",
+    "tests/test_unit_truth.lua",
+    "tests/test_global_coverage.lua",
+    "tests/test_event_stream.lua",
+    "tests/test_system_consistency.lua",
     "tests/test_screen_intro.lua",
     "tests/test_screen_base.lua",
     "tests/test_screen_base_regressions.lua",

@@ -16,6 +16,20 @@ pcall(function() include("CivBEAccess_AccessibilityTextService") end)
 
 local _POPUP_TYPE = ButtonPopupTypes and ButtonPopupTypes["BUTTONPOPUP_CHOOSEPRODUCTION"]
 
+local function _cityFromPopup(popupInfo)
+    local pid = Game and Game.GetActivePlayer and Game.GetActivePlayer()
+    local player = pid and Players and Players[pid]
+    if player and popupInfo and popupInfo.Data1 and popupInfo.Data1 >= 0 then
+        local ok, c = pcall(function() return player:GetCityByID(popupInfo.Data1) end)
+        if ok and c then return c end
+    end
+    if GetCurrentCity then
+        local ok2, c2 = pcall(GetCurrentCity)
+        if ok2 and c2 then return c2 end
+    end
+    return nil
+end
+
 -- ── Navigation state ──────────────────────────────────────────────────────────
 local _items     = {}    -- { name, orderType, id, disabled }
 
@@ -169,10 +183,15 @@ local _screen = Screen.new({
             local cname = ""
             pcall(function() cname = city:GetName() or "" end)
             if okPush then
-                Speech.speakInterrupt(
-                    "Queued " .. item.name .. (cname ~= "" and (" in " .. cname) or "") .. ".")
+                Speech.announce("overlay_event", {
+                    overlayId = "production_popup_access",
+                    eventId = "speech_line",
+                    payload = {
+                        text = "Queued " .. item.name .. (cname ~= "" and (" in " .. cname) or "") .. ".",
+                    },
+                })
             else
-                Speech.speakInterrupt("Could not queue that production item.")
+                Speech.announce("overlay_event", { overlayId = "production_popup_access", eventId = "could_not_queue_that_production_item" })
             end
         end
         _screen:close()
@@ -181,9 +200,42 @@ local _screen = Screen.new({
 })
 
 -- ── Popup-open detector ───────────────────────────────────────────────────────
--- SerialEventGameMessagePopup fires after OnPopup() sets g_currentCityOwnerID/
--- g_currentCityID, so GetCurrentCity() is valid when our handler runs.
 local _pushed = false
+local _pendingPopupInfo = nil
+
+local function _applyProductionCity(city, traceTag)
+    local cityName = ""
+    if city then
+        local ok, name = pcall(function() return city:GetName() end)
+        if ok and name and name ~= "" then cityName = name end
+    end
+
+    _items = {}
+    if city then
+        local ok, result = pcall(_buildItems, city)
+        if ok and result then _items = result end
+        print(string.format(
+            "CIVBEACCESS_TRACE: [ProductionPopup] BUILD_ITEMS tag=%s city=%s items=%d ok=%s err=%s",
+            tostring(traceTag), tostring(cityName), #_items, tostring(ok), tostring(not ok and result or "")))
+    else
+        print("CIVBEACCESS_TRACE: [ProductionPopup] BUILD_ITEMS_SKIPPED tag="
+            .. tostring(traceTag) .. " city_nil")
+    end
+
+    if _pushed then
+        _screen:rebuild()
+        _screen:speakFocused()
+    end
+
+    if cityName ~= "" then
+        Speech.announce("overlay_event", {
+            overlayId = "production_popup_access",
+            eventId = "speech_line",
+            payload = { text = "City: " .. cityName .. "." },
+        }, { queued = true })
+    end
+end
+
 local function _onProductionPopup(popupInfo)
     if _POPUP_TYPE == nil or popupInfo.Type ~= _POPUP_TYPE then return end
     if _pushed then return end
@@ -191,26 +243,30 @@ local function _onProductionPopup(popupInfo)
     local player = Players[Game.GetActivePlayer()]
     if not player or not player:IsTurnActive() then return end
 
-    local city    = GetCurrentCity and GetCurrentCity()
-    local cityName = ""
-    if city then
-        local ok, name = pcall(function() return city:GetName() end)
-        if ok and name and name ~= "" then cityName = name end
+    _pendingPopupInfo = popupInfo
+    local city = _cityFromPopup(popupInfo)
+
+    local function _openWithCity(c, tag)
+        _applyProductionCity(c, tag)
+        _screen:open()
+        _pushed = true
     end
 
-    -- Build item list and reset cursor.
-    _items = {}
     if city then
-        local ok, result = pcall(_buildItems, city)
-        if ok and result then _items = result end
+        _openWithCity(city, "open")
+        return
     end
 
-    _screen:open()
-    _pushed = true
-
-    -- Announce city context after the base intro.
-    if cityName ~= "" then
-        Speech.speakQueued("City: " .. cityName .. ".")
+    -- Data1 may be -1 from end-turn open; wait one frame for vanilla OnPopup/UpdateWindow.
+    if ContextPtr and type(ContextPtr.SetUpdate) == "function" then
+        ContextPtr:SetUpdate(function()
+            if ContextPtr.ClearUpdate then ContextPtr:ClearUpdate() end
+            if _pushed then return end
+            local late = _cityFromPopup(_pendingPopupInfo)
+            _openWithCity(late, late and "deferred" or "open_no_city")
+        end)
+    else
+        _openWithCity(nil, "open_no_city")
     end
 end
 Events.SerialEventGameMessagePopup.Add(_onProductionPopup)

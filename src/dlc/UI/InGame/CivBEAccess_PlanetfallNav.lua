@@ -128,7 +128,7 @@ end
 
 local function _announcePlot()
     if #g_plots == 0 then
-        Speech.speakQueued("No valid landing sites.")
+        Speech.announce("overlay_event", { overlayId = "planetfall_nav", eventId = "no_valid_landing_sites" }, { queued = true })
         return
     end
     local p    = g_plots[g_cursor]
@@ -161,12 +161,12 @@ local function _announcePlot()
     end)
     local position = tostring(g_cursor) .. " of " .. tostring(#g_plots)
     if ok then
-        Speech.speakInterrupt(position .. ". " .. result .. ".")
+        Speech.announce("overlay_event", { overlayId = "planetfall_nav", eventId = "dynamic", payload = { expr = position .. ". " .. result .. "." } })
     else
         if Speech and Speech.logDev then
             Speech.logDev("ERROR PlanetfallNav terrain lookup: " .. tostring(result))
         end
-        Speech.speakInterrupt(position .. ".")
+        Speech.announce("overlay_event", { overlayId = "planetfall_nav", eventId = "dynamic", payload = { expr = position .. "." } })
     end
     pcall(function() UI.LookAt(plot, 0) end)
 end
@@ -247,21 +247,21 @@ local function _land()
                 "LAND_DISPATCH_OK x=%s y=%s",
                 tostring(p.x),
                 tostring(p.y)))
-            Speech.speakQueued("Landing site confirmed.")
+            Speech.announce("overlay_event", { overlayId = "planetfall_nav", eventId = "landing_site_confirmed" }, { queued = true })
         else
             _pfTrace(string.format(
                 "LAND_BLOCKED SendPlanetfall_or_mode_failed err=%s x=%s y=%s",
                 tostring(errOps),
                 tostring(p.x),
                 tostring(p.y)))
-            Speech.speakInterrupt("Landing failed.")
+            Speech.announce("overlay_event", { overlayId = "planetfall_nav", eventId = "landing_failed" })
         end
     else
         _pfTrace(string.format(
             "LAND_BLOCKED CanPlanetfallFound_false x=%s y=%s",
             tostring(p.x),
             tostring(p.y)))
-        Speech.speakInterrupt("Cannot land here.")
+        Speech.announce("overlay_event", { overlayId = "planetfall_nav", eventId = "cannot_land_here" })
     end
 end
 
@@ -292,7 +292,7 @@ local _pfHandler = {
             end
             if #g_plots == 0 then
                 _pfTrace("NAV_UP BLOCKED: no valid plots after rebuild attempt")
-                Speech.speakInterrupt("No valid landing sites available.")
+                Speech.announce("overlay_event", { overlayId = "planetfall_nav", eventId = "no_valid_landing_sites_available" })
                 return true
             end
             g_cursor = ((g_cursor - 2) % #g_plots) + 1
@@ -308,7 +308,7 @@ local _pfHandler = {
             end
             if #g_plots == 0 then
                 _pfTrace("NAV_DOWN BLOCKED: no valid plots after rebuild attempt")
-                Speech.speakInterrupt("No valid landing sites available.")
+                Speech.announce("overlay_event", { overlayId = "planetfall_nav", eventId = "no_valid_landing_sites_available" })
                 return true
             end
             g_cursor = (g_cursor % #g_plots) + 1
@@ -334,14 +334,18 @@ local function _onModeChanged(oldMode, newMode)
             end
         end
         if #g_plots == 0 then
-            Speech.speakQueued("Select landing site. No valid plots found.")
+            Speech.announce("overlay_event", { overlayId = "planetfall_nav", eventId = "select_landing_site_no_valid_plots_found" }, { queued = true })
             return
         end
-        Speech.speakQueued(
-            "Select landing site. "
-                .. tostring(#g_plots)
-                .. " valid locations. Arrow keys to browse. Press Enter or numpad 5 to confirm landing."
-        )
+        Speech.announce("overlay_event", {
+            overlayId = "planetfall_nav",
+            eventId = "speech_line",
+            payload = {
+                text = "Select landing site. "
+                    .. tostring(#g_plots)
+                    .. " valid locations. Arrow keys to browse. Press Enter or numpad 5 to confirm landing.",
+            },
+        }, { queued = true })
         _announcePlot()
 
         -- PUSH handler onto HandlerStack so keys reach it
@@ -370,8 +374,18 @@ pcall(function()
     end
 end)
 
---- DEPRECATED: AccPlanetfallKeyDown is no longer called. Handler is now pushed via HandlerStack.
--- Kept for reference only.
+--- WorldViewAccess still delegates planetfall keys here; route to the HandlerStack handler.
+function AccPlanetfallKeyDown(wParam, lParam)
+    -- WorldView calls this from a different Lua context than PlanetfallNav;
+    -- HandlerStack.peek() there never sees our "Planetfall" handler. Use the
+    -- inline nav body (g_plots lives in this module's state).
+    if AccPlanetfallKeyDown_DEPRECATED then
+        return AccPlanetfallKeyDown_DEPRECATED(wParam, lParam)
+    end
+    return false
+end
+
+--- DEPRECATED body kept for reference.
 function AccPlanetfallKeyDown_DEPRECATED(wParam, lParam)
 
     if InterfaceModeTypes and UI and UI.GetInterfaceMode
@@ -433,7 +447,7 @@ function AccPlanetfallKeyDown_DEPRECATED(wParam, lParam)
         end
         if #g_plots == 0 then
             _pfTrace("NAV_UP BLOCKED: no valid plots after rebuild attempt")
-            Speech.speakInterrupt("No valid landing sites available.")
+            Speech.announce("overlay_event", { overlayId = "planetfall_nav", eventId = "no_valid_landing_sites_available" })
             return true  -- CONSUME key even if we can't navigate
         end
         g_cursor = ((g_cursor - 2) % #g_plots) + 1
@@ -449,7 +463,7 @@ function AccPlanetfallKeyDown_DEPRECATED(wParam, lParam)
         end
         if #g_plots == 0 then
             _pfTrace("NAV_DOWN BLOCKED: no valid plots after rebuild attempt")
-            Speech.speakInterrupt("No valid landing sites available.")
+            Speech.announce("overlay_event", { overlayId = "planetfall_nav", eventId = "no_valid_landing_sites_available" })
             return true  -- CONSUME key even if we can't navigate
         end
         g_cursor = (g_cursor % #g_plots) + 1

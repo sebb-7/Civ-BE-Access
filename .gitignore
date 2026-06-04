@@ -3,6 +3,12 @@ __pycache__/
 *.pyc
 
 # Logs
+Logs/dumps/
+Logs/dumps_*/
+Logs/*.dmp*
+Logs/*_dump*.txt
+Logs/*_crash*.txt
+Logs/crashwatch.log
 
 # Build output
 dist/

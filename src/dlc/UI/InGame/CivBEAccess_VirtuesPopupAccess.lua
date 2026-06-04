@@ -120,7 +120,7 @@ local _screen = Screen.new({
         if #_virtues == 0 then return end
         local v = _virtues[self:focus()]
         _pending = v
-        Speech.speakInterrupt("Select " .. v.name .. ". Press Enter to confirm.")
+        Speech.announce("overlay_event", { overlayId = "virtues_popup_access", eventId = "select_v_name_press_enter_to_confirm" })
         if v.isRegular then
             local ok, err = pcall(OnVirtueClicked, v.id)
             if not ok then print("ACCESSIBILITY: ERROR VirtuesPopup OnVirtueClicked: " .. tostring(err)) end
@@ -131,8 +131,16 @@ local _screen = Screen.new({
     end,
 })
 
--- ── Popup show handler ───────────────────────────────────────────────────────
+-- ── Popup show / close ────────────────────────────────────────────────────────
 local _pushed = false
+
+local function _releaseVirtuesScreen()
+    if _screen._pushed or _pushed then
+        _screen:close()
+    end
+    _pushed = false
+end
+
 local function _onVirtuesPopup(popupInfo)
     local pt = _getPopupType()
     if pt == nil or popupInfo.Type ~= pt then return end
@@ -141,6 +149,26 @@ local function _onVirtuesPopup(popupInfo)
     _pushed = true
 end
 Events.SerialEventGameMessagePopup.Add(_onVirtuesPopup)
+
+-- ProductionPopupAccess pattern: release HandlerStack + Foreground when the
+-- engine closes the popup. Without this, Virtues stays on the stack as a ghost
+-- handler and the next overlay / second open can fault during native teardown.
+local _origOnClose = OnClose
+function OnClose(...)
+    _releaseVirtuesScreen()
+    if _origOnClose then return _origOnClose(...) end
+end
+
+local _origShowHide = ShowHideHandler
+function ShowHideHandler(isHide, isInit)
+    if _origShowHide then
+        pcall(_origShowHide, isHide, isInit)
+    end
+    if isHide and not isInit then
+        _releaseVirtuesScreen()
+    end
+end
+ContextPtr:SetShowHideHandler(ShowHideHandler)
 
 -- Deferred install: avoid double-call during popup init.
 pcall(function()

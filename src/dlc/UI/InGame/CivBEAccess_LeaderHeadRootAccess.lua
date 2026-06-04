@@ -334,23 +334,23 @@ local function _announceState()
         end)
     end
     local prefix = leaderName ~= "" and (leaderName .. ". ") or ""
-    Speech.speakInterrupt(prefix .. stateName .. ".")
+    Speech.announce("overlay_event", { overlayId = "leader_head_root_access", eventId = "dynamic", payload = { expr = prefix .. stateName .. "." } })
     TRACE("LeaderHeadRoot", "STATE", "id=%d name=%s player=%d", _currentState, stateName, _currentPlayer)
 end
 
 local function _announceItem()
     if #_stateItems == 0 then
-        Speech.speakInterrupt("No items in this state.")
+        Speech.announce("overlay_event", { overlayId = "leader_head_root_access", eventId = "no_items_in_this_state" })
         return
     end
     _focus = math.max(1, math.min(_focus, #_stateItems))
     local item = _stateItems[_focus]
     if not item then
-        Speech.speakInterrupt("Item unavailable.")
+        Speech.announce("overlay_event", { overlayId = "leader_head_root_access", eventId = "item_unavailable" })
         return
     end
     local msg = item.name .. string.format(". %d of %d.", _focus, #_stateItems)
-    Speech.speakInterrupt(msg)
+    Speech.announce("overlay_event", { overlayId = "leader_head_root_access", eventId = "dynamic", payload = { expr = msg } })
     TRACE("LeaderHeadRoot", "ITEM", "state=%d focus=%d", _currentState, _focus)
 end
 
@@ -406,7 +406,7 @@ local function _handleEnterKey()
     local item = _stateItems[_focus]
     if not item then return false end
     -- For now, just announce the selected item; actual actions would vary by state
-    Speech.speakQueued("Selected: " .. item.name)
+    Speech.announce("overlay_event", { overlayId = "leader_head_root_access", eventId = "selected" }, { queued = true })
     return true
 end
 

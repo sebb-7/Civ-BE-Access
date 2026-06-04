@@ -150,6 +150,19 @@ function CivBEAccess_PlanetKeyBridge.setPlanetConfirmed(confirmed)
     return true
 end
 
+--- Wipe cross-session disk state (proxy also deletes on DLL attach).
+function CivBEAccess_PlanetKeyBridge.clearSessionState()
+    CivBEAccess_PlanetKeyBridge.setPlanetConfirmed(false)
+    if os and type(os.remove) == "function" then
+        for _, pth in ipairs(_candidateQueuePaths()) do
+            pcall(os.remove, pth)
+        end
+        for _, pth in ipairs(_candidateConfirmedPaths()) do
+            pcall(os.remove, pth)
+        end
+    end
+end
+
 function CivBEAccess_PlanetKeyBridge.readPlanetConfirmed()
     local paths = _candidateConfirmedPaths()
     for i = 1, #paths do

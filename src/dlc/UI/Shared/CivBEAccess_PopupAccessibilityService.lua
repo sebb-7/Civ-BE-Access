@@ -160,7 +160,7 @@ local function handleNotificationLogPopup()
     local okBuild, err = pcall(_buildNotifEntries)
     if not okBuild then
         print("ACCESSIBILITY: ERROR NotificationLog build: " .. tostring(err))
-        Speech.speakQueued("Notification log. Error reading notifications.")
+        Speech.announce("overlay_event", { overlayId = "popup_accessibility_service", eventId = "notification_log_error_reading_notifications" }, { queued = true })
         return
     end
 
@@ -171,9 +171,9 @@ local function handleNotificationLogPopup()
         local n = p and p.GetNumNotifications and p:GetNumNotifications() or nil
         if n ~= nil and n > 0 then
             -- Entries exist but text was unavailable via API.
-            Speech.speakQueued("Notification log. Text not available via game API.")
+            Speech.announce("overlay_event", { overlayId = "popup_accessibility_service", eventId = "notification_log_text_not_available_via_game_api" }, { queued = true })
         else
-            Speech.speakQueued("Notification log. No logged notifications.")
+            Speech.announce("overlay_event", { overlayId = "popup_accessibility_service", eventId = "notification_log_no_logged_notifications" }, { queued = true })
         end
         return
     end
@@ -194,7 +194,7 @@ function PopupAccessibilityService.handleSerialPopup(popupInfo)
     end
     local label = _typeLabels[t]
     if label then
-        SpeakAccessible(label, { interrupt = false, localize = false, detail = false })
+        Speech.announce("popup_label", { label = label }, { interrupt = false, localize = false, detail = false })
         return
     end
 
@@ -207,7 +207,7 @@ function PopupAccessibilityService.handleSerialPopup(popupInfo)
     end
 
     if P.speakUnknownPopups then
-        SpeakAccessible("A popup opened.", { interrupt = false, localize = false })
+        Speech.announce("popup_opened", nil, { interrupt = false, localize = false })
     end
 end
 

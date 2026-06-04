@@ -17,7 +17,7 @@ ContextPtr:SetUpdate(function(dTime)
         ContextPtr:SetHide(true)
         ContextPtr:SetUpdate(function(_dt)
             ContextPtr:ClearUpdate()
-            Speech.speakQueued("Starting game.")
+            Speech.announce("overlay_event", { overlayId = "legal_screen_access", eventId = "starting_game" }, { queued = true })
         end)
 	end
 end)

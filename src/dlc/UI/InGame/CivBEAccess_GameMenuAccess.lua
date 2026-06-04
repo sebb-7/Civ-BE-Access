@@ -23,10 +23,10 @@ local function _speechNextFrame(msg)
 			if done then return end
 			done = true
 			ContextPtr:ClearUpdate()
-			pcall(function() Speech.speakQueued(msg) end)
+			pcall(function() Speech.announce("overlay_event", { overlayId = "game_menu_access", eventId = "dynamic", payload = { expr = msg } }, { queued = true }) end)
 		end)
 	else
-		pcall(function() Speech.speakQueued(msg) end)
+		pcall(function() Speech.announce("overlay_event", { overlayId = "game_menu_access", eventId = "dynamic", payload = { expr = msg } }, { queued = true }) end)
 	end
 end
 
@@ -125,22 +125,22 @@ end
 
 local function speakFocus(reason)
 	if not normalizeFocus(reason) then
-		Speech.speakInterrupt("Game menu, no selectable items.")
+		Speech.announce("overlay_event", { overlayId = "game_menu_access", eventId = "game_menu_no_selectable_items" })
 		return
 	end
 	local it = g_items[g_focus]
 	local lbl = (it and it.label) or ("Item " .. tostring(g_focus))
-	Speech.speakInterrupt(lbl)
+	Speech.announce("overlay_event", { overlayId = "game_menu_access", eventId = "dynamic", payload = { expr = lbl } })
 end
 
 local function speakCachedFocus(fallback)
 	local it = g_items[g_focus]
-	Speech.speakInterrupt((it and it.label) or fallback or "Resume")
+	Speech.announce("overlay_event", { overlayId = "game_menu_access", eventId = "dynamic", payload = { expr = (it and it.label) or fallback or "Resume" } })
 end
 
 local function moveFocus(delta)
 	if not normalizeFocus("move_prep") then
-		Speech.speakInterrupt("Game menu, no selectable items.")
+		Speech.announce("overlay_event", { overlayId = "game_menu_access", eventId = "game_menu_no_selectable_items" })
 		return
 	end
 	local n = #g_items
@@ -150,12 +150,12 @@ end
 
 local function activateFocus()
 	if not normalizeFocus("activate_prep") then
-		Speech.speakInterrupt("Nothing to activate.")
+		Speech.announce("overlay_event", { overlayId = "game_menu_access", eventId = "nothing_to_activate" })
 		return
 	end
 	local it = g_items[g_focus]
 	if not it or not it.fn then
-		Speech.speakInterrupt("Nothing to activate.")
+		Speech.announce("overlay_event", { overlayId = "game_menu_access", eventId = "nothing_to_activate" })
 		return
 	end
 
@@ -168,7 +168,7 @@ local function activateFocus()
 	elseif it.field == "ModsButton" then
 		_speechNextFrame("Mods list. Escape or Enter returns to the menu.")
 	elseif it.label then
-		Speech.speakQueued(it.label .. ".")
+		Speech.announce("overlay_event", { overlayId = "game_menu_access", eventId = "dynamic", payload = { expr = it.label .. "." } }, { queued = true })
 	end
 
 	rebuildMenuItems()
@@ -240,9 +240,22 @@ local _handler = {
 	end,
 }
 
--- GameMenu popup loads when opened — push immediately at include time.
-HandlerStack.install()
+-- GameMenu.lua calls ContextPtr:SetInputHandler(InputHandler) at load, immediately
+-- before our injected include runs. Calling HandlerStack.install() here (a second
+-- SetInputHandler) during the same construction traversal fires AddInputPreProcessor
+-- against a partially-built control tree and corrupts the ForgeUI input-preprocessor
+-- list — a native EXCEPTION_ACCESS_VIOLATION in AddInputPreProcessor while the InGame
+-- UI is still being constructed right after a new game (before InGame.lua's boot runs).
+-- Push the handler now (push never touches SetInputHandler); defer install() to
+-- CivBEAccess_GameReady, fired from LoadScreenClose once every InGame context has
+-- finished constructing — the only safe timing. GameMenu opens via Escape, well after.
 HandlerStack.push(_handler)
+pcall(function()
+	LuaEvents.CivBEAccess_GameReady.Add(function()
+		HandlerStack.install()
+		TRACE("GameMenu", "INSTALL_DEFERRED", "ok via GameReady")
+	end)
+end)
 
 -- CivBEAccess_GameMenuTryKey: superseded by HandlerStack push at load time.
 -- Kept as a no-op stub for injector backward compatibility.

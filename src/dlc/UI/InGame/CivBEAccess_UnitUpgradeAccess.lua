@@ -93,9 +93,17 @@ local function _selectUnit(entry)
     local uname = _unitName(unit)
     local count  = #_items
     if count == 0 then
-        Speech.speakQueued("Upgrading " .. uname .. ". No perks available.")
+        Speech.announce("overlay_event", {
+            overlayId = "unit_upgrade_access",
+            eventId = "speech_line",
+            payload = { text = "Upgrading " .. uname .. ". No perks available." },
+        }, { queued = true })
     else
-        Speech.speakQueued("Upgrading " .. uname .. ". " .. tostring(count) .. " perks available.")
+        Speech.announce("overlay_event", {
+            overlayId = "unit_upgrade_access",
+            eventId = "speech_line",
+            payload = { text = "Upgrading " .. uname .. ". " .. tostring(count) .. " perks available." },
+        }, { queued = true })
         _screen:rebuild()
         _screen:speakFocused()
     end
@@ -105,7 +113,7 @@ end
 local function _applyPerk(entry)
     local ok, err = pcall(function()
         _acc_upgrade_do_pick(entry.upgrade, entry.perk)
-        Speech.speakQueued("Applying " .. entry.name .. ".")
+        Speech.announce("overlay_event", { overlayId = "unit_upgrade_access", eventId = "applying_entry_name" }, { queued = true })
         OnAcceptPerk()
     end)
     if not ok then
@@ -123,7 +131,7 @@ local function _engineClose()
         if ok then curState = v or STATE_SELECT end
     end
     if curState == STATE_UPGRADE then
-        Speech.speakQueued("Upgrade skipped.")
+        Speech.announce("overlay_event", { overlayId = "unit_upgrade_access", eventId = "upgrade_skipped" }, { queued = true })
         local ok, err = pcall(OnIgnorePerk)
         if not ok then print("ACCESSIBILITY: ERROR UnitUpgrade OnIgnorePerk: " .. tostring(err)) end
     else
@@ -185,7 +193,7 @@ local function _onUpgradePopup(popupInfo)
         end
         local count = #_items
         if count == 0 then
-            Speech.speakQueued("Unit upgrade. No units available.")
+            Speech.announce("overlay_event", { overlayId = "unit_upgrade_access", eventId = "unit_upgrade_no_units_available" }, { queued = true })
             return
         end
         _screen:open()

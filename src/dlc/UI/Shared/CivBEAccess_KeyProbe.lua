@@ -111,7 +111,7 @@ local _handler = {
         local name = _nameOf(nk)
         local mods = _modifierString(ctrl, shift, alt)
         local line = string.format("vk %d, %s, %s", nk, name, mods)
-        Speech.speakInterrupt(line)
+        Speech.announce("overlay_event", { overlayId = "key_probe", eventId = "dynamic", payload = { expr = line } })
         print("ACCESSIBILITY: PROBE " .. line)
         return true   -- consume so the game does not react during the probe
     end,
@@ -122,8 +122,7 @@ function CivBEAccess_KeyProbe.activate()
     _active = true
     _shiftRun = 0
     HandlerStack.push(_handler)
-    Speech.speakInterrupt(
-        "Key probe on. Press any key to hear its code. Triple tap shift to exit.")
+    Speech.announce("overlay_event", { overlayId = "key_probe", eventId = "key_probe_on_press_any_key_to_hear_its_code_triple_tap_shift" })
     print("ACCESSIBILITY: PROBE session start")
 end
 
@@ -131,7 +130,7 @@ function CivBEAccess_KeyProbe.deactivate()
     if not _active then return end
     HandlerStack.pop("KeyProbe")
     _active = false
-    Speech.speakInterrupt("Key probe off.")
+    Speech.announce("overlay_event", { overlayId = "key_probe", eventId = "key_probe_off" })
     print("ACCESSIBILITY: PROBE session end")
 end
 

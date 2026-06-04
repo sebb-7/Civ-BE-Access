@@ -13,7 +13,71 @@ _GAME_PATH_DEFAULT = (
 GAME_PATH = os.environ.get("CIVBE_GAME_ROOT", _GAME_PATH_DEFAULT)
 BACKUP_DIR = "be_mod_backups"
 
+# ── InterfaceModeTypes polyfill (2026-06-03) ─────────────────────────────────
+# Rising Tide's CivBEInterfaceModes.xml has rows with Mission="NONE" that fail DB
+# validation ("Invalid Reference on InterfaceModes.Mission - 'NONE' does not exist
+# in Missions"), so InterfaceModeTypes.INTERFACEMODE_EMBARK and friends never
+# register. WorldView.lua and InGame.lua then fail at top-level "table index is
+# nil" while building their handler tables — no map nav, no key probe, no
+# CivBEAccess_GameReady, every gated popup dead. This polyfill ensures every
+# referenced enum key is at least a unique sentinel number so the table loads.
+_IMT_POLYFILL = (
+    "\n-- ACCESSIBILITY: polyfill InterfaceModeTypes nil keys so the table below loads."
+    "\n-- Rising Tide's CivBEInterfaceModes.xml references missions that don't exist"
+    "\n-- (\"NONE\"), so INTERFACEMODE_EMBARK and others fail to register in the enum."
+    "\n-- Without this guard, WorldView.lua / InGame.lua die at top-level with"
+    "\n-- \"table index is nil\", breaking every InGame UI feature."
+    "\nif InterfaceModeTypes then"
+    "\n    local _accModes = {"
+    "\n        \"INTERFACEMODE_DEBUG\",\"INTERFACEMODE_SELECTION\",\"INTERFACEMODE_MOVE_TO\","
+    "\n        \"INTERFACEMODE_ROUTE_TO\",\"INTERFACEMODE_AIRLIFT\",\"INTERFACEMODE_PARADROP\","
+    "\n        \"INTERFACEMODE_ATTACK\",\"INTERFACEMODE_RANGE_ATTACK\",\"INTERFACEMODE_CITY_RANGE_ATTACK\","
+    "\n        \"INTERFACEMODE_CITY_ORBITAL_ATTACK\",\"INTERFACEMODE_ORBITAL_ATTACK\",\"INTERFACEMODE_AIRSTRIKE\","
+    "\n        \"INTERFACEMODE_AIR_SWEEP\",\"INTERFACEMODE_REBASE\",\"INTERFACEMODE_EMBARK\","
+    "\n        \"INTERFACEMODE_DISEMBARK\",\"INTERFACEMODE_PLACE_UNIT\",\"INTERFACEMODE_GIFT_UNIT\","
+    "\n        \"INTERFACEMODE_GIFT_TILE_IMPROVEMENT\",\"INTERFACEMODE_LAUNCH_ORBITAL_UNIT\","
+    "\n        \"INTERFACEMODE_PLANETFALL\""
+    "\n    }"
+    "\n    local _accNext = -1000"
+    "\n    for _i = 1, #_accModes do"
+    "\n        local _name = _accModes[_i]"
+    "\n        if InterfaceModeTypes[_name] == nil then"
+    "\n            InterfaceModeTypes[_name] = _accNext"
+    "\n            _accNext = _accNext - 1"
+    "\n        end"
+    "\n    end"
+    "\nend\n"
+)
+
 FILES_TO_PATCH = [
+    # ── InterfaceModeTypes polyfill for Rising Tide's WorldView + InGame ────────
+    {
+        "path": "assets\\DLC\\Expansion1\\UI\\InGame\\WorldView\\WorldView.lua",
+        "pattern": r"-- Add any interface modes that need special processing to this table",
+        "marker": "ACCESSIBILITY: polyfill InterfaceModeTypes",
+        "injection": _IMT_POLYFILL,
+    },
+    {
+        "path": "assets\\DLC\\Expansion1\\UI\\InGame\\InGame.lua",
+        "pattern": r"local InterfaceModeMessageHandler\s*=\s*\r?\n\{",
+        "marker": "ACCESSIBILITY: polyfill InterfaceModeTypes",
+        "multiline": True,
+        "replacement": _IMT_POLYFILL + "local InterfaceModeMessageHandler =\n{",
+    },
+    # Same polyfill for the base-game versions, in case base loads instead of RT.
+    {
+        "path": "assets\\UI\\InGame\\WorldView\\WorldView.lua",
+        "pattern": r"-- Add any interface modes that need special processing to this table",
+        "marker": "ACCESSIBILITY: polyfill InterfaceModeTypes",
+        "injection": _IMT_POLYFILL,
+    },
+    {
+        "path": "assets\\UI\\InGame\\InGame.lua",
+        "pattern": r"local InterfaceModeMessageHandler\s*=\s*\r?\n\{",
+        "marker": "ACCESSIBILITY: polyfill InterfaceModeTypes",
+        "multiline": True,
+        "replacement": _IMT_POLYFILL + "local InterfaceModeMessageHandler =\n{",
+    },
     {
         "path": "assets\\UI\\FrontEnd\\FrontEnd.lua",
         "pattern": r'print\("ACCESSIBILITY: Main Menu Loaded"\)',
@@ -42,7 +106,46 @@ FILES_TO_PATCH = [
         "marker": "pcall(include, \"CivBEAccess_MainMenu\")",
         "injection": "\nlocal _acc_ok, _acc_err = pcall(include, \"CivBEAccess_MainMenu\")\nif not _acc_ok then print(\"ACCESSIBILITY: ERROR MainMenu include: \" .. tostring(_acc_err)) end"
     },
-    # ── SelectPlanet: LUA Vk queue drain + proxy drain after RefreshNav View() ─────
+    # ── SelectPlanet BASE: _acc_planet_folder bridge + shared Vk queue (from vanilla) ─
+    # Bootstrap rule. The migration rules further below (markers "shared Vk queue ACCBE"
+    # and "LUA Vk queue + proxy/file drain") only UPGRADE an already-bootstrapped file;
+    # they cannot build it from vanilla. These two base rules produce the final form
+    # directly from the shipped file, so a clean re-patch (e.g. after Steam verify)
+    # reproduces a working SelectPlanet.lua. Because each injects the migration rule's
+    # marker string, those migration rules then skip (already patched).
+    {
+        "path": "assets\\DLC\\Expansion1\\UI\\FrontEnd\\GameSetup\\SelectPlanet.lua",
+        "marker": "function _acc_planet_folder()",
+        "pattern": r"local m_currentFolder\s*=\s*nil;",
+        "injection": (
+            "\n-- ACCESSIBILITY: shared Vk queue ACCBE\n"
+            "if type(ACCBEPlanetVkQueue) ~= \"table\" then ACCBEPlanetVkQueue = {} end\n"
+            "-- ACCESSIBILITY: _acc_planet_folder bridge\n"
+            "function _acc_planet_folder() return m_currentFolder end"
+        ),
+    },
+    {
+        "path": "assets\\DLC\\Expansion1\\UI\\FrontEnd\\GameSetup\\SelectPlanet.lua",
+        "marker": "ACCESSIBILITY: LUA Vk queue + proxy/file drain",
+        "pattern": r"\tView\(m_currentFolder\);\s*\r?\nend",
+        "multiline": True,
+        "replacement": (
+            "\tView(m_currentFolder);\n"
+            "\t-- ACCESSIBILITY: LUA Vk queue + proxy/file drain (Havok has no io in PreGame)\n"
+            "\tpcall(function()\n"
+            "\t\tlocal q = ACCBEPlanetVkQueue;\n"
+            "\t\tif type(q) == \"table\" then\n"
+            "\t\t\twhile #q > 0 do\n"
+            "\t\t\t\tif AccSelectPlanetTryKeyDown == nil then break end\n"
+            "\t\t\t\tAccSelectPlanetTryKeyDown(table.remove(q, 1));\n"
+            "\t\t\tend\n"
+            "\t\tend\n"
+            "\t\tif AccSelectPlanetDrainQueuedKeys then AccSelectPlanetDrainQueuedKeys(); end\n"
+            "\tend);\n"
+            "end"
+        ),
+    },
+    # ── SelectPlanet: LUA Vk queue drain migration (upgrades older patched form) ────
     {
         "path": "assets\\DLC\\Expansion1\\UI\\FrontEnd\\GameSetup\\SelectPlanet.lua",
         "marker": "ACCESSIBILITY: LUA Vk queue + proxy/file drain",
@@ -286,6 +389,22 @@ FILES_TO_PATCH = [
         "marker": "pcall(include, \"CivBEAccess_GameSetupAccess\")",
         "injection": "\nlocal _acc_ok, _acc_err = pcall(include, \"CivBEAccess_GameSetupAccess\")\nif not _acc_ok then print(\"ACCESSIBILITY: ERROR GameSetup include: \" .. tostring(_acc_err)) end"
     },
+    # ── PreGameScreen migration chain ─────────────────────────────────────────
+    # The rules below form a versioned upgrade chain. At any given moment the
+    # live PreGameScreen.lua is in ONE state — vanilla, v1-patched, or
+    # v2-patched — and only the rule matching that state will apply; the others
+    # legitimately won't match. tools/verify_injector_anchors.py reports each
+    # non-matching rule as FAIL; for this file expect ~6 FAILs that are not
+    # actual breakage. Do not delete rules without confirming no install in the
+    # field is still on the older state they upgrade from.
+    #
+    # Chain members (PreGameScreen):
+    #   - "ACCESSIBILITY: CivBEAccess_EnqueuePlanetVkLua" upgrades the
+    #     "pcall(include, CivBEAccess_PreGameAccess)" vanilla-first-patch.
+    #   - "ACCBE_deferNextLoadout_v2" supersedes "ACCBE_deferNextLoadout".
+    #   - "ACCBE_deferPreGameUpdateDisplay_v2" supersedes the v1
+    #     "_accDeferPreGameUpdateDisplay" body shape.
+    #
     # ── PreGameScreen: upgrade — insert Vk enqueue before existing Access include ──
     {
         "path": "assets\\UI\\FrontEnd\\PreGameScreen.lua",
@@ -366,7 +485,7 @@ FILES_TO_PATCH = [
     {
         "path": "assets\\UI\\FrontEnd\\PreGameScreen.lua",
         "pattern": r"LuaEvents\.NextLoadout\.Add\( OnNextLoadout \);",
-        "marker": "ACCBE_deferPreGameUpdateDisplay helper",
+        "marker": "function _accDeferPreGameUpdateDisplay()",
         "injection": (
             "\n-- ACCESSIBILITY: defer PreGame UpdateDisplay off LuaEvents/key stack\n"
             "function _accDeferPreGameUpdateDisplay()\n"
@@ -553,6 +672,25 @@ FILES_TO_PATCH = [
             "\tend"
         ),
     },
+    # ── PreGameScreen: mouse Start must use minimal hide (same as keyboard start) ─
+    {
+        "path": "assets\\UI\\FrontEnd\\PreGameScreen.lua",
+        "marker": "ACCBE_PreGameMarkSyncStart wrap",
+        "pattern": (
+            r"if not _acc_ok then print\(\"ACCESSIBILITY: ERROR PreGame include: \" \+ tostring\(_acc_err\)\) end"
+        ),
+        "injection": (
+            "\n"
+            "-- ACCESSIBILITY: ACCBE_PreGameMarkSyncStart wrap\n"
+            "do\n"
+            "\tlocal _acc_vanillaOnStart = OnStart;\n"
+            "\tfunction OnStart()\n"
+            "\t\tif ACCBE_PreGameMarkSyncStart then pcall(ACCBE_PreGameMarkSyncStart); end\n"
+            "\t\treturn _acc_vanillaOnStart();\n"
+            "\tend\n"
+            "end\n"
+        ),
+    },
     # ── PreGameScreen: fire SectionChanged after RealizeSection updates m_CurrentSection ─
     {
         "path": "assets\\UI\\FrontEnd\\PreGameScreen.lua",
@@ -636,6 +774,29 @@ FILES_TO_PATCH = [
         )
     },
     # ── Advisor concept detail popup (opened from advisor questions)
+    # Expose g_strConcept / g_strConceptList as globals BEFORE the include runs,
+    # so our included DLC can read the active article concept. These are declared
+    # `local` in vanilla AdvisorInfoPopup.lua (lines 7 and 70), making them
+    # invisible to code loaded by `include()`. Without these getters our intro
+    # speech read "Article. 2 items. Article." because _strConcept was nil and
+    # the article title/body collapsed to the placeholder "Article".
+    {
+        "path": "assets\\UI\\InGame\\Popups\\AdvisorInfoPopup.lua",
+        "pattern": r"local g_strConceptList = \{\};",
+        "marker": "function _acc_advisor_concept_list()",
+        "injection": (
+            "\n-- ACCESSIBILITY: cross-file getters (locals aren't visible to include)\n"
+            "function _acc_advisor_concept_list() return g_strConceptList end"
+        ),
+    },
+    {
+        "path": "assets\\UI\\InGame\\Popups\\AdvisorInfoPopup.lua",
+        "pattern": r"local g_strConcept;",
+        "marker": "function _acc_advisor_concept()",
+        "injection": (
+            "\nfunction _acc_advisor_concept() return g_strConcept end"
+        ),
+    },
     {
         "path": "assets\\UI\\InGame\\Popups\\AdvisorInfoPopup.lua",
         "pattern": r"ContextPtr:SetInputHandler\( InputHandler \);",

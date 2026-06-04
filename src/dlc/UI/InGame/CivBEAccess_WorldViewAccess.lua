@@ -37,6 +37,9 @@ TRACE_LOAD("WorldView")
 include("CivBEAccess_CivVKeyRegistry")
 include("CivBEAccess_MapCursor")
 include("CivBEMap_Scanner")
+include("CivBEAccess_ScannerContext")
+include("CivBEAccess_ScannerNav")
+include("CivBEAccess_ScannerHandler")
 include("CivBEAccess_OverlayRouting")
 include("CivBEAccess_Speech")
 include("CivBEAccess_AccessibilityTextService")
@@ -101,6 +104,31 @@ local function _tryForceEndTurn()
     end
 end
 
+--- City id for production popup when end-turn is blocked (head-selected city is often nil).
+local function _cityIdNeedingProduction(player)
+    if not player then return -1 end
+    local ok, cid = pcall(function()
+        if UI and UI.GetHeadSelectedCity then
+            local head = UI.GetHeadSelectedCity()
+            if head and head.GetID and (not head.IsPuppet or not head:IsPuppet()) then
+                if head.IsProductionProcess and not head:IsProductionProcess() then
+                    return head:GetID()
+                end
+            end
+        end
+        for city in player:Cities() do
+            if city and (not city.IsPuppet or not city:IsPuppet()) then
+                if city.IsProductionProcess and not city:IsProductionProcess() then
+                    return city:GetID()
+                end
+            end
+        end
+        return -1
+    end)
+    if ok and cid and cid >= 0 then return cid end
+    return -1
+end
+
 local function _tryOpenChooserForEndTurnBlocker(btype, noBlock)
     if btype == noBlock or not ButtonPopupTypes or not Events or not Events.SerialEventGameMessagePopup then
         return
@@ -108,6 +136,7 @@ local function _tryOpenChooserForEndTurnBlocker(btype, noBlock)
     local pid = nil
     pcall(function() pid = Game.GetActivePlayer() end)
     if pid == nil then return end
+    local player = Players and Players[pid]
     pcall(function()
         if EndTurnBlockingTypes.ENDTURN_BLOCKING_RESEARCH and btype == EndTurnBlockingTypes.ENDTURN_BLOCKING_RESEARCH then
             Events.SerialEventGameMessagePopup({
@@ -119,11 +148,7 @@ local function _tryOpenChooserForEndTurnBlocker(btype, noBlock)
                 Option2 = false,
             })
         elseif EndTurnBlockingTypes.ENDTURN_BLOCKING_PRODUCTION and btype == EndTurnBlockingTypes.ENDTURN_BLOCKING_PRODUCTION then
-            local cid = -1
-            if UI and UI.GetHeadSelectedCity then
-                local city = UI.GetHeadSelectedCity()
-                if city and city.GetID then cid = city:GetID() end
-            end
+            local cid = _cityIdNeedingProduction(player)
             Events.SerialEventGameMessagePopup({
                 Type = ButtonPopupTypes.BUTTONPOPUP_CHOOSEPRODUCTION,
                 Data1 = cid,
@@ -155,31 +180,31 @@ local function _endTurnWithBlockerReadout()
     pcall(function() btype = player:GetEndTurnBlockingType() end)
     if btype ~= noBlock and EndTurnBlockingTypes then
         if btype == EndTurnBlockingTypes.ENDTURN_BLOCKING_PRODUCTION then
-            Speech.speakInterrupt("Choose production.")
+            Speech.announce("overlay_event", { overlayId = "world_view_access", eventId = "choose_production" })
         elseif btype == EndTurnBlockingTypes.ENDTURN_BLOCKING_RESEARCH then
-            Speech.speakInterrupt("Choose research.")
+            Speech.announce("overlay_event", { overlayId = "world_view_access", eventId = "choose_research" })
         elseif btype == EndTurnBlockingTypes.ENDTURN_BLOCKING_PLANETFALL then
-            Speech.speakInterrupt("Select a landing site.")
+            Speech.announce("overlay_event", { overlayId = "world_view_access", eventId = "select_a_landing_site" })
         elseif btype == EndTurnBlockingTypes.ENDTURN_BLOCKING_POLICY then
-            Speech.speakInterrupt("Choose virtue.")
+            Speech.announce("overlay_event", { overlayId = "world_view_access", eventId = "choose_virtue" })
         elseif btype == EndTurnBlockingTypes.ENDTURN_BLOCKING_UNIT_PROMOTION then
-            Speech.speakInterrupt("Unit can be promoted.")
+            Speech.announce("overlay_event", { overlayId = "world_view_access", eventId = "unit_can_be_promoted" })
         elseif btype == EndTurnBlockingTypes.ENDTURN_BLOCKING_UNITS
             or btype == EndTurnBlockingTypes.ENDTURN_BLOCKING_UNIT_NEEDS_ORDERS
             or btype == EndTurnBlockingTypes.ENDTURN_BLOCKING_STACKED_UNITS then
-            Speech.speakInterrupt("Unit needs orders.")
+            Speech.announce("overlay_event", { overlayId = "world_view_access", eventId = "unit_needs_orders" })
         elseif btype == EndTurnBlockingTypes.ENDTURN_BLOCKING_QUEST_PROMPT then
-            Speech.speakInterrupt("Quest decision pending.")
+            Speech.announce("overlay_event", { overlayId = "world_view_access", eventId = "quest_decision_pending" })
         elseif btype == EndTurnBlockingTypes.ENDTURN_BLOCKING_UNIT_UPGRADE_PROMPT then
-            Speech.speakInterrupt("Unit upgrade pending.")
+            Speech.announce("overlay_event", { overlayId = "world_view_access", eventId = "unit_upgrade_pending" })
         elseif btype == EndTurnBlockingTypes.ENDTURN_BLOCKING_FREE_AFFINITY_LEVEL then
-            Speech.speakInterrupt("Choose affinity bonus.")
+            Speech.announce("overlay_event", { overlayId = "world_view_access", eventId = "choose_affinity_bonus" })
         else
-            Speech.speakInterrupt("Cannot end turn yet. Resolve the pending decision first.")
+            Speech.announce("overlay_event", { overlayId = "world_view_access", eventId = "cannot_end_turn_yet_resolve_the_pending_decision_first" })
         end
         _tryOpenChooserForEndTurnBlocker(btype, noBlock)
     elseif btype == noBlock then
-        Speech.speakQueued("Ending turn.")
+        Speech.announce("overlay_event", { overlayId = "world_view_access", eventId = "ending_turn" }, { queued = true })
     end
     if OnEndTurnClicked then
         pcall(OnEndTurnClicked)
@@ -200,6 +225,30 @@ local _origInput = InputHandler   -- capture vanilla InGame.lua InputHandler
 -- guard to suppress cursor/camera movement while any overlay is visible.
 local _activeModal = nil
 local _modalCount  = 0
+
+-- Set by AdvisorsAccess / AdvisorInfoAccess listeners when they consume a key.
+ACCBE_AdvisorPanelConsumed = ACCBE_AdvisorPanelConsumed or false
+ACCBE_AdvisorInfoConsumed  = ACCBE_AdvisorInfoConsumed  or false
+
+local function _forwardAdvisorKeys(nk, ctrl, shift, alt)
+    if _activeModal == "AdvisorInfo" and LuaEvents and LuaEvents.AccAdvisorInfoKey then
+        ACCBE_AdvisorInfoConsumed = false
+        pcall(function() LuaEvents.AccAdvisorInfoKey(nk, ctrl, shift, alt) end)
+        if ACCBE_AdvisorInfoConsumed then return true end
+    end
+    local panelOpen = false
+    pcall(function()
+        if type(IsAdvisorDisplayOpen) == "function" then
+            panelOpen = IsAdvisorDisplayOpen()
+        end
+    end)
+    if (panelOpen or _activeModal == "Advisors") and LuaEvents and LuaEvents.AccAdvisorPanelKey then
+        ACCBE_AdvisorPanelConsumed = false
+        pcall(function() LuaEvents.AccAdvisorPanelKey(nk, ctrl, shift, alt) end)
+        if ACCBE_AdvisorPanelConsumed then return true end
+    end
+    return false
+end
 
 pcall(function()
     LuaEvents.CivBEAccess_ModalActive.Add(function(modalName)
@@ -358,6 +407,26 @@ local _baselineHandler = {
             return true
         end
 
+        local mode = nil
+        pcall(function() mode = UI.GetInterfaceMode() end)
+
+        -- ── PLANETFALL mode (before modal guard) ─────────────────────────────────
+        -- Advisor article uses CivBEAccess_ModalOpen; a stale _modalCount must not
+        -- block landing-site arrows after Thank you dismisses the panel.
+        if InterfaceModeTypes and mode == InterfaceModeTypes.INTERFACEMODE_PLANETFALL then
+            if KeyIsEsc(nk) then
+                return (_origInput and _origInput(KeyEvents.KeyDown, nk, 0)) or false
+            end
+            if AccPlanetfallKeyDown then
+                local ok, result = pcall(AccPlanetfallKeyDown, nk, 0)
+                if ok and result then return true end
+            end
+            return (_origInput and _origInput(KeyEvents.KeyDown, nk, 0)) or false
+        end
+
+        -- Advisor panel / article popups run in separate Lua VMs; route keys here.
+        if _forwardAdvisorKeys(nk, ctrl, shift, alt) then return true end
+
         -- ── Queued-popup guard: arrows must not reach cursor while any overlay open ─
         -- Queued popups (TechTree, EconOverview, etc.) run in separate Lua contexts and
         -- handle their own keys. If WorldView somehow also receives an arrow during a
@@ -370,26 +439,6 @@ local _baselineHandler = {
                 return true  -- consume: popup context handles this in its own Lua state
             end
             -- All other keys: pass to original handler (Escape, camera, etc.)
-            return (_origInput and _origInput(KeyEvents.KeyDown, nk, 0)) or false
-        end
-
-        local mode = nil
-        pcall(function() mode = UI.GetInterfaceMode() end)
-
-        -- ── PLANETFALL mode: delegate to AccPlanetfallKeyDown ────────────────────
-        -- AccPlanetfallKeyDown is defined in CivBEAccess_PlanetfallNav (loaded via
-        -- InGame Boot). We handle it here directly rather than via
-        -- _acc_wv_add_mode_handler so the binding survives any table re-init.
-        if InterfaceModeTypes and mode == InterfaceModeTypes.INTERFACEMODE_PLANETFALL then
-            if KeyIsEsc(nk) then
-                -- Original WorldView handler blocks Escape during planetfall.
-                -- KeyIsEsc covers CivBE-confirmed 103 plus 108/27 fallbacks.
-                return (_origInput and _origInput(KeyEvents.KeyDown, nk, 0)) or false
-            end
-            if AccPlanetfallKeyDown then
-                local ok, result = pcall(AccPlanetfallKeyDown, nk, 0)
-                if ok and result then return true end
-            end
             return (_origInput and _origInput(KeyEvents.KeyDown, nk, 0)) or false
         end
 
@@ -415,7 +464,7 @@ local _baselineHandler = {
             if AccessibilityTextService then
                 local wantConcise = AccessibilityTextService.isVerboseTier()
                 AccessibilityTextService.setVerbosityTier(wantConcise and "concise" or "verbose")
-                Speech.speakInterrupt(wantConcise and "Concise narration." or "Detailed narration.")
+                Speech.announce("overlay_event", { overlayId = "world_view_access", eventId = "dynamic", payload = { expr = wantConcise and "Concise narration." or "Detailed narration." } })
             end
             return true
         end
@@ -426,7 +475,7 @@ local _baselineHandler = {
         if _isSpace and ctrl and shift then
             local player = Players[Game.GetActivePlayer()]
             if player and player:IsTurnActive() then
-                Speech.speakInterrupt("Force end turn.")
+                Speech.announce("overlay_event", { overlayId = "world_view_access", eventId = "force_end_turn" })
                 _tryForceEndTurn()
             end
             return true
@@ -441,12 +490,6 @@ local _baselineHandler = {
         -- ── Alt+Space: leave for engine / text fields ─────────────────────────────
         if _isSpace then
             return (_origInput and _origInput(KeyEvents.KeyDown, nk, 0)) or false
-        end
-
-        -- ── Map scanner (Ctrl/Shift/Alt + PgUp/PgDn, Home/End/Backspace, Ctrl+F) ───
-        -- Before surveyor/bookmark chords; does not intercept Shift+W/X/Q/… surveyor cluster.
-        if CivBEMap_ScannerHandleKey and CivBEMap_ScannerHandleKey(ctrl, shift, alt, nk) then
-            return true
         end
 
         -- ── Message buffer: [ / ] step; Ctrl+[ / Ctrl+] jump ────────────────────
@@ -543,7 +586,7 @@ local _baselineHandler = {
         end
 
         -- ── Shift+S: distance from capital ───────────────────────────────────────
-        if shift and nk == Keys.S and not ctrl and not alt then
+        if shift and (nk == Keys.S or nk == VK_LETTER_S) and not ctrl and not alt then
             if MapCursor.speakDistanceFromCapital() then return true end
             return (_origInput and _origInput(KeyEvents.KeyDown, nk, 0)) or false
         end
@@ -552,86 +595,92 @@ local _baselineHandler = {
         -- Shift+W/X grow/shrink radius; Shift+Q/A/Z/E/D/C query yields/resources/
         -- terrain/own units/enemy units/cities within radius.
         if shift and not ctrl and not alt then
-            if nk == Keys.W or nk == Keys.VK_NUMPAD8 then
+            -- Dual-test pattern: each branch accepts BOTH Keys.<X> (Windows VK)
+            -- AND VK_LETTER_<X> (CivBE-internal alphabetical ordinal). On this
+            -- empirically-probed keyboard, the engine delivers VK_LETTER_* codes
+            -- (A=1, Q=17, etc.) not Windows VKs, so the Keys.X-only checks below
+            -- silently failed and the entire scanner was dead. Same fix class as
+            -- the documented Alt+letter unit shortcuts bug (CLAUDE.md 2026-06-01).
+            if nk == Keys.W or nk == VK_LETTER_W or nk == Keys.VK_NUMPAD8 then
                 MapCursor.adjustSurveyorRadius(1)
                 return true
-            elseif nk == Keys.X or nk == Keys.VK_NUMPAD2 then
+            elseif nk == Keys.X or nk == VK_LETTER_X or nk == Keys.VK_NUMPAD2 then
                 MapCursor.adjustSurveyorRadius(-1)
                 return true
-            elseif nk == Keys.Q or nk == Keys.VK_NUMPAD7 then
+            elseif nk == Keys.Q or nk == VK_LETTER_Q or nk == Keys.VK_NUMPAD7 then
                 MapCursor.surveyorYields()
                 return true
-            elseif nk == Keys.A or nk == Keys.VK_NUMPAD4 then
+            elseif nk == Keys.A or nk == VK_LETTER_A or nk == Keys.VK_NUMPAD4 then
                 MapCursor.surveyorResources()
                 return true
-            elseif nk == Keys.Z or nk == Keys.VK_NUMPAD1 then
+            elseif nk == Keys.Z or nk == VK_LETTER_Z or nk == Keys.VK_NUMPAD1 then
                 MapCursor.surveyorTerrain()
                 return true
-            elseif nk == Keys.E or nk == Keys.VK_NUMPAD9 then
+            elseif nk == Keys.E or nk == VK_LETTER_E or nk == Keys.VK_NUMPAD9 then
                 MapCursor.surveyorOwnUnits()
                 return true
-            elseif nk == Keys.D or nk == Keys.VK_NUMPAD6 then
+            elseif nk == Keys.D or nk == VK_LETTER_D or nk == Keys.VK_NUMPAD6 then
                 MapCursor.surveyorEnemyUnits()
                 return true
-            elseif nk == Keys.C or nk == Keys.VK_NUMPAD3 then
+            elseif nk == Keys.C or nk == VK_LETTER_C or nk == Keys.VK_NUMPAD3 then
                 MapCursor.surveyorCities()
                 return true
             end
         end
 
         -- ── Plain S / numpad 5: units on cursor tile ──────────────────────────────
-        if (nk == Keys.S or nk == Keys.VK_NUMPAD5)
+        if (nk == Keys.S or nk == VK_LETTER_S or nk == Keys.VK_NUMPAD5)
                 and not ctrl and not shift and not alt then
             if MapCursor.readUnitsOnTile() then return true end
             return (_origInput and _origInput(KeyEvents.KeyDown, nk, 0)) or false
         end
 
         -- ── Plain W / numpad 8: tile yields ──────────────────────────────────────
-        if (nk == Keys.W or nk == Keys.VK_NUMPAD8)
+        if (nk == Keys.W or nk == VK_LETTER_W or nk == Keys.VK_NUMPAD8)
                 and not ctrl and not shift and not alt then
             if MapCursor.readYields() then return true end
             return (_origInput and _origInput(KeyEvents.KeyDown, nk, 0)) or false
         end
 
         -- ── Plain X / numpad 2: tile combat detail ────────────────────────────────
-        if (nk == Keys.X or nk == Keys.VK_NUMPAD2)
+        if (nk == Keys.X or nk == VK_LETTER_X or nk == Keys.VK_NUMPAD2)
                 and not ctrl and not shift and not alt then
             if MapCursor.readCombat() then return true end
             return (_origInput and _origInput(KeyEvents.KeyDown, nk, 0)) or false
         end
 
         -- ── Plain T: turn number ──────────────────────────────────────────────────
-        if nk == Keys.T and not ctrl and not shift and not alt then
+        if (nk == Keys.T or nk == VK_LETTER_T) and not ctrl and not shift and not alt then
             if MapCursor.readTurn() then return true end
             return (_origInput and _origInput(KeyEvents.KeyDown, nk, 0)) or false
         end
 
         -- ── Plain R: current research (Tech Web node) ─────────────────────────────
-        if nk == Keys.R and not ctrl and not shift and not alt then
+        if (nk == Keys.R or nk == VK_LETTER_R) and not ctrl and not shift and not alt then
             if MapCursor.readResearch() then return true end
             return (_origInput and _origInput(KeyEvents.KeyDown, nk, 0)) or false
         end
 
         -- ── Plain G: energy per turn ──────────────────────────────────────────────
-        if nk == Keys.G and not ctrl and not shift and not alt then
+        if (nk == Keys.G or nk == VK_LETTER_G) and not ctrl and not shift and not alt then
             if MapCursor.readEnergy() then return true end
             return (_origInput and _origInput(KeyEvents.KeyDown, nk, 0)) or false
         end
 
         -- ── Plain H: empire health ────────────────────────────────────────────────
-        if nk == Keys.H and not ctrl and not shift and not alt then
+        if (nk == Keys.H or nk == VK_LETTER_H) and not ctrl and not shift and not alt then
             if MapCursor.readHealth() then return true end
             return (_origInput and _origInput(KeyEvents.KeyDown, nk, 0)) or false
         end
 
         -- ── Plain P: culture per turn ─────────────────────────────────────────────
-        if nk == Keys.P and not ctrl and not shift and not alt then
+        if (nk == Keys.P or nk == VK_LETTER_P) and not ctrl and not shift and not alt then
             if MapCursor.readCulture() then return true end
             return (_origInput and _origInput(KeyEvents.KeyDown, nk, 0)) or false
         end
 
         -- ── Plain F: affinity readout ─────────────────────────────────────────────
-        if nk == Keys.F and not ctrl and not shift and not alt then
+        if (nk == Keys.F or nk == VK_LETTER_F) and not ctrl and not shift and not alt then
             if MapCursor.readAffinity() then return true end
             return (_origInput and _origInput(KeyEvents.KeyDown, nk, 0)) or false
         end
@@ -642,7 +691,7 @@ local _baselineHandler = {
             if _openPopupType("BUTTONPOPUP_DIPLOMACY_OVERVIEW", { Data1 = -1, Data2 = pid, Data3 = -1 }) then
                 return true
             end
-            Speech.speakInterrupt("Could not open diplomacy overview.")
+            Speech.announce("overlay_event", { overlayId = "world_view_access", eventId = "could_not_open_diplomacy_overview" })
             return true
         end
 
@@ -651,7 +700,7 @@ local _baselineHandler = {
             if _openPopupType("BUTTONPOPUP_TRADE_ROUTE_OVERVIEW", { Data1 = -1, Data2 = -1, Data3 = -1 }) then
                 return true
             end
-            Speech.speakInterrupt("Could not open trade route overview.")
+            Speech.announce("overlay_event", { overlayId = "world_view_access", eventId = "could_not_open_trade_route_overview" })
             return true
         end
 
@@ -661,7 +710,7 @@ local _baselineHandler = {
             if _openPopupType("BUTTONPOPUP_DIPLOMACY_OVERVIEW", { Data1 = -1, Data2 = pid, Data3 = -1 }) then
                 return true
             end
-            Speech.speakInterrupt("Could not open diplomacy overview.")
+            Speech.announce("overlay_event", { overlayId = "world_view_access", eventId = "could_not_open_diplomacy_overview" })
             return true
         end
 
@@ -692,13 +741,13 @@ local _baselineHandler = {
                     end
                 end
                 if #parts == 0 then
-                    Speech.speakInterrupt("No met civilizations yet.")
+                    Speech.announce("overlay_event", { overlayId = "world_view_access", eventId = "no_met_civilizations_yet" })
                 else
-                    Speech.speakInterrupt("Fear and respect. " .. table.concat(parts, ". ") .. ".")
+                    Speech.announce("overlay_event", { overlayId = "world_view_access", eventId = "fear_and_respect", payload = { parts = parts } })
                 end
             end)
             if not ok then
-                Speech.speakInterrupt("Diplomacy info unavailable.")
+                Speech.announce("overlay_event", { overlayId = "world_view_access", eventId = "diplomacy_info_unavailable" })
             end
             return true
         end
@@ -739,12 +788,15 @@ local _baselineHandler = {
             end
             if dir then
                 MapCursor.moveDirection(dir)
-                -- Auto-announce coordinates when the toggle is on.
-                if _acc_announce_coords then
+                -- (Coordinate announcement is now handled inside MapCursor's
+                -- _announceGlance based on _acc_announce_coords — gates the same
+                -- toggle but emits coords as part of the SAME utterance so the
+                -- glance and coords don't double up. Dead branch kept below for
+                -- safety; never executes because we never set the flag from here.)
+                if false and _acc_announce_coords then
                     local plot = MapCursor.currentPlot and MapCursor.currentPlot()
                     if plot then
-                        Speech.speakQueued(
-                            tostring(plot:GetX()) .. ", " .. tostring(plot:GetY()))
+                        Speech.announce("overlay_event", { overlayId = "world_view_access", eventId = "tile_coords", payload = { x = plot:GetX(), y = plot:GetY() } }, { queued = true })
                     end
                 end
                 return true
@@ -758,17 +810,16 @@ local _baselineHandler = {
         if (nk == VK_LETTER_K or (Keys and nk == Keys.K)) and not ctrl and not shift then
             if alt then
                 _acc_announce_coords = not _acc_announce_coords
-                Speech.speakInterrupt(_acc_announce_coords
+                Speech.announce("overlay_event", { overlayId = "world_view_access", eventId = "dynamic", payload = { expr = _acc_announce_coords
                     and "Coordinates announce on."
-                    or  "Coordinates announce off.")
+                    or  "Coordinates announce off." } })
                 return true
             end
             local plot = MapCursor.currentPlot and MapCursor.currentPlot()
             if plot then
-                Speech.speakInterrupt(
-                    "Tile " .. tostring(plot:GetX()) .. ", " .. tostring(plot:GetY()) .. ".")
+                Speech.announce("overlay_event", { overlayId = "world_view_access", eventId = "tile_coords", payload = { x = plot:GetX(), y = plot:GetY() } })
             else
-                Speech.speakInterrupt("No tile under cursor.")
+                Speech.announce("overlay_event", { overlayId = "world_view_access", eventId = "no_tile_under_cursor" })
             end
             return true
         end
@@ -829,6 +880,10 @@ local function _pushBaseline()
     end
     HandlerStack.removeByName("WorldViewBaseline")   -- evict stale from prior load
     HandlerStack.push(_baselineHandler)
+    HandlerStack.removeByName("Scanner")
+    if CivBEAccess_ScannerHandler and CivBEAccess_ScannerHandler.getHandler then
+        HandlerStack.push(CivBEAccess_ScannerHandler.getHandler())
+    end
     TRACE("WorldView", "BASELINE_PUSH", "ok")
 end
 

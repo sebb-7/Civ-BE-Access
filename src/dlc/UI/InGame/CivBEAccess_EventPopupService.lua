@@ -38,7 +38,7 @@ end
 local function _say(msg)
     -- Non-interrupting: stacks with popup labels and avoids cutting off queued lines.
     if msg and msg ~= "" then
-        Speech.speakQueued(msg)
+        Speech.announce("overlay_event", { overlayId = "event_popup_service", eventId = "dynamic", payload = { expr = msg } }, { queued = true })
         TRACE("EventPopupService", "SPEAK", msg)
     end
 end

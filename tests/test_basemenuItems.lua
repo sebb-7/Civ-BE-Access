@@ -1,7 +1,9 @@
 -- tests/test_basemenuItems.lua
 -- BaseMenuItems factory functions: button, slider, submenu, tabContainer.
 
+dofile("src/dlc/UI/FrontEnd/CivBEAccess_Speech.lua")
 dofile("src/dlc/UI/Shared/CivBEAccess_BaseMenuItems.lua")
+local Speech = CivBEAccess_Speech
 
 local _pass, _fail = 0, 0
 local function check(desc, cond)
@@ -66,16 +68,16 @@ local enabledItem = Items.button("Enabled", function() end)
 disabled, reason = Items.isDisabled(enabledItem)
 check("isDisabled detects enabled item", disabled == false)
 
--- Test 8: getValueText utility
+-- Test 8: focusSpeechData + Speech.render menu_item
 local sliderItem = Items.slider("Test", function() return "50%" end, function() end)
-local valText = Items.getValueText(sliderItem)
-check("getValueText returns string", type(valText) == "string")
-check("getValueText includes value", valText:find("50", 1, true) or valText == "")
+local sliderSpeech = Speech.render("menu_item", Items.focusSpeechData(sliderItem))
+check("menu_item speech returns string", type(sliderSpeech) == "string")
+check("menu_item speech includes value", sliderSpeech:find("50", 1, true) or sliderSpeech == "")
 
--- Test 9: announce utility
-local announceText = Items.announce(btn)
-check("announce returns string", type(announceText) == "string")
-check("announce includes label", announceText:find("Click me", 1, true) or announceText == "")
+-- Test 9: menu_item label
+local announceText = Speech.render("menu_item", Items.focusSpeechData(btn))
+check("menu_item returns string", type(announceText) == "string")
+check("menu_item includes label", announceText:find("Click me", 1, true) or announceText == "")
 
 print(string.format("  [BaseMenuItems] %d passed, %d failed", _pass, _fail))
 if _fail > 0 then os.exit(1) end

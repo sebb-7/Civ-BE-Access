@@ -16,7 +16,7 @@ include("CivBEAccess_Speech")
 local SCREEN_ID = "Tutorial"
 
 local function _sq(text)
-    Speech.speakQueued(text, SCREEN_ID)
+    Speech.announce("overlay_event", { overlayId = "tutorial_wrap", eventId = "speech_line", payload = { text = text } }, { queued = true, screenId = SCREEN_ID })
 end
 
 -- PlanetfallNav lives in WorldView's Lua context (not TutorialPopup's context).

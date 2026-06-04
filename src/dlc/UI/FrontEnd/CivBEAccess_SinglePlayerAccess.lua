@@ -8,11 +8,41 @@ CivBEAccess_SinglePlayerAccess = true
 include("CivBEAccess_Speech")
 include("CivBEAccess_Input")
 include("CivBEAccess_Keys")
+include("CivBEAccess_Shared")
+
+-- Vanilla Play Now calls Events.SerialEventStartGame() directly from this
+-- context WITHOUT hiding SinglePlayer first (unlike Setup Game -> PreGame -> OnStart).
+-- If our Input dispatch is still registered, the next FrontEnd bulk teardown can
+-- fault the same way as PreGame (luaL_unref on a dying lua_State). Tear down our
+-- hooks before SerialEventStartGame on every Play Now path (keyboard + mouse).
+local _vanillaPlayNow = StartGameClick
+local _origInputEarly  = InputHandler
+
+local function _teardownSinglePlayerInput()
+    if ContextPtr and ContextPtr.ClearUpdate then
+        pcall(function() ContextPtr:ClearUpdate() end)
+    end
+    Input.pop("SinglePlayer")
+    Input.uninstall(_origInputEarly)
+end
+
+local function _safePlayNow()
+    TRACE("SinglePlayer", "PLAY_NOW", "teardown_input_before_SerialEventStartGame")
+    _teardownSinglePlayerInput()
+    local ok, err = pcall(_vanillaPlayNow)
+    if not ok then
+        print("ACCESSIBILITY: ERROR SinglePlayer Play Now: " .. tostring(err))
+    end
+end
+
+function StartGameClick()
+    _safePlayNow()
+end
 
 -- Handler references captured at include-time.
 -- Hardcoded labels — never Controls:GetText() (native AV during UI load).
 local _items = {
-    { id = "StartGameButton",   fn = StartGameClick,       label = "Play Now" },
+    { id = "StartGameButton",   fn = _safePlayNow,         label = "Play Now" },
     { id = "SeededStartButton", fn = OnSeededStartClicked, label = "Setup Game" },
     { id = "LoadGameButton",    fn = LoadGameClick,        label = "Load Game" },
     { id = "BackButton",        fn = BackButtonClick,      label = "Back" },
@@ -30,7 +60,7 @@ end
 
 local function _speakFocus()
     local item = _items[g_focus]
-    if item then Speech.speakInterrupt(_label(item)) end
+    if item then Speech.announce("overlay_event", { overlayId = "single_player_access", eventId = "dynamic", payload = { expr = _label(item) } }) end
 end
 
 local function _moveFocus(delta)
@@ -70,6 +100,7 @@ end
 
 -- Wrap ShowHideHandler so our Input handler is installed/removed each time
 -- the screen shows/hides.  The original is already registered at this point.
+local _origInput    = _origInputEarly   -- same capture as Play Now teardown
 local _origShowHide = ShowHideHandler
 function ShowHideHandler(bIsHide, bIsInit)
     if _origShowHide then
@@ -81,12 +112,26 @@ function ShowHideHandler(bIsHide, bIsInit)
     if not bIsHide then
         _deferAfterShow(function()
             g_focus = 1
-            Input.install()
+            Input.install("FrontEnd.SinglePlayer")
             Input.push(_onKey, "SinglePlayer")
-            Speech.speakQueued("Single Player. " .. _label(_items[g_focus]))
+            Speech.announce("overlay_event", { overlayId = "single_player_access", eventId = "single_player" }, { queued = true })
         end)
     else
+        if ContextPtr and ContextPtr.ClearUpdate then
+            pcall(function() ContextPtr:ClearUpdate() end)
+        end
         Input.pop("SinglePlayer")
+        Input.uninstall(_origInput)
     end
 end
 ContextPtr:SetShowHideHandler(ShowHideHandler)
+
+-- Mouse path: vanilla registered StartGameClick before our include; re-bind so
+-- Play Now also runs teardown (keyboard uses _safePlayNow via _items).
+if Controls and Controls.StartGameButton and Controls.StartGameButton.RegisterCallback then
+    pcall(function()
+        Controls.StartGameButton:RegisterCallback(Mouse.eLClick, StartGameClick)
+    end)
+end
+
+print("CIVBEACCESS_TRACE: [SinglePlayer] LOAD v=2 play-now-teardown-before-start")

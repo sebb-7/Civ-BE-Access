@@ -1,6 +1,6 @@
 -- CivBEAccess_MessageBuffer.lua
 -- Reviewable ring buffer of all CivBEAccess speech output.
--- Hooks Speech.say() so every announcement is captured automatically.
+-- Hooks Speech.announce (primary) and Speech.say (legacy shim) for buffer capture.
 --
 -- Navigation (wired in WorldViewAccess):
 --   [          — step backward through buffer (older)
@@ -9,7 +9,7 @@
 --   Ctrl+]     — jump to newest message (re-speaks most recent)
 --
 -- API:
---   MessageBuffer.push(text)        — add to buffer (called from Speech.say hook)
+--   MessageBuffer.push(text)        — add to buffer (called from Speech hooks)
 --   MessageBuffer.prev()            — step backward, speak
 --   MessageBuffer.next()            — step forward, speak
 --   MessageBuffer.oldest()          — jump to start, speak
@@ -34,6 +34,7 @@ local _pos   = 0         -- current review position (0 = no explicit position)
 -- installed below), every navigation keystroke would push a positional label
 -- ("1 of 5: hello") into the buffer and reset _pos — corrupting navigation.
 local _origSay = Speech.say
+local _origAnnounce = Speech.announce
 
 -- ── Internal helpers ──────────────────────────────────────────────────────────
 
@@ -98,10 +99,22 @@ function MessageBuffer.current()
     return _buf[_pos]
 end
 
--- ── Hook Speech.say to capture all announcements ──────────────────────────────
--- Every call through Speech.say is automatically recorded in the buffer.
+-- ── Hook Speech.announce + Speech.say for buffer capture ─────────────────────
 -- _speakAt uses _origSay directly to avoid pushing navigation labels back in.
--- Direct tolk.speak calls (forbidden per CLAUDE.md) are not captured.
+
+function Speech.announce(kind, data, opts)
+    if kind and Speech.render then
+        local ok, line = pcall(function()
+            return Speech.render(kind, data or {})
+        end)
+        if ok and line and line ~= "" then
+            MessageBuffer.push(line)
+        end
+    end
+    if _origAnnounce then
+        return _origAnnounce(kind, data, opts)
+    end
+end
 
 function Speech.say(text, interrupt)
     -- Capture before speaking so buffer is always up to date
@@ -113,7 +126,7 @@ function Speech.say(text, interrupt)
     end
 end
 
-TRACE("MessageBuffer", "HOOKED", "Speech.say wrapped")
+TRACE("MessageBuffer", "HOOKED", "Speech.announce and Speech.say wrapped")
 
 -- ── Key VK constants used by WorldViewAccess wiring ──────────────────────────
 -- VK_OEM_4 = 219 = [ (left square bracket)

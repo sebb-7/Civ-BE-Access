@@ -25,13 +25,46 @@ pcall(function()
     LuaEvents.CivBEAccess_GameReady.Add(function() _gameReady = true end)
 end)
 
+-- ── _gameReady fallback (2026-06-03) ─────────────────────────────────────
+-- CivBEAccess_GameReady fires from InGame.lua's ShowHideHandler via our boot
+-- include. When InGame.lua / WorldView.lua fail to load (e.g. under the
+-- QuickStart bypass path, engine InterfaceModeTypes nil at file-load time),
+-- the event never fires and every gated popup stays dead. _isGameReady() flips
+-- the flag once Game.GetGameTurn() returns a non-negative number — proof that
+-- the game is actually running in InGame.
+local function _isGameReady()
+    if _gameReady then return true end
+    local ok, turn = pcall(function()
+        return Game and Game.GetGameTurn and Game.GetGameTurn()
+    end)
+    if ok and type(turn) == "number" and turn >= 0 then
+        _gameReady = true
+        return true
+    end
+    return false
+end
+-- ── Cross-file accessors ─────────────────────────────────────────────────────
+-- Vanilla AdvisorInfoPopup.lua declares `local g_strConcept;` and
+-- `local g_strConceptList = {};`. Locals are NOT visible to code loaded by
+-- `include()`, so we read them through getter globals that be_injector.py
+-- adds next to the vanilla declarations.
+local function _conceptList()
+    if _acc_advisor_concept_list then return _acc_advisor_concept_list() end
+    return nil
+end
+
+local function _conceptKey()
+    if _acc_advisor_concept then return _acc_advisor_concept() end
+    return nil
+end
+
 -- ── Slot helpers ──────────────────────────────────────────────────────────────
 
 local function _related_count()
+    local list = _conceptList()
+    if not list then return 0 end
     local n = 0
-    while g_strConceptList and g_strConceptList[n] do
-        n = n + 1
-    end
+    while list[n] do n = n + 1 end
     return n
 end
 
@@ -48,7 +81,7 @@ local function _slot_count()
 end
 
 local function _article_speech_parts()
-    local key = g_strConcept
+    local key = _conceptKey()
     if not key or not GameInfo.Concepts[key] then
         return nil
     end
@@ -57,11 +90,11 @@ local function _article_speech_parts()
     local body = ""
     local adv = ""
     pcall(function()
-        title = Locale.ConvertTextKey(row.Description)
+        title = Locale.Lookup(row.Description) or Locale.ConvertTextKey(row.Description)
     end)
     pcall(function()
         if row.Summary then
-            body = Locale.ConvertTextKey(row.Summary)
+            body = Locale.Lookup(row.Summary) or Locale.ConvertTextKey(row.Summary)
         end
     end)
     local a = row.Advisor
@@ -85,12 +118,18 @@ local function _article_speech_parts()
     return adv, title, body
 end
 
+local function _article_title_line()
+    local _, title = _article_speech_parts()
+    if title and title ~= "" then return title end
+    return "Article"
+end
+
 local function _speak_main_text()
     local adv, title, body = _article_speech_parts()
     if not title or title == "" then
         return "Article."
     end
-    return "Article. " .. adv .. ". " .. title .. ". " .. (body or "")
+    return adv .. ". " .. title .. ". " .. (body or "")
 end
 
 local function _slot_text(idx)
@@ -100,7 +139,8 @@ local function _slot_text(idx)
     end
     if idx <= 1 + rc then
         local li = idx - 2
-        local key = g_strConceptList[li]
+        local list = _conceptList()
+        local key = list and list[li]
         if key and GameInfo.Concepts[key] then
             local lab = Locale.ConvertTextKey(GameInfo.Concepts[key].Description)
             return "Related " .. tostring(li + 1) .. " of " .. tostring(rc)
@@ -134,7 +174,7 @@ end
 local function _activate_slot(idx)
     local rc = _related_count()
     if idx == 1 then
-        Speech.speakInterrupt(_speak_main_text())
+        Speech.announce("overlay_event", { overlayId = "advisor_info_access", eventId = "dynamic", payload = { expr = _speak_main_text() } })
         return
     end
     if idx <= 1 + rc then
@@ -174,9 +214,17 @@ end
 -- ── Screen instance ───────────────────────────────────────────────────────────
 local _screen = Screen.new({
     name             = SCREEN_ID,
-    titleText        = "Advisor article",
+    titleText        = "Article",
+    -- Read the article BODY (slot 1 = advisor + concept title + summary) in the
+    -- intro. Previously introSkipFirstItem=true meant the open intro said only
+    -- "Article. N slots." and the user had to know to press Enter on slot 1 to
+    -- actually hear the article body — broken UX for a blind player.
+    introSkipFirstItem = false,
     capturesAllInput = true,
     engineClose      = _engineClose,
+    onTeardown = function()
+        pcall(function() LuaEvents.CivBEAccess_ModalActive("") end)
+    end,
     buildItems       = function(self)
         return _slot_count()
     end,
@@ -215,11 +263,47 @@ pcall(function()
     Events.SerialEventGameMessagePopup.Add(function(popupInfo)
         if not popupInfo or not _adv_info_type then return end
         if popupInfo.Type ~= _adv_info_type then return end
-        if not _gameReady then return end
+        if not _isGameReady() then return end
         if _screen._pushed then return end
+        _screen._spec.titleText = _article_title_line()
+        HandlerStack.install("AdvisorInfoPopup")
+        pcall(function() LuaEvents.CivBEAccess_ModalActive("AdvisorInfo") end)
         _screen:open()
         TRACE("AdvisorInfo", "SHOW via SerialEvent")
     end)
 end)
 
-print("ACCESSIBILITY: AdvisorInfoAccess loaded (Screen base, event-driven).")
+pcall(function()
+    Events.SerialEventGameMessagePopupProcessed.Add(function(popupID)
+        if not _adv_info_type or popupID ~= _adv_info_type then return end
+        if _screen._pushed then
+            _screen:close()
+            TRACE("AdvisorInfo", "CLOSE via PopupProcessed")
+        end
+    end)
+end)
+
+ACCBE_AdvisorInfoConsumed = false
+function AccRouteAdvisorInfoKey(nk, ctrl, shift, alt)
+    ACCBE_AdvisorInfoConsumed = false
+    if not _screen._pushed or not _screen._handler then return end
+    local ok, ret = pcall(_screen._handler.handleKey, _screen._handler, nk, ctrl, shift, alt)
+    if ok and ret == true then ACCBE_AdvisorInfoConsumed = true end
+end
+
+pcall(function()
+    LuaEvents.AccAdvisorInfoKey.Add(function(nk, ctrl, shift, alt)
+        AccRouteAdvisorInfoKey(nk, ctrl, shift, alt)
+    end)
+end)
+
+pcall(function()
+    LuaEvents.AccAdvisorInfoForceClose.Add(function()
+        if _screen._pushed then
+            _screen:close()
+            TRACE("AdvisorInfo", "CLOSE via ForceClose")
+        end
+    end)
+end)
+
+print("ACCESSIBILITY: AdvisorInfoAccess loaded (v=4 worldview-key-bridge).")

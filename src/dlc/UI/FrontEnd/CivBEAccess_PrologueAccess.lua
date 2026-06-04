@@ -43,7 +43,7 @@ local function _checkPrologue()
     if prologueText and prologueText ~= "" then
         _announced = true
         TRACE("PrologueAccess", "ANNOUNCE", "text_len=" .. tostring(#prologueText))
-        Speech.speakInterrupt(prologueText)
+        Speech.announce("overlay_event", { overlayId = "prologue_access", eventId = "dynamic", payload = { expr = prologueText } })
     end
 end
 

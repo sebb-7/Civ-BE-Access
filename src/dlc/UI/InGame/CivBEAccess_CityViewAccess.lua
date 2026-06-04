@@ -350,7 +350,7 @@ local function _moveSpecialistUp(city, buildingID)
     end
 
     local ann = _buildSpecialistSlotAnnouncement(city, buildingID, _currentSlotIndex)
-    Speech.speakInterrupt(ann)
+    Speech.announce("overlay_event", { overlayId = "city_view_access", eventId = "dynamic", payload = { expr = ann } })
     return true
 end
 
@@ -366,7 +366,7 @@ local function _moveSpecialistDown(city, buildingID)
     end
 
     local ann = _buildSpecialistSlotAnnouncement(city, buildingID, _currentSlotIndex)
-    Speech.speakInterrupt(ann)
+    Speech.announce("overlay_event", { overlayId = "city_view_access", eventId = "dynamic", payload = { expr = ann } })
     return true
 end
 
@@ -374,7 +374,7 @@ local function _enterSpecialistMode(city, buildingID)
     if not city then return false end
     local numSlots = city:GetNumSpecialistsAllowedByBuilding(buildingID)
     if not numSlots or numSlots < 1 then
-        Speech.speakInterrupt("No specialist slots in this building.")
+        Speech.announce("overlay_event", { overlayId = "city_view_access", eventId = "no_specialist_slots_in_this_building" })
         return true
     end
 
@@ -383,7 +383,7 @@ local function _enterSpecialistMode(city, buildingID)
     _currentSlotIndex = 1
 
     local ann = _buildSpecialistSlotAnnouncement(city, buildingID, _currentSlotIndex)
-    Speech.speakInterrupt("Specialist assignment mode. " .. ann)
+    Speech.announce("overlay_event", { overlayId = "city_view_access", eventId = "specialist_assignment_mode" })
     return true
 end
 
@@ -391,7 +391,7 @@ local function _exitSpecialistMode()
     _specialistMode = false
     _currentBuildingID = nil
     _currentSlotIndex = 1
-    Speech.speakInterrupt("Exited specialist mode.")
+    Speech.announce("overlay_event", { overlayId = "city_view_access", eventId = "exited_specialist_mode" })
 end
 
 -- ── Screen base instance ───────────────────────────────────────────────────────

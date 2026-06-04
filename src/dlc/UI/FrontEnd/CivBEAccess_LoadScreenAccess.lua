@@ -18,7 +18,7 @@ include("CivBEAccess_Keys")
 function _acc_announce_loadscreen_quote()
     print("CIVBEACCESS_TRACE: [LoadScreen] SHOW quote announce begin")
     if _acc_loadscreen_quote and _acc_loadscreen_quote ~= "" then
-        Speech.speakQueued(_acc_loadscreen_quote)
+        Speech.announce("overlay_event", { overlayId = "load_screen_access", eventId = "dynamic", payload = { expr = _acc_loadscreen_quote } }, { queued = true })
         print("CIVBEACCESS_TRACE: [LoadScreen] SHOW quote announced")
     else
         print("CIVBEACCESS_TRACE: [LoadScreen] SHOW no quote text")

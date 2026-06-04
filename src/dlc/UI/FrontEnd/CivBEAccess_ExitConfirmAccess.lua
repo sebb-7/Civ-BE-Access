@@ -20,9 +20,9 @@ function OnShowHide(isHide, isInit)
         end
     end
     if not isHide then
-        Input.install()
+        Input.install("FrontEnd.ExitConfirm")
         Input.push(_onKey, "ExitConfirm")
-        Speech.speakQueued("Quit game? Enter to confirm, Escape to cancel.")
+        Speech.announce("overlay_event", { overlayId = "exit_confirm_access", eventId = "quit_game_enter_to_confirm_escape_to_cancel" }, { queued = true })
     else
         Input.pop("ExitConfirm")
     end

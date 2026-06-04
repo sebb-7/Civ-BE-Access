@@ -33,7 +33,7 @@ end
 
 local function _speakSelected()
     if g_iSelected == -1 then
-        Speech.speakInterrupt("No save selected.")
+        Speech.announce("overlay_event", { overlayId = "load_menu_access", eventId = "no_save_selected" })
         return
     end
     local name = _labelAt(g_iSelected)
@@ -41,18 +41,18 @@ local function _speakSelected()
     if not g_ShowCloudSaves then
         local ok, header = pcall(PreGame.GetFileHeader, g_FileList[g_iSelected])
         if ok and header and header.TurnNumber then
-            Speech.speakInterrupt(name .. ". Turn " .. tostring(header.TurnNumber) .. ".")
+            Speech.announce("overlay_event", { overlayId = "load_menu_access", eventId = "dynamic", payload = { expr = name .. ". Turn " .. tostring(header.TurnNumber) .. "." } })
             return
         end
     end
-    Speech.speakInterrupt(name)
+    Speech.announce("overlay_event", { overlayId = "load_menu_access", eventId = "dynamic", payload = { expr = name } })
 end
 
 -- ── List navigation ───────────────────────────────────────────────────────────
 local function _moveSelection(delta)
     local n = _count()
     if n == 0 then
-        Speech.speakInterrupt("No saves.")
+        Speech.announce("overlay_event", { overlayId = "load_menu_access", eventId = "no_saves" })
         return
     end
     local cur = g_iSelected
@@ -81,7 +81,7 @@ local function _onKey(key)
                 print("ACCESSIBILITY: ERROR LoadMenu OnStartButton: " .. tostring(err))
             end
         else
-            Speech.speakInterrupt("No save selected. Press down arrow to browse saves.")
+            Speech.announce("overlay_event", { overlayId = "load_menu_access", eventId = "no_save_selected_press_down_arrow_to_browse_saves" })
         end
     elseif KeyIsEsc(key) then
         -- Mirror the original InputHandler: close delete-confirm dialog if open,
@@ -105,13 +105,17 @@ function ShowHideHandler(isHide)
         end
     end
     if not isHide then
-        Input.install()
+        Input.install("FrontEnd.LoadMenu")
         Input.push(_onKey, "LoadMenu")
         local n = _count()
         if n == 0 then
-            Speech.speakQueued("Load Game. No saves found.")
+            Speech.announce("overlay_event", { overlayId = "load_menu_access", eventId = "load_game_no_saves_found" }, { queued = true })
         else
-            Speech.speakQueued("Load Game. " .. tostring(n) .. " saves. Up and down to browse.")
+            Speech.announce("overlay_event", {
+                overlayId = "load_menu_access",
+                eventId = "speech_line",
+                payload = { text = "Load game. " .. tostring(n) .. " saves. Up and down to browse." },
+            }, { queued = true })
         end
     else
         Input.pop("LoadMenu")

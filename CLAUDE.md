@@ -507,6 +507,187 @@ The related-concept activation uses `ConceptSelected(idx - 2)` where `idx` is 1-
 
 ---
 
+## Critical Fixes (2026-06-02)
+
+### DEBUGGER GROUND TRUTH (read this before theorizing about the new-game crash again)
+
+**The crash dialog's `ForgeUI_UIManager::AddInputPreProcessor` / `SetInputHandler` text is a SYMBOLIZATION
+ARTIFACT, not the real fault.** CivBE ships only export symbols, so every crash frame is resolved to the
+nearest *exported* name plus a huge offset (e.g. `+0x197f`, `+0x85d24`) — the names are essentially
+wrong. Three fixes targeting `SetInputHandler` failed because that mechanism was never implicated.
+
+**How to get the real fault (tools, all present/working):**
+- Capture a FULL dump at the moment of the access violation with procdump (the game's own crash handler
+  swallows the exception, so WER usually saves nothing): `tools/catch_crash.ps1` runs
+  `procdump -ma -e 1 -f C0000005 -n 5 -w CivilizationBE_DX11.exe Logs\dumps` in a loop (re-arms across
+  relaunches; first-chance because the game catches the AV first). Dumps land in `Logs\dumps\`.
+- Analyze with x86 `cdb`: `"C:\Program Files (x86)\Windows Kits\10\Debuggers\x86\cdb.exe" -z <dump>
+  -y "srv*C:\Symbols*https://msdl.microsoft.com/download/symbols" -c "!analyze -v; .ecxr; kb 60; lm; q"`.
+- The benign exceptions to ignore: `0x406D1388` (Miles audio set-thread-name) and `E06D7363` (C++/wil).
+
+**Real fault (deterministic, identical across separate launches — dumps `*_213625` and `*_213708`):**
+- `HavokScript..._real!hksi_lua_rawget_array_lud+0x2e` reading `[esi+8]` with `esi` = a **garbage Lua
+  table pointer** that lands in a `MEM_RESERVE` (reserved-but-uncommitted) page — i.e. past the live Lua
+  heap. These HavokScript frames have *small* offsets, so the names are RELIABLE.
+- Called from `luaL_unref+0x35` → the Lua VM **releasing a reference** against a **corrupted/freed
+  reference table**.
+- Caller chain is a recursive control-tree walk ending in `ForgeUI::ControlBase::~ControlBase` /
+  `ScrollPanelControl::CalculateInternalSize` → this is **UI teardown of a FrontEnd ScrollPanel**: as its
+  child controls are destroyed during the FrontEnd→InGame transition, each `luaL_unref`s its Lua ref and
+  the Lua state's ref table is already corrupt → read AV.
+- The proxy's `luaL_unref` export forwards **correctly** to the real DLL (verified in-dump: proxy stub
+  `jmp [..]` → `_real!luaL_unref` `0x07691b00`), and **no mod/proxy/Tolk frame is on the stack**. So this
+  is genuine **Lua reference/heap corruption at teardown**, not proxy drift and not our native code.
+
+**Decoded the registers against luaL_unref's disassembly (definitive):**
+`luaL_unref(L=0x2b8bdf98, t=0xffffd8f0, ref=0x17f)`. `0xffffd8f0` == `LUA_REGISTRYINDEX` (-10000) and
+`L=0x2b8bdf98` is the lua_State. The fault `mov edx,[esi+8]` is reading `[L+8]` where L points into a
+**decommitted** page (was committed, now freed). So a ForgeUI control is destroyed while holding a
+pointer to an **already-freed lua_State**, and its destructor unref's against the dead state → UAF.
+
+**Screen identified from the dump:** the crashing control's inline name is `…sets/UI/FrontEnd/PreGameScreen`
+(child control named `ModdingGameSetupScreen`). i.e. the **FrontEnd/PreGameScreen** setup context — the
+exact screen `CivBEAccess_PreGameAccess.lua` hooks. So: **PreGameScreen's lua_State is torn down before
+its control tree finishes destructing during the transition into the game.**
+
+**Instrumented runs (v21/v22) — our hide path is PROVEN CLEAN, crash is cross-context teardown:**
+- Trace markers show that on game start we call `Events.SerialEventStartGame()` from inside our own
+  `ContextPtr:SetUpdate` pump; it returns ok, then PreGameScreen hides. Our hide handler runs
+  `HandlerStack.pop` (SetInputHandler) and the `SetShowHideHandler` restore and BOTH complete —
+  `HIDE_DONE` prints every time. The crash is in NATIVE teardown AFTER `HIDE_DONE`.
+- v22 added: at hide, drop our SetUpdate pump + queued jobs (`_deferJobs={}` + `ContextPtr:ClearUpdate()`)
+  BEFORE teardown. Crash STILL happens after `HIDE_CLEARED_PUMP` + `HIDE_DONE`. So leaving a fully
+  detached, clean context does NOT prevent the crash → our PreGameScreen hide path is not the cause.
+- Control-name walk in the dump: the crashing tree spans MULTIPLE FrontEnd contexts destroyed together —
+  `Assets/UI/FrontEnd/Modding/ModsSinglePlayer`, `Assets/UI/FrontEnd/PreGameScreen`,
+  `Assets/UI/FrontEnd/FrontEnd`. A control in this bulk teardown unref's against the already-freed
+  PreGameScreen `lua_State`. This is a CROSS-CONTEXT Lua-state lifetime/ordering problem, not a single
+  screen, and not our input handling.
+- Post-mortem analysis has bottomed out on causation: a snapshot can't show whether our cross-VM Lua
+  activity (shared globals `AccSelectPlanetTryKeyDown`/`_acc_planet_folder`/`ACCBE_*`, LuaEvent closures,
+  driving `SerialEventStartGame` from a context update) reorders the teardown, vs. a base-game bug in
+  modded-FrontEnd teardown. Confirmation requires a live A/B (mod on vs off) or comparing our game-start
+  sequence to vanilla's `OnStart` (what cleanup vanilla does before `SerialEventStartGame` that we skip).
+
+**Earlier open question (superseded by the instrumented runs above):** whether our mod's manipulation of the PreGameScreen context
+(`SetInputHandler`, `SetShowHideHandler` restore, `ContextPtr:SetUpdate`/`ClearUpdate` frame-defer pumps,
+`Events`/`LuaEvents`) perturbs the teardown ordering / holds a ref that delays control destruction past
+the state free, vs. a base-game/driver bug (AMD `amdxx32`/`atidxx32` loaded). Decisive confirmation is an
+A/B isolation (mod on vs off), NOT another blind code change. Candidate fix once confirmed: on
+PreGameScreen hide/teardown, proactively `ClearUpdate()` and drop every ref the mod added BEFORE the
+state is freed.
+
+### New-game crash (earlier theory, did NOT fix it): FrontEnd setup screens installed input synchronously during tree construction
+
+**Symptom (persisted after the GameMenu fix below):** new-game `EXCEPTION_ACCESS_VIOLATION`,
+`ForgeUI_UIManager::AddInputPreProcessor → ButtonControl::GetText → hksi_lua_touserdata`, recursing
+through `ScrollPanelControl::CalculateInternalSize` / `SetTextureOffsetVal` / `~ControlBase`, reading
+a **freed** address (e.g. `0x2a4ae708`). Reproduces across different maps/sponsors/planets, so it is
+structural, not content-specific.
+
+**What was ruled out this round (with evidence — do not re-chase these):**
+- **Proxy stub drift / forwarding misalignment.** Installed proxy SHA256 == build output; `exports.txt`
+  parsed against the real DLL's PE export table = **725 names, 0 ordered mismatches, 0 set diffs**
+  (`tools/_check_exports.py`). `fp_table[721]` = 725 − 4 intercepts. The proxy is correct.
+- **Proxy injection.** `proxy_console.log` shows one bootstrap `luaL_openlibs` and **zero** `setfenv` /
+  `luaopen_base` calls; injection reaches only the bootstrap state, never UI VMs.
+- **Our InGame Lua.** `Lua.log` for the crash run shows **only** FrontEnd contexts and no include
+  errors — no WorldView/InGame boot ever runs before the crash.
+- The faulting module per the Windows event log is `civilizationbe_dx11.exe` / the real Havok DLL —
+  pure C++ building the InGame UI.
+
+**Root cause:** the four crashing setup screens (`PreGameScreen`, `SelectPlanet`, `SelectSponsor`,
+`AdvancedSetup`) called `HandlerStack.install()` **synchronously inside `ShowHideHandler`** on the first
+`not isHide`. Unlike InGame popups — which are fully constructed before their show event fires, making
+on-show install the documented-safe timing — a FrontEnd **setup** screen's control tree is still being
+assembled when its `ShowHideHandler` runs during the multi-panel setup flow. Calling
+`ContextPtr:SetInputHandler` (= `AddInputPreProcessor`) at that moment edits the process-wide UIManager
+input-preprocessor list while the tree is half-built, corrupting it. The corruption is latent; it
+surfaces when the engine later walks/edits that list while building the InGame UI → access violation.
+The proven-working FrontEnd screens (`SinglePlayer` via `_deferAfterShow`, `MainMenu` via
+`_deferFrames(...,3)`) had already learned to **defer** the install a few frames; the four crashing
+screens did not.
+
+**Superseded approach (did NOT fix it — kept here so we don't re-try it):** an earlier round added
+`HandlerStack.uninstall(restoreFn)` (a `_did_set` flag + `CivBEAccess_InputRelease` LuaEvent) and called
+it from each screen's **hide** branch to "restore the base handler so our closure isn't left dangling."
+This failed because (a) the engine already removes a destroyed context's input handler, so a dangling
+closure was never the real cause, and (b) `uninstall` issues *another* `SetInputHandler` on hide, which
+cannot un-corrupt a list already corrupted at synchronous-install time. `HandlerStack.uninstall` remains
+defined but is no longer called.
+
+**Fix (current):** defer the install. Each of the four screens now sets a shown-flag and wraps its
+`HandlerStack.install(...)` + `push(...)` in `_deferFrames(function() if not <shown> then return end …
+end, 3)`, so `SetInputHandler` only fires ~3 frames after show — after the FrontEnd control tree has
+finished building — and is skipped entirely if the screen hid before the timer elapsed. This matches the
+already-proven `SinglePlayer`/`MainMenu` pattern. (`SinglePlayer` already deferred via `_deferAfterShow`;
+only its stale `uninstall` call was removed. `AdvancedSetup` gained a local `_deferFrames` helper.)
+
+**Rule:** in a **FrontEnd setup** context, never call `HandlerStack.install()` / `Input.install()`
+synchronously inside `ShowHideHandler` — defer it a few frames (guarded by a shown-flag) so the control
+tree is complete before `SetInputHandler` touches the global input list. On-show install is only safe for
+contexts (InGame popups) whose tree is fully built before the show event fires.
+
+### New-game crash root cause: GameMenu installed its handler during InGame UI construction
+
+**Symptom:** New-game crash with the native signature
+`ForgeUI_UIManager::AddInputPreProcessor -> ButtonControl::GetText -> SetTextureOffsetVal`
+reading corrupted memory. `Lua.log` / `stopwatch.log` show the process dies right at the end of
+`CvMapGenerator - GenerateRandomMap()` / `GetGameInitialItemsOverrides()` — i.e. the **C++ engine is
+building the InGame UI contexts immediately after map generation**, before any InGame Lua print.
+
+**Why earlier theories were wrong (read the logs, not the file comments):**
+- The `keyboard_trace.log` ends at `Loading game.` + `POP PreGameAccess`. There is **no**
+  `[Boot] HandlerStack loaded; install deferred`, no `InGame boot registered`, no `WorldView
+  INSTALL_DEFERRED` line. The InGame boot (injected at the bottom of `InGame.lua`) **never runs**, so
+  removing `HandlerStack.install()` from `CivBEAccess_InGame_Boot` (a prior attempt) could not fix it.
+- `proxy_console.log` shows exactly one `proxy_luaL_openlibs` (bootstrap state) and **zero**
+  `lua_setfenv` / `hksi_lua_setfenv` / `luaopen_base` calls. The injection hooks never fire in
+  practice (CivBE calls those internally, bypassing the export table), so injection is **not** the
+  corruption source, and the forwarding table is fine (`fp_table[721]` = 725 − 4 intercepts, DLL
+  built from current stubs — no drift).
+
+**Actual root cause:** `CivBEAccess_GameMenuAccess.lua` called `HandlerStack.install()` at **file-load
+time**. `GameMenu.lua` (`assets\UI\InGame\Menus\GameMenu.lua`, mirrored in Expansion1) is one of the
+InGame UI contexts the engine constructs right after map generation, and it already calls
+`ContextPtr:SetInputHandler( InputHandler )` at load. `be_injector.py` inserts our
+`include("CivBEAccess_GameMenuAccess")` immediately after that line, so our `install()` fired a
+**second** `SetInputHandler` during the same construction traversal → `AddInputPreProcessor` walked a
+half-built control tree and corrupted it. The crash happens in the GameMenu context, which is a
+different Lua state than InGame — that is why no InGame boot trace appears before the crash.
+
+**Fix:** `CivBEAccess_GameMenuAccess.lua` now `HandlerStack.push(_handler)` at load (push never touches
+`SetInputHandler`) and defers `HandlerStack.install()` to `LuaEvents.CivBEAccess_GameReady` (fired from
+`LoadScreenClose` after every InGame context finishes constructing), logging
+`[GameMenu] INSTALL_DEFERRED ok via GameReady`. This matches `WorldViewAccess`, `TechPopupAccess`,
+`ProductionPopupAccess`, `UnitUpgradeAccess`, and `VirtuesPopupAccess`.
+
+**Rule:** never call `HandlerStack.install()` at file-load time in **any** InGame context whose base
+file already calls `ContextPtr:SetInputHandler` at load — including the popup/menu contexts that are
+constructed at new-game start (GameMenu, WorldView, TechPopup, ProductionPopup, UnitUpgrade, Virtues).
+Push at load if you like, but defer the install to `CivBEAccess_GameReady` or the context's first-show
+event. When diagnosing a new-game crash, trust `keyboard_trace.log` / `stopwatch.log` over file
+comments: if a context's boot trace is absent, the crash is in a *sibling* context that constructed
+earlier, not the one you are reading.
+
+**Cleanup (not the crash, but kept):** `CivBEAccess_InGame_Boot.lua` also no longer calls
+`HandlerStack.install()` at load; it only includes `CivBEAccess_HandlerStack` and initializes the
+shared LuaEvents. The actual InGame world-map install stays deferred in `WorldViewAccess`.
+
+### FrontEnd sibling-VM input mutex — use logical install scopes, not `ContextPtr` strings
+
+**Symptom:** Setup flow logs showed multiple `HandlerStack INSTALL ok` lines for the same logical popup, especially `SelectSponsor`, with different `ctx=LuaContext: ...` values. Those duplicate installs can reach `ContextPtr:SetInputHandler` from sibling FrontEnd Lua VMs and risk the `AddInputPreProcessor` / `ButtonControl::GetText` corruption signature.
+
+**Root cause:** `tostring(ContextPtr)` is the Lua proxy object's address in the current VM, not a stable identity for the underlying popup. Sibling VMs for the same logical screen can therefore report different strings. The previous LuaEvents mutex was scoped to that per-VM string, so no sibling ever matched another sibling's claim.
+
+**Important evidence:** LuaEvents do cross these setup VMs. The live trace shows triple `SectionChanged`, `PLANET_CONFIRMED`, and `PREP_GAME_START` lines at the same timestamps. The failed part was the identity key, not LuaEvents delivery.
+
+**Fix:** `HandlerStack.install(scope)` now accepts a stable logical scope. FrontEnd setup screens pass scopes such as `FrontEnd.SelectSponsor`, `FrontEnd.PreGameScreen`, `FrontEnd.SelectPlanet`, and `FrontEnd.AdvancedSetup`. The first installed sibling answers `CivBEAccess_InputQuery(scope)`; later siblings skip `SetInputHandler` and log `skip (sibling owns scope ... via LuaEvent)`.
+
+**Rule:** for any FrontEnd popup that can be pre-created as sibling VMs, pass an explicit stable scope to `HandlerStack.install` / `Input.install`. Do not use `tostring(ContextPtr)` as a cross-VM identity.
+
+---
+
 ## Critical Fixes (2026-05-31)
 
 ### EXCEPTION_ACCESS_VIOLATION on new game / Setup mode — proxy stub-table drift

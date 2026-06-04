@@ -7,20 +7,14 @@ include("CivBEAccess_Speech")
 include("CivBEAccess_BaseMenu")
 include("CivBEAccess_MapCursor")
 include("CivBEAccess_Targeting")
+include("CivBEAccess_ActionCollector")
+include("CivBEAccess_Unit")
 
 local UnitActions = CivBEAccess_UnitActions
 local Menu = CivBEAccess_BaseMenu
 local Targeting = CivBEAccess_Targeting
 
 local _pendingMove = nil
-
-local ACTION_GROUP_ORDER = {
-    "Movement and targeting",
-    "Orders",
-    "Commands",
-    "Promotions",
-    "Other",
-}
 
 local ALT_TYPES = {
     SENTRY  = { "MISSION_ALERT" },
@@ -30,6 +24,8 @@ local ALT_TYPES = {
     HEAL    = { "MISSION_HEAL" },
     RANGED  = { "INTERFACEMODE_RANGE_ATTACK", "INTERFACEMODE_AIRSTRIKE" },
     MOVE_TO = { "INTERFACEMODE_MOVE_TO" },
+    LAUNCH  = { "INTERFACEMODE_LAUNCH_ORBITAL_UNIT" },
+    ORBITAL_STRIKE = { "INTERFACEMODE_ORBITAL_ATTACK", "INTERFACEMODE_CITY_ORBITAL_ATTACK" },
     PILLAGE = { "MISSION_PILLAGE" },
     UPGRADE = { "COMMAND_UPGRADE" },
 }
@@ -46,22 +42,6 @@ local function _selectedUnit()
         return UI.GetHeadSelectedUnit()
     end
     return nil
-end
-
-local function _unitName(unit)
-    if not unit then return "Unit" end
-    local row = nil
-    pcall(function() row = GameInfo.Units[unit:GetUnitType()] end)
-    if row and row.Description then return Locale.Lookup(row.Description) end
-    return "Unit"
-end
-
-local function _plotDescription(plot)
-    if MapCursor and MapCursor.describePlot then
-        local ok, msg = pcall(MapCursor.describePlot, plot)
-        if ok and msg and msg ~= "" then return msg end
-    end
-    return "Tile"
 end
 
 local function _unitIdentity(unit)
@@ -103,98 +83,36 @@ end
 local function _canMoveInto(unit, plot)
     if not unit or not plot then return true, nil end
     if plot.IsImpassable and plot:IsImpassable() then
-        return false, "Impassable."
+        return false, "impassable"
     end
     if unit.CanMoveInto then
         local ok, can = pcall(function() return unit:CanMoveInto(plot, false, false, false) end)
-        if ok and not can then return false, "Cannot enter tile." end
+        if ok and not can then return false, "cannot_enter" end
     end
     return true, nil
 end
 
-local function _actionLabel(action)
-    if not action then return "Action" end
-    if action.TextKey and action.TextKey ~= "" then
-        return Locale.ConvertTextKey(action.TextKey)
-    end
-    return action.Type or "Action"
-end
-
-local function _actionGroup(action)
-    local t = (action and action.Type) or ""
-    if string.sub(t, 1, 14) == "INTERFACEMODE_" or t == "MISSION_MOVE_TO" then
-        return "Movement and targeting"
-    elseif string.sub(t, 1, 8) == "MISSION_" then
-        return "Orders"
-    elseif string.sub(t, 1, 8) == "COMMAND_" then
-        return "Commands"
-    elseif action and action.SubType == ActionSubTypes.ACTIONSUBTYPE_PROMOTION then
-        return "Promotions"
-    end
-    return "Other"
-end
-
-local function _actionRecord(iAction, action)
-    local okVisible, visible = pcall(Game.CanHandleAction, iAction, 0, 1)
-    if not okVisible then
-        _log("ERROR action visible " .. tostring(iAction) .. ": " .. tostring(visible))
-        return nil
-    end
-    if not visible then return nil end
-    local okCan, canDo = pcall(Game.CanHandleAction, iAction)
-    if not okCan then
-        _log("ERROR action canDo " .. tostring(iAction) .. ": " .. tostring(canDo))
-        canDo = false
-    end
-    return {
-        id = "game-action-" .. tostring(iAction),
-        index = iAction,
-        type = action.Type,
-        label = _actionLabel(action),
-        group = _actionGroup(action),
-        canDo = canDo == true,
-        action = action,
-    }
-end
-
 function UnitActions.buildActionRecords()
-    local unit = _selectedUnit()
-    if not unit then return {} end
-    local records = {}
-    local bHasMoves = true
-    local bIsAutomated = false
-    pcall(function() bHasMoves = unit:MovesLeft() > 0 end)
-    pcall(function() bIsAutomated = unit:IsAutomated() end)
-    for iAction = 0, #GameInfoActions, 1 do
-        local action = GameInfoActions[iAction]
-        if action and action.Visible then
-            local show = (bHasMoves and not bIsAutomated)
-                or action.Type == "COMMAND_CANCEL"
-                or action.Type == "COMMAND_STOP_AUTOMATION"
-                or action.SubType == ActionSubTypes.ACTIONSUBTYPE_PROMOTION
-            if show then
-                local rec = _actionRecord(iAction, action)
-                if rec then records[#records + 1] = rec end
-            end
-        end
+    if CivBEAccess_ActionCollector and CivBEAccess_ActionCollector.collect then
+        return CivBEAccess_ActionCollector.collect(_selectedUnit())
     end
-    return records
+    return {}
 end
 
 local function _executeRecord(rec)
     if not rec then return false end
     _clearPendingMove()
-    if not rec.canDo then
-        Speech.speakInterrupt(rec.label .. ". Not available.")
+    if not (rec.canExecute or rec.canDo) then
+        Speech.announce("action_denied", { rawLabelKey = rec.rawLabelKey, actionType = rec.actionType })
         _log("refused " .. tostring(rec.type))
         return true
     end
     if rec.type == "INTERFACEMODE_MOVE_TO" then
         Targeting.enter({
             kind = "move",
-            label = "Move target",
+            labelKind = "move_target",
             actionIndex = rec.index,
-            commitSpeech = "Move ordered",
+            commitKind = "move_ordered",
         })
         -- Route subsequent keys to Targeting.handleKey. Without this the
         -- TargetSelector handler is never pushed, so arrows/Enter go to the
@@ -205,73 +123,85 @@ local function _executeRecord(rec)
     if rec.type == "INTERFACEMODE_RANGE_ATTACK" or rec.type == "INTERFACEMODE_AIRSTRIKE" then
         Targeting.enter({
             kind = "ranged",
-            label = rec.label or "Attack target",
+            labelKind = "attack_target",
             actionIndex = rec.index,
-            commitSpeech = "Attack ordered",
+            commitKind = "attack_ordered",
+            rawLabelKey = rec.rawLabelKey,
         })
         if _acc_wv_pushTarget then _acc_wv_pushTarget() end
         return true
     end
+    if rec.type == "INTERFACEMODE_LAUNCH_ORBITAL_UNIT"
+            or rec.type == "INTERFACEMODE_ORBITAL_ATTACK"
+            or rec.type == "INTERFACEMODE_CITY_ORBITAL_ATTACK" then
+        Targeting.enter({
+            kind = "interface",
+            labelKind = "targeting",
+            actionIndex = rec.index,
+            commitKind = "targeting",
+            rawLabelKey = rec.rawLabelKey,
+        })
+        if _acc_wv_pushTarget then _acc_wv_pushTarget() end
+        return true
+    end
+    if rec.landmark and rec.plotIndex ~= nil then
+        local player = Players[Game.GetActivePlayer()]
+        if player and player.HandleLandmarkAction then
+            local okLM, errLM = pcall(function()
+                player:HandleLandmarkAction(rec.index, rec.plotIndex)
+            end)
+            if okLM then
+                Speech.announce("action_ok", { rawLabelKey = rec.rawLabelKey, actionType = rec.actionType })
+                _log("landmark " .. tostring(rec.plotIndex))
+                return true
+            end
+            _log("ERROR landmark " .. tostring(errLM))
+        end
+    end
     local ok, err = pcall(function() Game.HandleAction(rec.index) end)
     if not ok then
         _log("ERROR execute " .. tostring(rec.type) .. ": " .. tostring(err))
-        Speech.speakInterrupt(rec.label .. ". Failed.")
+        Speech.announce("action_fail", { rawLabelKey = rec.rawLabelKey, actionType = rec.actionType })
     else
-        Speech.speakInterrupt(rec.label .. ".")
+        Speech.announce("action_ok", { rawLabelKey = rec.rawLabelKey, actionType = rec.actionType })
         _log("execute " .. tostring(rec.type))
     end
     return true
 end
 
-local function _recordsByGroup(records, groupName)
-    local out = {}
-    for _, rec in ipairs(records) do
-        if rec.group == groupName then out[#out + 1] = rec end
-    end
-    return out
-end
-
 function UnitActions.openActionMenu()
     local records = UnitActions.buildActionRecords()
     if #records == 0 then
-        Speech.speakInterrupt("No actions available.")
+        Speech.announce("no_actions")
         return true
     end
     local items = {}
-    for _, groupName in ipairs(ACTION_GROUP_ORDER) do
-        local groupRecords = _recordsByGroup(records, groupName)
-        for _, rec in ipairs(groupRecords) do
-            items[#items + 1] = Menu.item(rec.label, function()
-                return _executeRecord(rec)
-            end, {
-                id = rec.id,
-                disabled = not rec.canDo,
-                disabledReason = "Not available.",
-                meta = rec,
-            })
-        end
+    for _, rec in ipairs(records) do
+        items[#items + 1] = Menu.item(Speech.render("action_label", rec), function()
+            return _executeRecord(rec)
+        end, {
+            id = rec.id,
+            disabled = not rec.canDo,
+            disabledReason = "Not available.",
+            meta = rec,
+        })
     end
     Menu.open({
         id = "unit-actions",
         items = items,
         label = "Actions",
         speakDescription = false,
-        helpText = ""
-            .. "Flat action list opened with Tab. "
-            .. "Up and Down browse. Enter activates. Escape steps back.",
+        helpTextKey = "unit_actions_menu_help",
     })
     _log("menu flat records=" .. tostring(#records))
     return true
 end
 
 local function _findActionByTypes(types)
+    local records = UnitActions.buildActionRecords()
     for _, typ in ipairs(types) do
-        for iAction = 0, #GameInfoActions, 1 do
-            local action = GameInfoActions[iAction]
-            if action and action.Type == typ then
-                local rec = _actionRecord(iAction, action)
-                if rec then return rec end
-            end
+        for _, rec in ipairs(records) do
+            if rec.type == typ then return rec end
         end
     end
     return nil
@@ -280,12 +210,12 @@ end
 function UnitActions.executeFirstActionOfTypes(types)
     local unit = _selectedUnit()
     if not unit then
-        Speech.speakInterrupt("No unit selected.")
+        Speech.announce("no_unit")
         return true
     end
     local rec = _findActionByTypes(types)
     if not rec then
-        Speech.speakInterrupt("No matching action.")
+        Speech.announce("no_matching_action")
         _log("refused no-matching-action")
         return true
     end
@@ -295,7 +225,7 @@ end
 function UnitActions.renameSelectedUnit()
     local unit = _selectedUnit()
     if not unit then
-        Speech.speakInterrupt("No unit selected.")
+        Speech.announce("no_unit")
         return true
     end
     local ok, err = pcall(function()
@@ -310,10 +240,10 @@ function UnitActions.renameSelectedUnit()
     end)
     if not ok then
         _log("ERROR rename popup: " .. tostring(err))
-        Speech.speakInterrupt("Rename unavailable.")
+        Speech.announce("rename_unavailable")
         return true
     end
-    Speech.speakInterrupt("Rename unit.")
+    Speech.announce("rename_unit")
     _log("rename")
     return true
 end
@@ -321,35 +251,14 @@ end
 function UnitActions.speakSelectedUnitInfo()
     local unit = _selectedUnit()
     if not unit then return false end
-    local parts = { _unitName(unit) }
-    local hm = unit.GetMaxHitPoints and unit:GetMaxHitPoints() or 0
-    local dmg = unit.GetDamage and unit:GetDamage() or 0
-    local hp = hm - dmg
-    if hm > 0 then parts[#parts + 1] = tostring(hp) .. " of " .. tostring(hm) .. " HP" end
-    local ml = unit.MovesLeft and unit:MovesLeft()
-    local mm = unit.MaxMoves and unit:MaxMoves()
-    if ml and mm then parts[#parts + 1] = tostring(ml) .. " of " .. tostring(mm) .. " moves" end
-    if unit.IsAutomated and unit:IsAutomated() then parts[#parts + 1] = "automated" end
-    if unit.IsEmbarked and unit:IsEmbarked() then parts[#parts + 1] = "embarked" end
-    if unit.IsFortified and unit:IsFortified() then parts[#parts + 1] = "fortified" end
-    if unit.IsHasPromotion and GameInfo and GameInfo.UnitPromotions then
-        local promos = {}
-        for i = 0, #GameInfo.UnitPromotions, 1 do
-            local promo = GameInfo.UnitPromotions[i]
-            if promo and promo.Description and unit:IsHasPromotion(i) then
-                promos[#promos + 1] = Locale.Lookup(promo.Description)
-            end
-        end
-        if #promos > 0 then parts[#parts + 1] = "Promotions: " .. table.concat(promos, ", ") end
-    end
-    Speech.speakInterrupt(table.concat(parts, ". ") .. ".")
+    Speech.announce("unit_dossier", CivBEAccess_Unit.snapshot(unit, { includePlot = true }))
     return true
 end
 
 function UnitActions.recenterSelectedUnit()
     local unit = _selectedUnit()
     if not unit then
-        Speech.speakInterrupt("No unit selected.")
+        Speech.announce("no_unit")
         return true
     end
     local plot = nil
@@ -358,12 +267,16 @@ function UnitActions.recenterSelectedUnit()
         pcall(function() plot = Map.GetPlot(unit:GetX(), unit:GetY()) end)
     end
     if not plot then
-        Speech.speakInterrupt("Unit location unavailable.")
+        Speech.announce("unit_location_unavailable")
         return true
     end
     MapCursor.setPlot(plot)
     pcall(function() UI.LookAt(plot, 0) end)
-    Speech.speakInterrupt(_unitName(unit) .. ". " .. _plotDescription(plot))
+    local snap = CivBEAccess_Unit.snapshot(unit)
+    if snap and CivBEMap_Scanner and CivBEMap_Scanner.plotIndex then
+        snap.plot = CivBEMap_Scanner.plotIndex(plot)
+        Speech.announce("unit_recenter", snap)
+    end
     _log("recenter")
     return true
 end
@@ -383,20 +296,20 @@ end
 
 function UnitActions.openCityMenu(city)
     if not city then return false end
-    local cname = city.GetNameKey and Locale.Lookup(city:GetNameKey()) or "City"
+    local nameKey = city.GetNameKey and city:GetNameKey() or nil
     local cid = nil
     pcall(function() cid = city:GetID() end)
     if cid == nil then
-        Speech.speakInterrupt("City unavailable.")
+        Speech.announce("city_unavailable")
         return true
     end
     Menu.open({
         id = "city-actions",
-        label = cname,
+        label = Speech.render("city_menu_title", { nameKey = nameKey }),
         speakDescription = false,
-        helpText = "City menu on Enter. F1 repeats this help.",
+        helpTextKey = "city_menu_help",
         items = {
-            Menu.item("Choose production", function()
+            Menu.item(Speech.render("city_menu_action", { actionId = "production" }), function()
                 local ok, err = pcall(function()
                     Events.SerialEventGameMessagePopup({
                         Type = ButtonPopupTypes.BUTTONPOPUP_CHOOSEPRODUCTION,
@@ -409,10 +322,10 @@ function UnitActions.openCityMenu(city)
                 end)
                 if not ok then _log("production popup " .. tostring(err)) end
                 Menu.dismissWithoutSpeech()
-                Speech.speakInterrupt(ok and "Production." or "Production unavailable.")
+                Speech.announce("city_production", { ok = ok })
                 return true
             end),
-            Menu.item("City screen", function()
+            Menu.item(Speech.render("city_menu_action", { actionId = "screen" }), function()
                 Menu.dismissWithoutSpeech()
                 local opened = false
                 if UI and UI.SelectCity then
@@ -421,10 +334,10 @@ function UnitActions.openCityMenu(city)
                 if not opened and UI and UI.SetHeadSelectedCity then
                     opened = pcall(function() UI.SetHeadSelectedCity(city) end) or opened
                 end
-                Speech.speakInterrupt(opened and "City screen." or "City screen unavailable.")
+                Speech.announce("city_screen", { opened = opened })
                 return true
             end),
-            Menu.item("City info", function()
+            Menu.item(Speech.render("city_menu_action", { actionId = "info" }), function()
                 local plot = nil
                 pcall(function() plot = city:Plot() end)
                 if plot and MapCursor and MapCursor.setPlot then
@@ -435,11 +348,11 @@ function UnitActions.openCityMenu(city)
                 end
                 return true
             end),
-            Menu.item("Citizen management", function()
-                Speech.speakInterrupt("Citizen management opens from the city screen.")
+            Menu.item(Speech.render("city_menu_action", { actionId = "citizens" }), function()
+                Speech.announce("city_citizen_hint")
                 return true
             end),
-            Menu.item("Exit", function()
+            Menu.item(Speech.render("city_menu_action", { actionId = "exit" }), function()
                 Menu.dismissWithoutSpeech()
                 return true
             end),
@@ -476,20 +389,29 @@ function UnitActions.activateCursorTile()
     end
     if #units == 1 then
         if _selectUnit(units[1]) then
-            Speech.speakInterrupt(_unitName(units[1]) .. " selected.")
+            Speech.announce("unit_selected", {
+                snap = CivBEAccess_Unit.snapshot(units[1]),
+                context = CivBEAccess_Unit.selectionContext(units[1], plot),
+            })
             return true
         end
         return MapCursor.activateTile()
     end
     local items = {}
-    for _, unit in ipairs(units) do
-        items[#items + 1] = Menu.item(_unitName(unit), function()
+    for idx, unit in ipairs(units) do
+        local entry = CivBEAccess_Unit.pickerEntry(unit, idx, #units)
+        local label = Speech.render("picker_label", entry)
+        items[#items + 1] = Menu.item(label, function()
             _selectUnit(unit)
-            Speech.speakInterrupt(_unitName(unit) .. " selected.")
+            Speech.announce("unit_selected", {
+                snap = CivBEAccess_Unit.snapshot(unit),
+                context = CivBEAccess_Unit.selectionContext(unit, plot),
+            })
             Menu.close()
             return true
         end)
     end
+    Speech.announce("unit_picker_open", { count = #units })
     Menu.open({
         id = "unit-picker",
         label = "Unit picker",
@@ -501,32 +423,32 @@ end
 function UnitActions.directMove(dir)
     local unit = _selectedUnit()
     if not unit then
-        Speech.speakInterrupt("No unit selected.")
+        Speech.announce("no_unit")
         return true
     end
     if DomainTypes and unit.GetDomainType and unit:GetDomainType() == DomainTypes.DOMAIN_AIR then
-        Speech.speakInterrupt("Air units use targeting actions.")
+        Speech.announce("air_units_targeting")
         return true
     end
     if unit.MovesLeft and unit:MovesLeft() <= 0 then
-        Speech.speakInterrupt("Out of movement.")
+        Speech.announce("out_of_movement")
         return true
     end
     local x = unit.GetX and unit:GetX()
     local y = unit.GetY and unit:GetY()
     if x == nil or y == nil then
-        Speech.speakInterrupt("Unit location unavailable.")
+        Speech.announce("unit_location_unavailable")
         return true
     end
     local target = Map.PlotDirection(x, y, dir)
     if not target then
-        Speech.speakInterrupt("Edge of map.")
+        Speech.announce("edge_of_map")
         return true
     end
     local can, reason = _canMoveInto(unit, target)
     if not can then
         _clearPendingMove()
-        Speech.speakInterrupt(reason or "Cannot move there.")
+        Speech.announce("move_blocked", { reasonCode = reason })
         _log("move refused " .. tostring(reason))
         return true
     end
@@ -535,7 +457,8 @@ function UnitActions.directMove(dir)
     local activeID = Game.GetActivePlayer()
     if _hasEnemyUnit(target, activeID) and not _samePending(owner, id, tx, ty, dir) then
         _pendingMove = { owner = owner, id = id, x = tx, y = ty, dir = dir }
-        Speech.speakInterrupt("Enemy tile. " .. _plotDescription(target) .. ". Press the same direction again to attack.")
+        local plotSnap = CivBEMap_Scanner and CivBEMap_Scanner.plotIndex and CivBEMap_Scanner.plotIndex(target)
+        Speech.announce("move_enemy_confirm", { plot = plotSnap })
         _log("move confirm " .. tostring(tx) .. "," .. tostring(ty))
         return true
     end
@@ -548,12 +471,12 @@ function UnitActions.directMove(dir)
     end)
     if not ok then
         _log("ERROR direct move: " .. tostring(err))
-        Speech.speakInterrupt("Move failed.")
+        Speech.announce("move_failed")
         return true
     end
     local moves = unit.MovesLeft and unit:MovesLeft() or nil
-    local suffix = moves and (" " .. tostring(moves) .. " moves remaining.") or ""
-    Speech.speakInterrupt(_plotDescription(target) .. "." .. suffix)
+    local plotSnap = CivBEMap_Scanner and CivBEMap_Scanner.plotIndex and CivBEMap_Scanner.plotIndex(target)
+    Speech.announce("move_ok", { plot = plotSnap, movesRemaining = moves })
     _log("move " .. tostring(tx) .. "," .. tostring(ty))
     return true
 end
@@ -630,12 +553,17 @@ function UnitActions.cycleUnits(delta, allOwned)
                         MapCursor.setPlot(plot)
                     end
                 end)
-                Speech.speakInterrupt(_unitName(list[idx]) .. " selected.")
+                local plot = list[idx] and list[idx].GetPlot and list[idx]:GetPlot()
+                local snap = CivBEAccess_Unit.snapshot(list[idx])
+                Speech.announce("unit_selected", {
+                    snap = CivBEAccess_Unit.snapshot(list[idx]),
+                    context = CivBEAccess_Unit.selectionContext(list[idx], plot),
+                })
                 _log("cycle owned")
                 return true
             end
         end
-        Speech.speakInterrupt("No owned units found.")
+        Speech.announce("no_owned_units")
         return true
     end
     local names = nil
@@ -667,11 +595,19 @@ function UnitActions.cycleUnits(delta, allOwned)
                 MapCursor.setPlot(plot)
             end
         end)
-        Speech.speakInterrupt(delta >= 0 and "Next unit." or "Previous unit.")
+        local u = _selectedUnit()
+        local plot = u and u.GetPlot and u:GetPlot()
+        if u then
+            local snap = CivBEAccess_Unit.snapshot(u)
+            Speech.announce("unit_selected", {
+                snap = CivBEAccess_Unit.snapshot(u),
+                context = CivBEAccess_Unit.selectionContext(u, plot),
+            })
+        end
         _log("cycle orders")
         return true
     end
-    Speech.speakInterrupt("Unit cycling unavailable.")
+    Speech.announce("unit_cycling_unavailable")
     return true
 end
 

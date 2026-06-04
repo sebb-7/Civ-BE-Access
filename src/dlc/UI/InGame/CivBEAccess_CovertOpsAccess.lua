@@ -45,6 +45,24 @@ pcall(function()
     LuaEvents.CivBEAccess_GameReady.Add(function() _gameReady = true end)
 end)
 
+-- ── _gameReady fallback (2026-06-03) ─────────────────────────────────────
+-- CivBEAccess_GameReady fires from InGame.lua's ShowHideHandler via our boot
+-- include. When InGame.lua / WorldView.lua fail to load (e.g. under the
+-- QuickStart bypass path, engine InterfaceModeTypes nil at file-load time),
+-- the event never fires and every gated popup stays dead. _isGameReady() flips
+-- the flag once Game.GetGameTurn() returns a non-negative number — proof that
+-- the game is actually running in InGame.
+local function _isGameReady()
+    if _gameReady then return true end
+    local ok, turn = pcall(function()
+        return Game and Game.GetGameTurn and Game.GetGameTurn()
+    end)
+    if ok and type(turn) == "number" and turn >= 0 then
+        _gameReady = true
+        return true
+    end
+    return false
+end
 local function _alwaysNav(_) return true end
 
 -- ── Modes ─────────────────────────────────────────────────────────────────────
@@ -171,7 +189,7 @@ end
 
 local function _speakCity(city, idx, total)
     if not city then
-        Speech.speakInterrupt("No cities available.")
+        Speech.announce("overlay_event", { overlayId = "covert_ops_access", eventId = "no_cities_available" })
         return
     end
     local ok, msg = pcall(function()
@@ -190,12 +208,12 @@ local function _speakCity(city, idx, total)
         end
         return table.concat(parts, ". ") .. string.format(". City %d of %d.", idx, total)
     end)
-    Speech.speakInterrupt((ok and msg) or "City info unavailable.")
+    Speech.announce("overlay_event", { overlayId = "covert_ops_access", eventId = "dynamic", payload = { expr = (ok and msg) or "City info unavailable." } })
 end
 
 local function _speakProject(project, idx, total)
     if not project then
-        Speech.speakInterrupt("No projects available.")
+        Speech.announce("overlay_event", { overlayId = "covert_ops_access", eventId = "no_projects_available" })
         return
     end
     local ok, msg = pcall(function()
@@ -203,12 +221,12 @@ local function _speakProject(project, idx, total)
         local isUnlocked = project.Unlocked and "yes" or "no"
         return string.format("%s. Unlocked: %s. Project %d of %d.", name, isUnlocked, idx, total)
     end)
-    Speech.speakInterrupt((ok and msg) or "Project info unavailable.")
+    Speech.announce("overlay_event", { overlayId = "covert_ops_access", eventId = "dynamic", payload = { expr = (ok and msg) or "Project info unavailable." } })
 end
 
 local function _speakBlackMarketResource(resource, idx, total, isBuying, qty, maxQty)
     if not resource then
-        Speech.speakInterrupt("No resources available.")
+        Speech.announce("overlay_event", { overlayId = "covert_ops_access", eventId = "no_resources_available" })
         return
     end
     local ok, msg = pcall(function()
@@ -218,7 +236,7 @@ local function _speakBlackMarketResource(resource, idx, total, isBuying, qty, ma
         return string.format("%s. %s price: %d gold. Quantity: %d of %d. Item %d of %d.",
             name, mode, price, qty or 1, maxQty or 999, idx, total)
     end)
-    Speech.speakInterrupt((ok and msg) or "Resource info unavailable.")
+    Speech.announce("overlay_event", { overlayId = "covert_ops_access", eventId = "dynamic", payload = { expr = (ok and msg) or "Resource info unavailable." } })
 end
 
 -- ── Screen instance ───────────────────────────────────────────────────────────
@@ -260,12 +278,12 @@ local _screen = Screen.new({
             _selectedAgent = _agents[idx]
             _mode = MODE_CITIES
             _cityIdx = 1
-            Speech.speakInterrupt("City assignment. Arrow keys to navigate, Enter to confirm.")
+            Speech.announce("overlay_event", { overlayId = "covert_ops_access", eventId = "city_assignment_arrow_keys_to_navigate_enter_to_confirm" })
             local cities = _getCities()
             if #cities > 0 then
                 _speakCity(cities[_cityIdx], _cityIdx, #cities)
             else
-                Speech.speakInterrupt("No cities available.")
+                Speech.announce("overlay_event", { overlayId = "covert_ops_access", eventId = "no_cities_available" })
             end
         elseif _mode == MODE_CITIES then
             local cities = _getCities()
@@ -275,9 +293,9 @@ local _screen = Screen.new({
                 local ok, err = pcall(function() _selectedAgent:AssignToCity(city) end)
                 if not ok then
                     print("ACCESSIBILITY: ERROR CovertOps city assignment: " .. tostring(err))
-                    Speech.speakInterrupt("Assignment failed.")
+                    Speech.announce("overlay_event", { overlayId = "covert_ops_access", eventId = "assignment_failed" })
                 else
-                    Speech.speakInterrupt("Agent assigned.")
+                    Speech.announce("overlay_event", { overlayId = "covert_ops_access", eventId = "agent_assigned" })
                 end
             end
             _mode = MODE_AGENTS
@@ -287,7 +305,7 @@ local _screen = Screen.new({
             _agentIdx = math.max(1, math.min(_agentIdx, #_agents))
             self._focus = _agentIdx
             if #_agents > 0 then
-                Speech.speakInterrupt(_formatAgent(_agents[_agentIdx], _agentIdx, #_agents))
+                Speech.announce("overlay_event", { overlayId = "covert_ops_access", eventId = "dynamic", payload = { expr = _formatAgent(_agents[_agentIdx], _agentIdx, #_agents) } })
             end
         elseif _mode == MODE_PROJECTS then
             local projects = _getProjects()
@@ -298,9 +316,9 @@ local _screen = Screen.new({
                 local ok, err = pcall(function() p:StartNationalSecurityProject(project.ID) end)
                 if not ok then
                     print("ACCESSIBILITY: ERROR CovertOps project selection: " .. tostring(err))
-                    Speech.speakInterrupt("Project selection failed.")
+                    Speech.announce("overlay_event", { overlayId = "covert_ops_access", eventId = "project_selection_failed" })
                 else
-                    Speech.speakInterrupt("Project selected.")
+                    Speech.announce("overlay_event", { overlayId = "covert_ops_access", eventId = "project_selected" })
                 end
             end
             _mode = MODE_AGENTS
@@ -309,7 +327,7 @@ local _screen = Screen.new({
             _agentIdx = math.max(1, math.min(_agentIdx, #_agents))
             self._focus = _agentIdx
             if #_agents > 0 then
-                Speech.speakInterrupt(_formatAgent(_agents[_agentIdx], _agentIdx, #_agents))
+                Speech.announce("overlay_event", { overlayId = "covert_ops_access", eventId = "dynamic", payload = { expr = _formatAgent(_agents[_agentIdx], _agentIdx, #_agents) } })
             end
         end
     end,
@@ -321,7 +339,7 @@ local _screen = Screen.new({
                 local newIdx = Nav.next(_agents, _agentIdx, -1, _alwaysNav)
                 if newIdx then _agentIdx = newIdx end
                 self._focus = _agentIdx
-                Speech.speakInterrupt(_formatAgent(_agents[_agentIdx], _agentIdx, #_agents))
+                Speech.announce("overlay_event", { overlayId = "covert_ops_access", eventId = "dynamic", payload = { expr = _formatAgent(_agents[_agentIdx], _agentIdx, #_agents) } })
             end
         elseif _mode == MODE_CITIES then
             local cities = _getCities()
@@ -346,7 +364,7 @@ local _screen = Screen.new({
                 local newIdx = Nav.next(_agents, _agentIdx, 1, _alwaysNav)
                 if newIdx then _agentIdx = newIdx end
                 self._focus = _agentIdx
-                Speech.speakInterrupt(_formatAgent(_agents[_agentIdx], _agentIdx, #_agents))
+                Speech.announce("overlay_event", { overlayId = "covert_ops_access", eventId = "dynamic", payload = { expr = _formatAgent(_agents[_agentIdx], _agentIdx, #_agents) } })
             end
         elseif _mode == MODE_CITIES then
             local cities = _getCities()
@@ -374,7 +392,7 @@ local _screen = Screen.new({
                 _blackMarketIdx = math.max(1, math.min(_blackMarketIdx, #resources))
                 _speakBlackMarketResource(resources[_blackMarketIdx], _blackMarketIdx, #resources, _isBuying, 1, 999)
             else
-                Speech.speakInterrupt("Black market mode: buy. No resources available.")
+                Speech.announce("overlay_event", { overlayId = "covert_ops_access", eventId = "black_market_mode_buy_no_resources_available" })
             end
         else
             self:speakFocused()
@@ -389,7 +407,7 @@ local _screen = Screen.new({
                 _blackMarketIdx = math.max(1, math.min(_blackMarketIdx, #resources))
                 _speakBlackMarketResource(resources[_blackMarketIdx], _blackMarketIdx, #resources, _isBuying, 1, 999)
             else
-                Speech.speakInterrupt("Black market mode: sell. No resources available.")
+                Speech.announce("overlay_event", { overlayId = "covert_ops_access", eventId = "black_market_mode_sell_no_resources_available" })
             end
         else
             self:speakFocused()
@@ -418,7 +436,7 @@ function ShowHideHandler(isHide, isInit)
         end
     end
     if not isInit then HandlerStack.install() end
-    if isInit or not _gameReady then return end
+    if isInit or not _isGameReady() then return end
     if not isHide then _screen:open() else _screen:close() end
 end
 ContextPtr:SetShowHideHandler(ShowHideHandler)

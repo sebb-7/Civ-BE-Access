@@ -80,7 +80,7 @@ local function _speakSlots()
             parts[#parts + 1] = "Slot " .. i .. ": empty"
         end
     end
-    Speech.speakInterrupt(table.concat(parts, ". ") .. ".")
+    Speech.announce("overlay_event", { overlayId = "artifacts_access", eventId = "dynamic", payload = { expr = table.concat(parts, ". ") .. "." } })
 end
 
 -- ── Screen instance ───────────────────────────────────────────────────────────
@@ -127,9 +127,9 @@ local _screen = Screen.new({
             end)
             if not ok then
                 print("ACCESSIBILITY: ERROR Artifacts combine: " .. tostring(err))
-                Speech.speakInterrupt("Combine failed.")
+                Speech.announce("overlay_event", { overlayId = "artifacts_access", eventId = "combine_failed" })
             else
-                Speech.speakInterrupt("Combining artifacts.")
+                Speech.announce("overlay_event", { overlayId = "artifacts_access", eventId = "combining_artifacts" })
             end
         else
             _speakSlots()
@@ -147,14 +147,14 @@ local _screen = Screen.new({
         if slotNum then
             if ctrl then
                 _slots[slotNum] = nil
-                Speech.speakInterrupt("Slot " .. slotNum .. " cleared.")
+                Speech.announce("overlay_event", { overlayId = "artifacts_access", eventId = "slot_slotnum_cleared" })
             else
                 if #_artifacts == 0 then
-                    Speech.speakInterrupt("No artifacts to place.")
+                    Speech.announce("overlay_event", { overlayId = "artifacts_access", eventId = "no_artifacts_to_place" })
                 else
                     local a = _artifacts[self:focus()]
                     _slots[slotNum] = a.idx
-                    Speech.speakInterrupt(a.name .. " placed in slot " .. slotNum .. ".")
+                    Speech.announce("overlay_event", { overlayId = "artifacts_access", eventId = "dynamic", payload = { expr = a.name .. " placed in slot " .. slotNum .. "." } })
                 end
             end
             return true

@@ -19,19 +19,15 @@ local SCREEN_ID = "SelectPlanet"
 ACCBE_PlanetLastKeyHandled = ACCBE_PlanetLastKeyHandled or false
 
 local function _sq(text)
-    Speech.speakQueued(text, SCREEN_ID)
+    Speech.announce("overlay_event", { overlayId = "select_planet_access", eventId = "speech_line", payload = { text = text } }, { queued = true, screenId = SCREEN_ID })
 end
 
 local function _si(text)
-    Speech.speakInterrupt(text, SCREEN_ID)
+    Speech.announce("overlay_event", { overlayId = "select_planet_access", eventId = "speech_line", payload = { text = text } }, { screenId = SCREEN_ID })
 end
 
 local function _snav(text)
-    if Speech.speakNavigation then
-        Speech.speakNavigation(text, SCREEN_ID)
-    else
-        Speech.speakQueued(text, SCREEN_ID)
-    end
+    Speech.announce("overlay_event", { overlayId = "select_planet_access", eventId = "speech_line", payload = { text = text } }, { navigation = true, screenId = SCREEN_ID })
 end
 
 local g_focus = 1
@@ -258,6 +254,13 @@ local function _confirmSelection()
             _planetHandler.releaseUnhandled = true
         end
         ACCBE_PlanetReleaseEnter = true
+        pcall(function()
+            if LuaEvents and LuaEvents.AccPlanetConfirmed then
+                local serial = (ACCBE_PlanetConfirmSerial or 0) + 1
+                ACCBE_PlanetConfirmSerial = serial
+                LuaEvents.AccPlanetConfirmed(serial)
+            end
+        end)
         TRACE("SelectPlanet", "CONFIRM", "ok")
         _sq("Planet confirmed. Press Enter to start the game.")
     end, 4)
@@ -411,24 +414,20 @@ local function _releasePlanetAfterGameStart(serial)
     end
     _gameStartSwallow = false
     _accepting = true
+    _panelOpen = false
+    _introSeq = _introSeq + 1
+    Speech.clearActiveScreen(SCREEN_ID)
+    if ContextPtr and ContextPtr.ClearUpdate then
+        pcall(function() ContextPtr:ClearUpdate() end)
+    end
     if _planetHandler then
         _planetHandler.capturesAllInput = false
         _planetHandler.releaseUnhandled = true
+        _planetHandler = nil
     end
-    Speech.clearActiveScreen(SCREEN_ID)
-    HandlerStack.blockNextFrame()
-    _deferFrames(function()
-        local owner = HandlerStack.active_name and HandlerStack.active_name() or nil
-        if owner == SCREEN_ID then
-            HandlerStack.pop(SCREEN_ID)
-            TRACE("SelectPlanet", "POP", "after_game_start serial=%s", tostring(serial))
-        else
-            TRACE("SelectPlanet", "POP_SKIP", "owner=%s serial=%s", tostring(owner), tostring(serial))
-        end
-        _panelOpen = false
-        _introSeq = _introSeq + 1
-        TRACE("SelectPlanet", "TEARDOWN", "after_game_start ok serial=%s", tostring(serial))
-    end, 4)
+    -- Never pop/uninstall/SetInputHandler here — triple sibling VMs doing that right before
+    -- PreGame OnStart() correlated with native PreGameScreen ScrollPanel teardown AVs.
+    TRACE("SelectPlanet", "TEARDOWN", "flags_only serial=%s", tostring(serial))
 end
 
 local function _registerPlanetLuaEvents()
@@ -478,10 +477,27 @@ local function _registerPlanetLuaEvents()
         LuaEvents.AccPlanetTeardownAfterStart.Add(function(serial)
             _releasePlanetAfterGameStart(serial)
         end)
+        LuaEvents.AccPlanetResetConfirm.Add(function()
+            _planetConfirmed = false
+            _planetLeafSelected = false
+            _lastSelectedFocus = nil
+            _accepting = false
+            ACCBE_PlanetConfirmed = false
+            ACCBE_PlanetLastKeyHandled = false
+            ACCBE_PlanetReleaseEnter = false
+            if _planetHandler then
+                _planetHandler.releaseUnhandled = false
+            end
+            if CivBEAccess_PlanetKeyBridge and CivBEAccess_PlanetKeyBridge.setPlanetConfirmed then
+                pcall(CivBEAccess_PlanetKeyBridge.setPlanetConfirmed, false)
+            end
+            TRACE("SelectPlanet", "RESET_CONFIRM", "cross_vm")
+        end)
     end)
 end
 _registerPlanetLuaEvents()
 
+local _origInput    = InputHandler   -- base handler, restored on hide so our dispatch isn't left dangling
 local _origShowHide = ShowHideHandler
 function ShowHideHandler(bIsHide)
     if _origShowHide then
@@ -494,7 +510,14 @@ function ShowHideHandler(bIsHide)
         _introSeq = _introSeq + 1
         _panelOpen = false
         Speech.clearActiveScreen(SCREEN_ID)
-        HandlerStack.pop(SCREEN_ID)
+        if ContextPtr and ContextPtr.ClearUpdate then
+            pcall(function() ContextPtr:ClearUpdate() end)
+        end
+        if _planetHandler then
+            _planetHandler.capturesAllInput = false
+            _planetHandler = nil
+        end
+        HandlerStack.removeByName(SCREEN_ID)
         _accepting = false
         _suppressSpeak = false
         _lastSelectedFocus = nil
@@ -537,10 +560,17 @@ function ShowHideHandler(bIsHide)
         _gameStartSwallow = false
         ACCBE_PlanetSelected = false
         Speech.setActiveScreen(SCREEN_ID)
-        HandlerStack.install()
-        if HandlerStack.active_name() ~= SCREEN_ID then
-            HandlerStack.push(_planetHandler)
-        end
+        -- Defer SetInputHandler a few frames so the FrontEnd setup tree is fully
+        -- built before we register. A synchronous install here corrupts the
+        -- process-wide UIManager input-preprocessor list (-> AddInputPreProcessor
+        -- crash when the engine builds the InGame UI). Matches SinglePlayer/MainMenu.
+        _deferFrames(function()
+            if not _panelOpen then return end
+            HandlerStack.install("FrontEnd.SelectPlanet")
+            if HandlerStack.active_name() ~= SCREEN_ID then
+                HandlerStack.push(_planetHandler)
+            end
+        end, 3)
         _rebuildItems()
         _suppressSpeak = true
         if SetupFlowDiag and SetupFlowDiag.isEnabled and SetupFlowDiag.isEnabled() then

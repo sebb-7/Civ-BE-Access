@@ -123,7 +123,7 @@ DiplomacyCornerAccess.composeAnnouncementForSponsor = _composeAnnouncementForSpo
 -- Called when player navigates or requests sponsor information.
 function DiplomacyCornerAccess_AnnounceSponsor(sponsorPlayerID)
     local announcement = _composeAnnouncementForSponsor(sponsorPlayerID)
-    Speech.speakInterrupt(announcement)
+    Speech.announce("overlay_event", { overlayId = "diplomacy_corner_access", eventId = "dynamic", payload = { expr = announcement } })
     TRACE("DiploCorner", "SPONSOR", "player=%d msg=%s", sponsorPlayerID, announcement)
 end
 

@@ -172,6 +172,27 @@ static void civbe_delete_access_debug_rel(const char *rel_path) {
     DeleteFileA(full); /* truncate via delete; Lua DLC may recreate */
 }
 
+/* PlanetKeyBridge flat files survive process exit; stale confirm/queue breaks
+ * the second Setup Game launch (PreGame reads confirmed=true from disk). */
+static void civbe_clear_planet_bridge_files(void) {
+    char full[576], tb[MAX_PATH + 64];
+    DWORD tl;
+
+    civbe_delete_access_debug_rel("planet_setup_confirmed.flag");
+    civbe_delete_access_debug_rel("planet_setup_vk.queue");
+
+    tb[0] = '\0';
+    tl = GetTempPathA((DWORD)(sizeof tb - 80), tb);
+    if (tl > 0 && tl < sizeof tb - 80) {
+        lstrcpyA(full, tb);
+        lstrcatA(full, "planet_setup_confirmed.flag");
+        DeleteFileA(full);
+        lstrcpyA(full, tb);
+        lstrcatA(full, "planet_setup_vk.queue");
+        DeleteFileA(full);
+    }
+}
+
 static void civbe_delete_under_logs_rel(const char *rel_path) {
     char dirbuf[520], full[576];
     if (!rel_path || !rel_path[0]) return;
@@ -265,6 +286,7 @@ static void log_open(void) {
      */
     civbe_delete_access_debug_rel("telemetry_ndjson.ndjson");
     civbe_delete_under_logs_rel("civbeaccess_telemetry.ndjson");
+    civbe_clear_planet_bridge_files();
     {
         char tb[MAX_PATH + 64];
         DWORD tl;

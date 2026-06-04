@@ -84,37 +84,55 @@ end
 -- ── Public API ────────────────────────────────────────────────────────────────
 
 --- Register the single dispatch hook with the current ContextPtr.
---- Call once at boot (idempotent — each call replaces the prior registration).
+--- Call once per Lua context. Some FrontEnd popups are created as sibling Lua
+--- VMs; pass a stable installScope for those screens so the LuaEvents mutex can
+--- dedupe the siblings without relying on tostring(ContextPtr), which is the
+--- per-VM Lua proxy address rather than a shared C++ pointer.
 -- ── Cross-VM single-installer guard ─────────────────────────────────────────
--- Problem: CivBE pre-creates multiple sibling Lua VMs per popup that all share
--- one C++ ContextPtr. Each VM calling SetInputHandler corrupts the UIManager
--- input-preprocessor linked list → EXCEPTION_ACCESS_VIOLATION.
---
--- Solution: LuaEvents request-response mutex, scoped to the ContextPtr.
--- LuaEvents fire synchronously across all Lua VMs (proven in production).
--- tostring(ContextPtr) is unique per C++ object — sibling VMs sharing a C++
--- ContextPtr produce the SAME string; independent popups produce different ones.
+-- Problem: CivBE pre-creates multiple sibling Lua VMs for some FrontEnd popups.
+-- Each sibling reaching SetInputHandler can corrupt the UIManager input-
+-- preprocessor list.
 --
 -- Protocol:
---   install() fires CivBEAccess_InputQuery(ctx_id) before touching SetInputHandler.
---   Any already-installed VM with the same ctx_id responds by firing
---   CivBEAccess_InputClaim(ctx_id) synchronously, setting _sibling_claimed=true.
---   If _sibling_claimed, we skip SetInputHandler and mark ourselves as done.
---   If we DO install, we broadcast CivBEAccess_InputClaim so all registered
---   siblings (loaded before us) also mark themselves as done.
---
--- This replaces the TryClaimInstall proxy guard which is always n/a because
--- CivBEAccess injection never reached the sibling VMs.
+--   install(scope) fires CivBEAccess_InputQuery(scope) before SetInputHandler.
+--   Any already-installed VM with the same scope responds with
+--   CivBEAccess_InputClaim(scope), causing this VM to skip SetInputHandler.
+--   When no explicit scope is supplied, the current ContextPtr string remains
+--   the fallback so independent contexts are not accidentally merged.
 
 local _installed      = false
 local _sibling_claimed = false
-local _ctx_id = (ContextPtr ~= nil) and tostring(ContextPtr) or ("noCtx_" .. math.random(1,999999))
+local _did_set        = false   -- true only when THIS VM actually called ContextPtr:SetInputHandler(_dispatch)
+local _fallback_ctx_id = (ContextPtr ~= nil) and tostring(ContextPtr) or ("noCtx_" .. math.random(1,999999))
+local _install_scope = nil
+
+local function _scopeFor(scope)
+    if type(scope) == "string" and scope ~= "" then return scope end
+    return _fallback_ctx_id
+end
 
 -- ── Register listener: hear when any sibling (same ctx) claims install ───────
 pcall(function()
     if LuaEvents and LuaEvents.CivBEAccess_InputClaim then
-        LuaEvents.CivBEAccess_InputClaim.Add(function(ctx)
-            if ctx == _ctx_id then _sibling_claimed = true end
+        LuaEvents.CivBEAccess_InputClaim.Add(function(scope)
+            if _install_scope ~= nil and scope == _install_scope then
+                _sibling_claimed = true
+            end
+        end)
+    end
+end)
+
+-- ── Register listener: a sibling released its install — re-open the scope ────
+-- When the owning VM uninstalls (e.g. a setup screen hides on the way into the
+-- game), siblings sharing the scope must forget that someone owns it, so the
+-- next show can cleanly re-establish ownership instead of all skipping.
+pcall(function()
+    if LuaEvents and LuaEvents.CivBEAccess_InputRelease then
+        LuaEvents.CivBEAccess_InputRelease.Add(function(scope)
+            if _install_scope ~= nil and scope == _install_scope and not _did_set then
+                _installed = false
+                _sibling_claimed = false
+            end
         end)
     end
 end)
@@ -122,22 +140,28 @@ end)
 -- ── Register responder: reply to queries from sibling VMs ────────────────────
 pcall(function()
     if LuaEvents and LuaEvents.CivBEAccess_InputQuery then
-        LuaEvents.CivBEAccess_InputQuery.Add(function(ctx)
-            if ctx == _ctx_id and _installed then
+        LuaEvents.CivBEAccess_InputQuery.Add(function(scope)
+            if _install_scope ~= nil and scope == _install_scope and _installed then
                 -- A sibling is asking; we're installed — tell them to skip.
-                pcall(function() LuaEvents.CivBEAccess_InputClaim(ctx) end)
+                pcall(function() LuaEvents.CivBEAccess_InputClaim(scope) end)
             end
         end)
     end
 end)
 
-function HandlerStack.install()
+function HandlerStack.install(installScope)
     if _installed then return end
+    _install_scope = _scopeFor(installScope)
+    _sibling_claimed = false
     local _cbe = type(CivBEAccess) == "table"
     TRACE("HandlerStack", "INSTALL_PROBE",
-          "CivBEAccess=%s TryClaim=%s GetTick=%s Screen_Push=%s Screen_Peek=%s tolk=%s globals=%s",
+          "scope=%s ctx=%s CivBEAccess=%s TryClaim=%s PVQ=%s PVQTryClaim=%s GetTick=%s Screen_Push=%s Screen_Peek=%s tolk=%s globals=%s",
+          tostring(_install_scope),
+          tostring(_fallback_ctx_id),
           type(CivBEAccess),
           _cbe and type(CivBEAccess.TryClaimInstall) or "n/a",
+          type(ACCBEPlanetVkQueue),
+          type(ACCBEPlanetVkQueue) == "table" and type(ACCBEPlanetVkQueue.TryClaimInstall) or "n/a",
           _cbe and type(CivBEAccess.GetTickCount) or "n/a",
           _cbe and type(CivBEAccess.Screen_Push) or "n/a",
           _cbe and type(CivBEAccess.Screen_Peek) or "n/a",
@@ -148,13 +172,13 @@ function HandlerStack.install()
     -- Fires synchronously; any installed sibling responds before we proceed.
     pcall(function()
         if LuaEvents and LuaEvents.CivBEAccess_InputQuery then
-            LuaEvents.CivBEAccess_InputQuery(_ctx_id)
+            LuaEvents.CivBEAccess_InputQuery(_install_scope)
         end
     end)
 
     if _sibling_claimed then
         _installed = true   -- sibling owns handler for this ContextPtr; we skip
-        TRACE("HandlerStack", "INSTALL", "skip (sibling owns ctx %s via LuaEvent)", _ctx_id)
+        TRACE("HandlerStack", "INSTALL", "skip (sibling owns scope %s via LuaEvent)", _install_scope)
         return
     end
 
@@ -176,15 +200,54 @@ function HandlerStack.install()
 
     ContextPtr:SetInputHandler(_dispatch)
     _installed = true
-    TRACE("HandlerStack", "INSTALL", "ok ctx=%s", _ctx_id)
+    _did_set   = true
+    TRACE("HandlerStack", "INSTALL", "ok scope=%s ctx=%s", _install_scope, _fallback_ctx_id)
 
     -- Broadcast: sibling VMs that were already listening (loaded before us)
     -- now mark themselves as done so they won't call SetInputHandler either.
     pcall(function()
         if LuaEvents and LuaEvents.CivBEAccess_InputClaim then
-            LuaEvents.CivBEAccess_InputClaim(_ctx_id)
+            LuaEvents.CivBEAccess_InputClaim(_install_scope)
         end
     end)
+end
+
+--- Restore the context's original input handler and clear install state.
+--- MUST be called from a context's hide/teardown path (bIsHide) for any FrontEnd
+--- setup screen that called install(). Rationale: install() registers our
+--- _dispatch closure via ContextPtr:SetInputHandler. If the screen's Lua VM is
+--- destroyed (as it is when a new game starts) with _dispatch still registered,
+--- the UIManager input-preprocessor list is left referencing a closure in a
+--- freed VM. The engine then trips over that entry while building the InGame UI
+--- (AddInputPreProcessor → ButtonControl::GetText → reads freed memory →
+--- EXCEPTION_ACCESS_VIOLATION). Restoring the base handler now — while the
+--- control tree is still fully built (hide fires before destruction, the
+--- documented-safe timing for SetInputHandler) — removes our closure cleanly
+--- before teardown. `restoreFn` is the context's original InputHandler global
+--- (captured as `_origInput = InputHandler` in the access file).
+function HandlerStack.uninstall(restoreFn)
+    if _did_set then
+        if type(restoreFn) == "function" and ContextPtr and ContextPtr.SetInputHandler then
+            pcall(function() ContextPtr:SetInputHandler(restoreFn) end)
+            TRACE("HandlerStack", "UNINSTALL", "restored base handler scope=%s ctx=%s",
+                  tostring(_install_scope), tostring(_fallback_ctx_id))
+        else
+            TRACE("HandlerStack", "UNINSTALL", "no restoreFn scope=%s ctx=%s (dispatch left registered)",
+                  tostring(_install_scope), tostring(_fallback_ctx_id))
+        end
+    end
+    local had = _installed
+    _installed = false
+    _did_set   = false
+    _sibling_claimed = false
+    -- Tell sibling VMs the scope is free so a re-show can re-claim it.
+    if had then
+        pcall(function()
+            if LuaEvents and LuaEvents.CivBEAccess_InputRelease then
+                LuaEvents.CivBEAccess_InputRelease(_install_scope)
+            end
+        end)
+    end
 end
 
 --- Push a handler onto the stack.

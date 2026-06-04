@@ -53,7 +53,7 @@ local function _createShell(name, displayName, preamble, tabs, opts)
         if msg ~= "" then msg = msg .. ". " end
         msg = msg .. (tab.displayName or "Tab " .. tostring(shell.tabIndex))
 
-        Speech.speakInterrupt(msg)
+        Speech.announce("overlay_event", { overlayId = "tabbed_shell", eventId = "dynamic", payload = { expr = msg } })
     end
 
     local function _cycleTab(delta)

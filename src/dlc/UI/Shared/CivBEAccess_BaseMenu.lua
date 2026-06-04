@@ -29,14 +29,13 @@ local function _log(msg)
     else print("CivBEAccess dev: MENU " .. tostring(msg)) end
 end
 
-local function _speak(text, interrupt, force)
-    if not text or text == "" then return end
-    if not force and text == _lastSpeech then return end
-    _lastSpeech = text
-    SpeakAccessible(text, {
-        interrupt = interrupt ~= false,
-        forceSpeak = force == true,
-    })
+local function _speakKind(kind, data, interrupt, force)
+    if not Speech or not Speech.render or not Speech.announce then return end
+    local line = Speech.render(kind, data or {})
+    if not line or line == "" then return end
+    if not force and line == _lastSpeech then return end
+    _lastSpeech = line
+    Speech.announce(kind, data or {}, { interrupt = interrupt ~= false })
 end
 
 local function _playSound(kind)
@@ -111,7 +110,7 @@ local function _announceFocus(force)
     if not frame then return false end
     local its = _items(frame)
     if #its == 0 then
-        _speak("No items.", true, force)
+        _speakKind("menu_no_items", {}, true, force)
         return true
     end
     if frame.focus < 1 then frame.focus = 1 end
@@ -124,7 +123,7 @@ local function _announceFocus(force)
         end
     end
     _log("focus " .. tostring(_frameId(frame)) .. " " .. tostring(frame.focus))
-    _speak(Items.announce(item), true, force)
+    _speakKind("menu_item", Items.focusSpeechData(item), true, force)
     return true
 end
 
@@ -144,8 +143,12 @@ local function _push(menu, name)
     }
     _stack[#_stack + 1] = frame
     _log("push " .. tostring(id))
-    if menu.description and menu.description ~= "" and menu.speakDescription == true then
-        _speak(menu.description, true, true)
+    if menu.speakDescription == true then
+        if menu.descriptionKey then
+            _speakKind("menu_description", { descriptionKey = menu.descriptionKey }, true, true)
+        elseif menu.description and menu.description ~= "" then
+            _speakKind("menu_description", { description = menu.description }, true, true)
+        end
     end
     _announceFocus(true)
 end
@@ -199,7 +202,7 @@ function Menu.close(label)
     _stack = {}
     _lastSpeech = nil
     _log("close")
-    if label then _speak(label, true, true) end
+    if label then _speakKind("menu_closed", { label = label }, true, true) end
     return true
 end
 
@@ -210,7 +213,7 @@ function Menu.back()
     _stack[#_stack] = nil
     if #_stack == 0 then
         _log("close")
-        _speak("Menu closed.", true, true)
+        _speakKind("menu_closed", {}, true, true)
         return true
     end
     _log("back " .. tostring(_frameId(_currentFrame())))
@@ -233,13 +236,15 @@ end
 function Menu.reread()
     local frame = _currentFrame()
     if not frame then
-        _speak(_lastSpeech or "No menu.", true, true)
+        if _lastSpeech then _speakKind("menu_repeat", { line = _lastSpeech }, true, true)
+        else _speakKind("menu_no_items", {}, true, true) end
         return true
     end
     local menu = frame.menu
-    local helpText = menu and (menu.helpText or menu.help) or ""
-    if helpText ~= "" then
-        _speak(helpText, true, true)
+    if menu and menu.helpTextKey then
+        _speakKind(menu.helpTextKey, {}, true, true)
+    elseif menu and menu.helpText and menu.helpText ~= "" then
+        _speakKind("menu_help", { helpText = menu.helpText }, true, true)
     end
     return _announceFocus(true)
 end
@@ -249,7 +254,7 @@ local function _moveFocus(delta)
     if not frame then return false end
     local its = _items(frame)
     if #its == 0 then
-        _speak("No items.", true, true)
+        _speakKind("menu_no_items", {}, true, true)
         return true
     end
     local nextFocus = frame.focus + delta
@@ -286,13 +291,13 @@ local function _activate()
     if not frame then return false end
     local item = _currentItem(frame)
     if not item then
-        _speak("No item.", true, true)
+        _speakKind("menu_no_item", {}, true, true)
         return true
     end
     local disabled, reason = Items.isDisabled(item)
     if disabled then
         _playSound("invalid")
-        _speak((item.label or "Item") .. ". " .. (reason or "Unavailable."), true, true)
+        _speakKind("menu_item", Items.focusSpeechData(item), true, true)
         return true
     end
     if item.kind == "submenu" then
@@ -323,7 +328,7 @@ local function _activate()
         end
         return true
     end
-    _speak(item.label or "Item", true, true)
+    _speakKind("menu_item", Items.focusSpeechData(item), true, true)
     return true
 end
 
@@ -335,7 +340,7 @@ local function _adjustSlider(delta)
     local disabled, reason = Items.isDisabled(item)
     if disabled then
         _playSound("invalid")
-        _speak((item.label or "Slider") .. ". " .. (reason or "Unavailable."), true, true)
+        _speakKind("menu_item", Items.focusSpeechData(item), true, true)
         return true
     end
     if item.setValue then
@@ -358,7 +363,7 @@ local function _changeTab(delta)
     local tab = _getTab(frame)
     local label = (tab and tab.label) or "Tab"
     _log("tab " .. tostring(_frameId(frame)) .. " " .. tostring(frame.tabIndex))
-    _speak(label .. ".", true, true)
+    _speakKind("menu_tab", { label = label, labelKey = tab and tab.labelKey }, true, true)
     _announceFocus(true)
     return true
 end
@@ -367,29 +372,41 @@ function Menu.handleKey(wParam, mods)
     if #_stack == 0 then return false end
     mods = mods or {}
     local shift = mods.shift
+    -- All key checks route through KeyIs* predicates from CivBEAccess_Keys.lua.
+    -- Windows VK constants (Keys.VK_UP=38, VK_DOWN=40, VK_HOME=36, etc.) do NOT
+    -- match CivBE's empirical delivery codes (Up=84, Down=86, Home=78, …), which
+    -- is why every nav key here was silently dead before. Same bug class as the
+    -- ScannerHandler fix on 2026-06-03.
+    local nk = tonumber(wParam) or wParam
 
-    if wParam == Keys.VK_UP then return _moveFocus(-1) end
-    if wParam == Keys.VK_DOWN then return _moveFocus(1) end
-    if wParam == Keys.VK_HOME then return _setFocus(1) end
-    if wParam == Keys.VK_END then
+    -- Dual-test: accept both CivBE empirical codes (preferred, via KeyIs*) AND
+    -- legacy Windows VK codes (via Keys.VK_*). Some keyboards/builds deliver one
+    -- or the other; matching both keeps the menu working across them. Same
+    -- dual-test pattern CLAUDE.md mandates for Alt+letter unit shortcuts.
+    if KeyIsUp(nk)   or nk == Keys.VK_UP    then return _moveFocus(-1) end
+    if KeyIsDown(nk) or nk == Keys.VK_DOWN  then return _moveFocus(1)  end
+    if KeyIsHome(nk) or nk == Keys.VK_HOME  then return _setFocus(1)   end
+    if KeyIsEnd(nk)  or nk == Keys.VK_END   then
         local frame = _currentFrame()
         return _setFocus(#_items(frame))
     end
-    if KeyIsEnter(tonumber(wParam) or wParam) then return _activate() end
-    if KeyIsEsc(tonumber(wParam) or wParam) then return Menu.back() end
-    if wParam == Keys.VK_F1 then return Menu.reread() end
-    if wParam == Keys.VK_TAB then
+    if KeyIsEnter(nk) then return _activate() end
+    if KeyIsEsc(nk)   then return Menu.back() end
+    -- F1: empirical code 53, Windows VK_F1 = 112.
+    if nk == 53 or nk == Keys.VK_F1 then return Menu.reread() end
+    -- Tab: empirical code 101, Windows VK_TAB = 9.
+    if nk == 101 or nk == Keys.VK_TAB then
         return _changeTab(shift and -1 or 1) or true
     end
-    if wParam == Keys.VK_LEFT then
+    if KeyIsLeft(nk) or nk == Keys.VK_LEFT then
         if _adjustSlider(shift and -10 or -1) then return true end
         return Menu.back()
     end
-    if wParam == Keys.VK_RIGHT then
+    if KeyIsRight(nk) or nk == Keys.VK_RIGHT then
         if _adjustSlider(shift and 10 or 1) then return true end
         local item = _currentItem(_currentFrame())
         if item and item.kind == "submenu" then return _activate() end
-        _speak("No submenu.", true, true)
+        _speakKind("menu_no_submenu", {}, true, true)
         return true
     end
     return false

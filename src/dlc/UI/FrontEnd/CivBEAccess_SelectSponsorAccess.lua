@@ -41,10 +41,14 @@ local function _cancelIntro()
 end
 
 local function _releaseInput()
+    if ContextPtr and ContextPtr.ClearUpdate then
+        pcall(function() ContextPtr:ClearUpdate() end)
+    end
     if _pushed then
         Input.pop("SelectSponsor")
         _pushed = false
     end
+    Input.uninstall(_origInput)
 end
 
 local function _count()
@@ -90,13 +94,13 @@ end
 
 local function _speakFocus()
     if g_focus == 1 then
-        Speech.speakInterrupt("Random civilization.")
+        Speech.announce("overlay_event", { overlayId = "select_sponsor_access", eventId = "random_civilization" })
         return
     end
     local sponsors = _acc_sponsors()
     local entry    = sponsors[g_focus - 1]
     if not entry then
-        Speech.speakInterrupt("Unknown.")
+        Speech.announce("overlay_event", { overlayId = "select_sponsor_access", eventId = "unknown" })
         return
     end
     local sponsor = entry[2]
@@ -109,7 +113,7 @@ local function _speakFocus()
     if civName ~= "" then parts[#parts + 1] = civName end
     if traitTxt ~= "" then parts[#parts + 1] = traitTxt end
     if bonusTxt ~= "" then parts[#parts + 1] = bonusTxt end
-    Speech.speakInterrupt(table.concat(parts, ". "))
+    Speech.announce("overlay_event", { overlayId = "select_sponsor_access", eventId = "dynamic", payload = { expr = table.concat(parts, ". ") } })
 end
 
 local function _moveFocus(delta)
@@ -125,9 +129,11 @@ local function _speakIntroCoalesced()
     local function _speak()
         if seq ~= _introSeq or _suppressShowIntro then return end
         local n = _count() - 1
-        Speech.speakQueued(
-            "Choose Sponsor. " .. tostring(n)
-                .. " civilizations plus Random. Up and down to browse.")
+        Speech.announce("overlay_event", {
+            overlayId = "select_sponsor_access",
+            eventId = "speech_line",
+            payload = { text = "Choose sponsor. " .. tostring(n) .. " civilizations plus Random. Up and down to browse." },
+        }, { queued = true })
     end
     if ContextPtr and ContextPtr.SetUpdate and ContextPtr.ClearUpdate then
         ContextPtr:SetUpdate(function()
@@ -185,6 +191,7 @@ local function _onKey(key)
     end
 end
 
+local _origInput    = InputHandler   -- base handler, restored on hide so our dispatch isn't left dangling
 local _origShowHide = ShowHideHandler
 function ShowHideHandler(bIsHide)
     if _origShowHide then
@@ -196,9 +203,17 @@ function ShowHideHandler(bIsHide)
     if not bIsHide then
         if not _pushed then
             g_focus = 1
-            Input.install()
-            Input.push(_onKey, "SelectSponsor")
             _pushed = true
+            -- Defer SetInputHandler a few frames: installing it synchronously while
+            -- the FrontEnd setup screen is still constructing corrupts the
+            -- process-wide UIManager input-preprocessor list (-> AddInputPreProcessor
+            -- access-violation when the engine builds the InGame UI). Matches the
+            -- deferred-install pattern used by SinglePlayer/MainMenu.
+            _deferFrames(function()
+                if not _pushed then return end
+                Input.install("FrontEnd.SelectSponsor")
+                Input.push(_onKey, "SelectSponsor")
+            end, 3)
             if SetupFlowDiag and SetupFlowDiag.isEnabled and SetupFlowDiag.isEnabled() then
                 if CivBEAccess_SpeechDiag and CivBEAccess_SpeechDiag.install then
                     pcall(CivBEAccess_SpeechDiag.install)

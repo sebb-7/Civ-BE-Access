@@ -31,6 +31,24 @@ pcall(function()
     LuaEvents.CivBEAccess_GameReady.Add(function() _gameReady = true end)
 end)
 
+-- ── _gameReady fallback (2026-06-03) ─────────────────────────────────────
+-- CivBEAccess_GameReady fires from InGame.lua's ShowHideHandler via our boot
+-- include. When InGame.lua / WorldView.lua fail to load (e.g. under the
+-- QuickStart bypass path, engine InterfaceModeTypes nil at file-load time),
+-- the event never fires and every gated popup stays dead. _isGameReady() flips
+-- the flag once Game.GetGameTurn() returns a non-negative number — proof that
+-- the game is actually running in InGame.
+local function _isGameReady()
+    if _gameReady then return true end
+    local ok, turn = pcall(function()
+        return Game and Game.GetGameTurn and Game.GetGameTurn()
+    end)
+    if ok and type(turn) == "number" and turn >= 0 then
+        _gameReady = true
+        return true
+    end
+    return false
+end
 -- Key constants now come from CivBEAccess_Keys.lua which has the correct CivBE values
 -- (VK_UP=84/T, VK_DOWN=86/V, VK_RETURN=13, VK_ESCAPE=27, etc.)
 -- VK_NUM6 = 102 (numpad 6 / right). Do NOT use 102 as Enter — C++ has close binding.
@@ -275,9 +293,9 @@ end
 local function _announceFocusedTech()
     local t = _focusedTechAnnounceText()
     if t then
-        Speech.speakInterrupt(t)
+        Speech.announce("overlay_event", { overlayId = "tech_tree_access", eventId = "dynamic", payload = { expr = t } })
     else
-        Speech.speakInterrupt("No researchable techs.")
+        Speech.announce("overlay_event", { overlayId = "tech_tree_access", eventId = "no_researchable_techs" })
     end
 end
 
@@ -293,7 +311,7 @@ local function _moveRing(delta)
     table.sort(rings)  -- ascending by radius
 
     if #rings == 0 then
-        Speech.speakInterrupt("No research options.")
+        Speech.announce("overlay_event", { overlayId = "tech_tree_access", eventId = "no_research_options" })
         return
     end
 
@@ -320,7 +338,7 @@ local function _moveRing(delta)
     if success then
         _announceFocusedTech()
     else
-        Speech.speakInterrupt("Ring unavailable.")
+        Speech.announce("overlay_event", { overlayId = "tech_tree_access", eventId = "ring_unavailable" })
     end
 end
 
@@ -330,7 +348,7 @@ local function _moveWithinRing(delta)
 
     local items = _currentRingItems()
     if not items or #items == 0 then
-        Speech.speakInterrupt("Empty ring.")
+        Speech.announce("overlay_event", { overlayId = "tech_tree_access", eventId = "empty_ring" })
         return
     end
 
@@ -346,7 +364,7 @@ local function _selectFocused()
     _rebuildSelectable()
     local item = _getCurrentTech()
     if not item then
-        Speech.speakInterrupt("Nothing to select.")
+        Speech.announce("overlay_event", { overlayId = "tech_tree_access", eventId = "nothing_to_select" })
         return
     end
     _selectedTechId = item.id
@@ -365,9 +383,9 @@ local function _toggleFilterMode()
     _initTypeAheadSearch()
     _filterMode = not _filterMode
     if _filterMode then
-        Speech.speakInterrupt("Filter mode on. Type to search techs.")
+        Speech.announce("overlay_event", { overlayId = "tech_tree_access", eventId = "filter_mode_on_type_to_search_techs" })
     else
-        Speech.speakInterrupt("Filter mode off.")
+        Speech.announce("overlay_event", { overlayId = "tech_tree_access", eventId = "filter_mode_off" })
         _filterResults = {}
         _filterCursor = 1
         _typeAheadSearch:clear()
@@ -452,7 +470,7 @@ local function _filterHandleKey(vk)
         _filterCursor = _filterCursor - 1
         if _filterCursor < 1 then _filterCursor = #_filterResults end
         if _filterResults[_filterCursor] then
-            Speech.speakInterrupt(_filterResults[_filterCursor].name)
+            Speech.announce("overlay_event", { overlayId = "tech_tree_access", eventId = "dynamic", payload = { expr = _filterResults[_filterCursor].name } })
         end
         return true
     end
@@ -460,7 +478,7 @@ local function _filterHandleKey(vk)
         _filterCursor = _filterCursor + 1
         if _filterCursor > #_filterResults then _filterCursor = 1 end
         if _filterResults[_filterCursor] then
-            Speech.speakInterrupt(_filterResults[_filterCursor].name)
+            Speech.announce("overlay_event", { overlayId = "tech_tree_access", eventId = "dynamic", payload = { expr = _filterResults[_filterCursor].name } })
         end
         return true
     end
@@ -557,7 +575,7 @@ function ShowHideHandler(bIsHide, bIsInit)
         if not ok then print("ACCESSIBILITY: ERROR TechTree ShowHideHandler: " .. tostring(err)) end
     end
     if not bIsInit then HandlerStack.install() end
-    if bIsInit or not _gameReady then return end
+    if bIsInit or not _isGameReady() then return end
     if not bIsHide then
         if CivBEAccess_OverlayRouting and CivBEAccess_OverlayRouting.closeOtherPopupsExcept then
             pcall(function()

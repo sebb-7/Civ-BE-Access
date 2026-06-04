@@ -290,6 +290,16 @@ function ATS.EnsureReadableSpacing(s)
     local t = tostring(s)
     t = t:gsub("[%c]+", " ")
     t = t:gsub("%s+", " ")
+    -- Collapse stutter sentence boundaries (e.g. "Desert.. Flood Plains." from ". " joins).
+    local safety = 0
+    repeat
+        safety = safety + 1
+        local before = t
+        t = t:gsub("%.%.+", ".")
+        t = t:gsub("%.%s+%.", ". ")
+        t = t:gsub(",%s*,", ", ")
+        if t == before then break end
+    until safety > 8
     return t:match("^%s*(.-)%s*$") or t
 end
 
@@ -339,7 +349,24 @@ function ATS.PrepareForSpeech(raw, opts)
     if s == "" then return "" end
 
     if opts.skipPipeline == true then
-        return ATS.EnsureReadableSpacing(tostring(raw or ""))
+        local trimmed = (s:match("^%s*(.-)%s*$") or s)
+        if opts.localize ~= false then
+            if _isResolvableWholeKey(trimmed) then
+                s = ATS.ResolveText(trimmed)
+            else
+                s = ATS.normalizeLocalizationTokens(trimmed)
+            end
+        end
+        -- Defense-in-depth: strip color/icon markup even on the fast path so a
+        -- future caller passing raw game text through speakNavigation does not
+        -- leak "[COLOR_WARNING_TEXT]" into the screen reader. The full pipeline
+        -- (SanitizeText) does more — newline/HTML/tooltip handling — but at
+        -- minimum no color/icon tag survives any path now.
+        s = s:gsub("%[COLOR_[^%]]*%]", "")
+        s = s:gsub("%[ENDCOLOR%]", "")
+        s = s:gsub("%[COLOR:%d+:%d+:%d+:%d+%]", "")
+        s = s:gsub("%[ICON_[^%]]+%]%s*", " ")
+        return ATS.EnsureReadableSpacing(s)
     end
 
     if opts.localize ~= false then

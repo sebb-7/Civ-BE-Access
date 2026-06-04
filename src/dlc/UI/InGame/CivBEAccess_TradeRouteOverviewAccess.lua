@@ -29,6 +29,24 @@ pcall(function()
     LuaEvents.CivBEAccess_GameReady.Add(function() _gameReady = true end)
 end)
 
+-- ── _gameReady fallback (2026-06-03) ─────────────────────────────────────
+-- CivBEAccess_GameReady fires from InGame.lua's ShowHideHandler via our boot
+-- include. When InGame.lua / WorldView.lua fail to load (e.g. under the
+-- QuickStart bypass path, engine InterfaceModeTypes nil at file-load time),
+-- the event never fires and every gated popup stays dead. _isGameReady() flips
+-- the flag once Game.GetGameTurn() returns a non-negative number — proof that
+-- the game is actually running in InGame.
+local function _isGameReady()
+    if _gameReady then return true end
+    local ok, turn = pcall(function()
+        return Game and Game.GetGameTurn and Game.GetGameTurn()
+    end)
+    if ok and type(turn) == "number" and turn >= 0 then
+        _gameReady = true
+        return true
+    end
+    return false
+end
 local TAB_NAMES = { "Your Trade Routes", "Available Trade Routes", "Trade Routes With You" }
 local TAB_FNS   = { RefreshYourTR, RefreshAvailableTR, RefreshTRWithYou }
 local _tabIdx   = 1
@@ -121,9 +139,9 @@ local _screen = Screen.new({
                 return table.concat(parts, ". ") .. ". Route 1 of " .. tostring(count) .. "."
             end)
             local header = string.format("%s. %d route%s. ", tabName, count, count == 1 and "" or "s")
-            Speech.speakInterrupt(header .. ((ok and routeMsg) or ""))
+            Speech.announce("overlay_event", { overlayId = "trade_route_overview_access", eventId = "dynamic", payload = { expr = header .. ((ok and routeMsg) or "") } })
         else
-            Speech.speakInterrupt(tabName .. ". No routes.")
+            Speech.announce("overlay_event", { overlayId = "trade_route_overview_access", eventId = "dynamic", payload = { expr = tabName .. ". No routes." } })
         end
         return true
     end,
@@ -141,7 +159,7 @@ local _origSHH = ShowHideHandler
 function ShowHideHandler(bIsHide, bInitState)
     if _origSHH then pcall(_origSHH, bIsHide, bInitState) end
     if not bInitState then HandlerStack.install() end
-    if bInitState or not _gameReady then return end
+    if bInitState or not _isGameReady() then return end
     if not bIsHide then _screen:open() else _screen:close() end
 end
 ContextPtr:SetShowHideHandler(ShowHideHandler)

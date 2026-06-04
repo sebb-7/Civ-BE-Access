@@ -6,8 +6,16 @@ print("CIVBEACCESS_TRACE: [MainMenu] LOAD v=2 boot-defer-dlc")
 include("CivBEAccess_Speech")
 include("CivBEAccess_Input")
 include("CivBEAccess_Keys")
+-- QuickStart is a virtual top-of-menu entry that bypasses the broken vanilla
+-- setup screens (PreGameScreen/SelectSponsor/SelectPlanet/AdvancedSetup teardown
+-- crash). pcall the include so a load error here cannot brick the whole menu.
+pcall(include, "CivBEAccess_QuickStart")
 
+-- "QuickStartVirtual" is not a real vanilla Control — it's a synthetic menu
+-- entry handled in _HANDLERS below. Placed first so it's the default focus on
+-- menu show.
 local _BUTTONS = {
+    "QuickStartVirtual",
     "SinglePlayerButton",
     "MultiplayerButton",
     "ModsButton",
@@ -20,7 +28,17 @@ local _BUTTONS = {
 -- Capture click handlers by direct reference at include()-time.
 -- HavokScript does not expose _G, so name-based global lookup is not available.
 -- include() runs after Initialize() so all handler functions are already defined.
+local function _launchQuickStart()
+    if CivBEAccess_QuickStart and CivBEAccess_QuickStart.begin then
+        CivBEAccess_QuickStart.begin()
+    else
+        Speech.announce("overlay_event", { overlayId = "main_menu", eventId = "quick_start_unavailable_use_single_player" })
+        print("ACCESSIBILITY: ERROR MainMenu QuickStart unavailable: include failed")
+    end
+end
+
 local _HANDLERS = {
+    QuickStartVirtual  = _launchQuickStart,
     SinglePlayerButton = SinglePlayerClick,
     MultiplayerButton  = MultiplayerClick,
     ModsButton         = ModsButtonClick,
@@ -48,6 +66,7 @@ end
 local _LABELS = {
     -- Hardcoded: Controls.*:GetText() during main-menu show triggers native AV in
     -- ButtonControl::GetText when ActivateAllowedDLC has rebuilt ForgeUI (pcall cannot catch it).
+    QuickStartVirtual  = "Accessible Quick Start",
     SinglePlayerButton = "Single Player",
     MultiplayerButton  = "Multiplayer",
     ModsButton         = "Mods",
@@ -61,17 +80,21 @@ local function GetButtonLabel(id)
     return _LABELS[id] or id
 end
 
-local function SpeakFocus()
+local function SpeakFocus(announceOpts)
     local id = _BUTTONS[g_focus]
     if id then
-        Speech.speakInterrupt(GetButtonLabel(id))
+        Speech.announce("overlay_event", {
+            overlayId = "main_menu",
+            eventId = "speech_line",
+            payload = { text = GetButtonLabel(id) },
+        }, announceOpts or {})
     end
 end
 
 local function MoveFocus(delta)
     local n = #_BUTTONS
     g_focus = ((g_focus - 1 + delta) % n) + 1
-    SpeakFocus()
+    SpeakFocus({ navigation = true })
 end
 
 local function ActivateFocus()
@@ -127,9 +150,12 @@ end
 local function OnMainMenuAnnounce(resume)
 	g_focus = 1
 	if not resume then
-		Speech.speakQueued("Civilization Beyond Earth. Accessibility ready.")
+		Speech.announce("overlay_event", { overlayId = "main_menu", eventId = "civilization_beyond_earth_accessibility_ready" }, { queued = true })
+		-- Defer first focus so it queues after the intro instead of interrupting it.
+		_deferFrames(function() SpeakFocus({ queued = true }) end, 8)
+	else
+		SpeakFocus({ navigation = true })
 	end
-	SpeakFocus()
 	if Speech.logDev then
 		Speech.logDev("Main menu ready.")
 	else
@@ -141,7 +167,7 @@ local function OnMainMenuInstallInput()
 	if g_menuInputActive then
 		return
 	end
-	Input.install()
+	Input.install("FrontEnd.MainMenu")
 	Input.push(OnKeyDown, "MainMenu")
 	g_menuInputActive = true
 end
@@ -168,7 +194,8 @@ local function OnMainMenuShowDeferred(bIsInit)
 		_deferFrames(function()
 			OnMainMenuAnnounce(resume)
 			g_menuEverShown = true
-			_deferFrames(OnMainMenuInstallInput, 3)
+			-- Install after deferred focus (8 frames) from OnMainMenuAnnounce.
+			_deferFrames(OnMainMenuInstallInput, 11)
 		end, 3)
 	end, 1)
 end
